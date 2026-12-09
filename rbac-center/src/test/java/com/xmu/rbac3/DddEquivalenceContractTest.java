@@ -7,7 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
     "app.backend-strategy=ddd",
     "spring.datasource.url=jdbc:h2:mem:rbac3_ddd;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
 })
-class DddChain1And2ContractTest extends AbstractThreeParadigmEquivalenceContractTest {
+class DddEquivalenceContractTest extends AbstractThreeParadigmEquivalenceContractTest {
 
     @Override
     protected String expectedStrategyName() {

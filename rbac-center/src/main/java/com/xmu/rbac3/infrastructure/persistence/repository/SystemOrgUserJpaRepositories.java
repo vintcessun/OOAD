@@ -19,69 +19,121 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** 系统、组织部门、用户、用户角色与全局版本协调的共享 Spring Data JPA 仓储集合。 */
+/**
+ * 业务系统、组织部门树、用户、用户直接角色与全局协调版本号的共享 Spring Data JPA 仓储集合。
+ */
 public final class SystemOrgUserJpaRepositories {
 
-    private SystemOrgUserJpaRepositories() {}
+    /**
+     * 私有构造器，禁止实例化仓储接口分组容器。
+     */
+    private SystemOrgUserJpaRepositories() {
+    }
 
+    /**
+     * 接入业务系统表（{@code sys_system}）JPA 仓储接口。
+     */
     public interface SystemJpaRepository extends JpaRepository<SystemEntity, Long> {
+
+        /** 按唯一系统编码查询业务系统实体。 */
         Optional<SystemEntity> findByCode(String code);
 
+        /** 原子递增指定业务系统的 {@code system_grant_version}，驱动该系统相关的作用域会话缓存键平滑切换。 */
         @Modifying(flushAutomatically = true, clearAutomatically = true)
         @Query("update SystemEntity s set s.systemGrantVersion = s.systemGrantVersion + 1 where s.id = :systemId")
         int incrementSystemGrantVersion(@Param("systemId") long systemId);
     }
 
+    /**
+     * 系统级六类 RBAC2 约束开关表（{@code sys_system_constraint_switch}）JPA 仓储接口。
+     */
     public interface SystemConstraintSwitchJpaRepository
             extends JpaRepository<SystemConstraintSwitchEntity, SystemConstraintSwitchEntity.IdKey> {
+
+        /** 查询指定业务系统的全部 6 类约束总开关记录。 */
         List<SystemConstraintSwitchEntity> findByIdSystemId(long systemId);
     }
 
+    /**
+     * 单根组织部门树表（{@code sys_department}）JPA 仓储接口。
+     */
     public interface DepartmentJpaRepository extends JpaRepository<DepartmentEntity, Long> {
+
+        /** 按唯一部门编码查询部门实体。 */
         Optional<DepartmentEntity> findByCode(String code);
 
+        /** 按状态过滤并按主键升序查询部门列表。 */
         List<DepartmentEntity> findByStatusOrderByIdAsc(String status);
 
+        /** 分页查询全部处于 {@code ENABLED} 启用态的顶层根部门。 */
         @Query("select d from DepartmentEntity d where d.status = 'ENABLED' and d.parentId is null order by d.id asc")
         Page<DepartmentEntity> findEnabledRoots(Pageable pageable);
 
+        /** 分页查询指定父部门下全部处于 {@code ENABLED} 启用态的直接子部门。 */
         @Query("select d from DepartmentEntity d where d.status = 'ENABLED' and d.parentId = :parentId order by d.id asc")
         Page<DepartmentEntity> findEnabledByParentId(@Param("parentId") long parentId, Pageable pageable);
 
+        /** 按关键字（匹配部门名称或编码）分页搜索处于 {@code ENABLED} 启用态的部门。 */
         @Query("select d from DepartmentEntity d where d.status = 'ENABLED' "
                 + "and (lower(d.name) like lower(concat('%', :kw, '%')) or lower(d.code) like lower(concat('%', :kw, '%'))) "
                 + "order by d.id asc")
         Page<DepartmentEntity> searchEnabledByKeyword(@Param("kw") String keyword, Pageable pageable);
 
+        /** 批量找出给定父部门 ID 集合中至少拥有一个启用态子部门的父部门 ID 列表。 */
         @Query("select distinct d.parentId from DepartmentEntity d where d.status = 'ENABLED' and d.parentId in :parentIds")
         List<Long> findParentIdsHavingEnabledChildren(@Param("parentIds") Collection<Long> parentIds);
     }
 
+    /**
+     * 部门角色准入清单表（{@code sys_department_allowed_role}）JPA 仓储接口。
+     */
     public interface DepartmentAllowedRoleJpaRepository extends JpaRepository<DepartmentAllowedRoleEntity, Long> {
+
+        /** 查询指定部门允许指派的全部角色关联记录。 */
         List<DepartmentAllowedRoleEntity> findByDepartmentId(long departmentId);
     }
 
+    /**
+     * 统一用户主表（{@code sys_user}）JPA 仓储接口。
+     */
     public interface UserJpaRepository extends JpaRepository<UserEntity, Long> {
+
+        /** 按唯一登录用户名查询用户实体。 */
         Optional<UserEntity> findByUsername(String username);
 
+        /** 按永久不可变主体标识 {@code subject} 查询用户实体。 */
         Optional<UserEntity> findBySubject(String subject);
 
+        /** 加悲观写锁按用户主键查询用户实体，用于串行化口令变更与连续失败锁定计数。 */
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         @Query("select u from UserEntity u where u.id = :id")
         Optional<UserEntity> findByIdForUpdate(@Param("id") long id);
 
+        /** 按部门与用户状态查询有序用户列表。 */
         List<UserEntity> findByDepartmentIdAndStatusOrderByIdAsc(long departmentId, String status);
 
+        /** 查询全部不等于排除状态（如非 {@code DELETED}）的用户列表。 */
         List<UserEntity> findByStatusNot(String excludedStatus);
     }
 
+    /**
+     * 用户直接角色指派关系表（{@code sys_user_role}）JPA 仓储接口。
+     */
     public interface UserRoleJpaRepository extends JpaRepository<UserRoleEntity, Long> {
+
+        /** 查询指定用户直接指派的全部角色关系记录。 */
         List<UserRoleEntity> findByUserId(long userId);
 
+        /** 查询直接持有一组角色中任意角色的用户关系记录。 */
         List<UserRoleEntity> findByRoleIdIn(Collection<Long> roleIds);
     }
 
+    /**
+     * L3 全局继承图与静态约束单行协调锁表（{@code sys_grant_version}）JPA 仓储接口。
+     */
     public interface GrantVersionJpaRepository extends JpaRepository<GrantVersionEntity, Short> {
+
+        /** 对 {@code id = 1} 单例协调行施加悲观写锁，阻断并发反向加边成环 Write Skew。 */
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         @Query("select g from GrantVersionEntity g where g.id = 1")
         Optional<GrantVersionEntity> lockSingleton();

@@ -5,11 +5,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * RBAC2 双维度六类（11 种子作用域）约束引擎的公共契约模型与多态策略接口（成绩办法 V8 第 1 条：达成开闭原则 OCP）。
+ * RBAC2 双维度六类（11 种内置子作用域，开放自定义扩展）约束引擎的公共契约模型与多态策略接口。
  */
 public final class Rbac2ConstraintContracts {
 
-    private Rbac2ConstraintContracts() {}
+    /**
+     * 私有构造器，禁止实例化契约命名空间工具类。
+     */
+    private Rbac2ConstraintContracts() {
+    }
 
     /** 约束施加的关系维度。 */
     public enum ConstraintDimension {
@@ -28,6 +32,15 @@ public final class Rbac2ConstraintContracts {
      * 定位唯一约束评估器的三元复合键；{@code scope} 为开放字符串，新增约束子类型无需改动枚举或已有代码。
      */
     public record ConstraintKey(ConstraintDimension dimension, ConstraintKind kind, String scope) {
+
+        /**
+         * 导出本约束键所属的系统级六类总开关名称（如 {@code USER_ROLE_MUTUAL_EXCLUSION}）。
+         *
+         * <p>职责：将约束维度与类别映射为 {@code sys_system_constraint_switch} 的标准开关类别名。
+         * <p>GRASP：信息专家（Information Expert）。复合键自身持有 {@code dimension} 与 {@code kind}。
+         *
+         * @return 系统约束开关类别字符串
+         */
         public String switchCategory() {
             return dimension.name() + "_" + kind.name();
         }
@@ -63,6 +76,15 @@ public final class Rbac2ConstraintContracts {
             Long antecedentUiResourceId,
             Set<Long> consequentUiResourceIds
     ) {
+
+        /**
+         * 提取本规则对应的多态分派复合键 {@link ConstraintKey}。
+         *
+         * <p>职责：供 {@link ConstraintEvaluatorRegistry} 按键查找匹配的策略评估器。
+         * <p>GRASP：信息专家（Information Expert）。
+         *
+         * @return 三元约束分派键
+         */
         public ConstraintKey key() {
             return new ConstraintKey(dimension, kind, scope);
         }
@@ -70,14 +92,6 @@ public final class Rbac2ConstraintContracts {
 
     /**
      * 统一约束评估上下文快照：提供评估时刻目标系统的非删除用户静态有效角色闭包、启用角色有效 UI 集合与当前会话有效角色闭包。
-     *
-     * @param systemCode 当前评估的目标业务系统编码
-     * @param enabledRoleIds 当前全库所有 ENABLED 角色 ID 集合
-     * @param staticUserClosures 非删除用户（含 ACTIVE 与 DISABLED，不含 DELETED）的静态有效角色闭包 userId -> effectiveRoleIds
-     * @param staticRoleHolderUsers 按角色汇总的静态持有人数（含目标角色 DISABLED 时保留的静态名额）roleId -> Set<userId>
-     * @param roleEffectiveUiByRole 启用角色在当前系统的有效 MENU/BUTTON 权限集合 roleId -> Set<uiResourceId>
-     * @param sessionActiveDirectRoleIds 仅动态会话阶段非空：当前会话主动激活的直接角色集合
-     * @param sessionEffectiveRoleIds 仅动态会话阶段非空：当前会话展开后的有效角色闭包
      */
     public record ConstraintEvaluationContext(
             String systemCode,
@@ -103,16 +117,38 @@ public final class Rbac2ConstraintContracts {
     /**
      * 满足开闭原则（OCP）的 RBAC2 约束多态策略接口。
      *
-     * <p>新增任意约束子类型只需新增一个实现本接口的 Spring Bean，{@link ConstraintEvaluatorRegistry} 自动完成发现与分派，
-     * 既有业务 Service、聚合根与仓储适配器零修改。
+     * <p>新增任意约束子类型只需新增一个实现本接口的 Spring Bean，{@link ConstraintEvaluatorRegistry} 自动完成发现与分派。
      */
     public interface ConstraintEvaluator {
+
+        /**
+         * 声明当前评估器唯一负责处理的 {@code (dimension, kind, scope)} 复合键。
+         *
+         * @return 唯一约束复合键
+         */
         ConstraintKey supportedKey();
 
+        /**
+         * 声明当前约束规则生效的拦截阶段（静态配置写提交前 或 动态会话角色激活期）。
+         *
+         * @return 约束生效阶段枚举
+         */
         EnforcementPhase phase();
 
+        /**
+         * 在新建或导入规则时校验规则自身的参数定义（如上下限、成员个数、前提与结果不相交等）是否合法。
+         *
+         * @param spec 待校验的约束规则草稿
+         */
         void validateDefinition(ConstraintRuleSpec spec);
 
+        /**
+         * 在给定的不可变评估上下文快照上执行约束合规核验，返回发现的全部违规明细列表（合规时返回空列表）。
+         *
+         * @param rule    已启用的约束规则规约
+         * @param context 当前系统或会话的不可变评估上下文
+         * @return 违规明细列表
+         */
         List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext context);
     }
 }

@@ -17,12 +17,22 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code USER_ROLE} 维度全部 7 种子作用域（3 类：基数 / 互斥 / 共现）的完整多态评估器实现（CON-01）。
+ * {@code USER_ROLE} 维度全部 7 种子作用域（基数 / 互斥 / 共现）的多态评估器实现（{@code CON-01}）。
  */
 public final class UserRoleConstraintEvaluators {
 
-    private UserRoleConstraintEvaluators() {}
+    /**
+     * 私有构造器，禁止实例化评估器集合外部容器。
+     */
+    private UserRoleConstraintEvaluators() {
+    }
 
+    /**
+     * 校验基数类约束的 {@code minCount} 与 {@code maxCount} 上下界满足非负、非全空且上界不小于下界。
+     *
+     * @param minCount 最少数量下限（可空）
+     * @param maxCount 最多数量上限（可空）
+     */
     static void requireValidBounds(Integer minCount, Integer maxCount) {
         if (minCount == null && maxCount == null) {
             throw new BusinessException(BusinessErrorCode.INVALID_CONSTRAINT_DEFINITION, "基数约束至少须指定 minCount 或 maxCount");
@@ -44,9 +54,23 @@ public final class UserRoleConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CARDINALITY, "ROLE_HOLDER_COUNT");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.STATIC_MUTATION; }
+        /** 返回 {@code ROLE_HOLDER_COUNT} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在静态写变更提交前拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.STATIC_MUTATION;
+        }
+
+        /**
+         * 校验上下限合法且已指定唯一目标角色 ID。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             requireValidBounds(spec.minCount(), spec.maxCount());
@@ -55,6 +79,15 @@ public final class UserRoleConstraintEvaluators {
             }
         }
 
+        /**
+         * 统计目标角色的静态持有人数并核对上下限。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             int holders = ctx.staticRoleHolderUsers().getOrDefault(rule.targetRoleId(), Set.of()).size();
@@ -77,14 +110,37 @@ public final class UserRoleConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CARDINALITY, "USER_ROLE_COUNT");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.STATIC_MUTATION; }
+        /** 返回 {@code USER_ROLE_COUNT} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在静态写变更提交前拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.STATIC_MUTATION;
+        }
+
+        /**
+         * 校验用户有效角色数上下限参数合法性。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             requireValidBounds(spec.minCount(), spec.maxCount());
         }
 
+        /**
+         * 核验全部非删除用户的静态有效角色闭包大小是否满足上下限。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             List<ConstraintViolationDetail> out = new ArrayList<>();
@@ -109,14 +165,37 @@ public final class UserRoleConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CARDINALITY, "SESSION_ROLE_COUNT");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.DYNAMIC_SESSION; }
+        /** 返回 {@code SESSION_ROLE_COUNT} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在动态会话激活角色阶段拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.DYNAMIC_SESSION;
+        }
+
+        /**
+         * 校验单会话激活角色数上下限参数合法性。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             requireValidBounds(spec.minCount(), spec.maxCount());
         }
 
+        /**
+         * 核验当前会话激活的直接角色个数是否满足上下限。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             int count = ctx.sessionActiveDirectRoleIds() == null ? 0 : ctx.sessionActiveDirectRoleIds().size();
@@ -139,9 +218,23 @@ public final class UserRoleConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.MUTUAL_EXCLUSION, "SSD");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.STATIC_MUTATION; }
+        /** 返回 {@code SSD} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在静态写变更提交前拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.STATIC_MUTATION;
+        }
+
+        /**
+         * 校验 SSD 互斥角色集合至少包含 2 个角色且 {@code 1 <= maxCount < 成员总数}。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             Set<Long> members = spec.memberRoleIds();
@@ -153,6 +246,15 @@ public final class UserRoleConstraintEvaluators {
             }
         }
 
+        /**
+         * 核验任一用户的静态有效角色闭包同时命中的互斥角色数不超过 {@code maxCount}。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             List<ConstraintViolationDetail> out = new ArrayList<>();
@@ -173,9 +275,23 @@ public final class UserRoleConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.MUTUAL_EXCLUSION, "DSD");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.DYNAMIC_SESSION; }
+        /** 返回 {@code DSD} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在动态会话激活角色阶段拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.DYNAMIC_SESSION;
+        }
+
+        /**
+         * 校验 DSD 互斥角色集合至少包含 2 个角色且 {@code 1 <= maxCount < 成员总数}。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             Set<Long> members = spec.memberRoleIds();
@@ -187,6 +303,15 @@ public final class UserRoleConstraintEvaluators {
             }
         }
 
+        /**
+         * 核验当前单会话展开的有效角色闭包同时命中的互斥角色数不超过 {@code maxCount}。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             Set<Long> sessionEffective = ctx.sessionEffectiveRoleIds() == null ? Set.of() : ctx.sessionEffectiveRoleIds();
@@ -205,9 +330,23 @@ public final class UserRoleConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CO_OCCURRENCE, "STATIC_CO");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.STATIC_MUTATION; }
+        /** 返回 {@code STATIC_CO} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在静态写变更提交前拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.STATIC_MUTATION;
+        }
+
+        /**
+         * 校验静态角色共现规则的前提角色与目标角色集合非空且互不相交。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             if (spec.minCount() != null || spec.maxCount() != null) {
@@ -219,6 +358,15 @@ public final class UserRoleConstraintEvaluators {
             }
         }
 
+        /**
+         * 核验凡是静态有效拥有前提角色的用户必须同时静态有效拥有全部绑定共现角色。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             List<ConstraintViolationDetail> out = new ArrayList<>();
@@ -239,9 +387,23 @@ public final class UserRoleConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CO_OCCURRENCE, "DYNAMIC_CO");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.DYNAMIC_SESSION; }
+        /** 返回 {@code DYNAMIC_CO} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在动态会话激活角色阶段拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.DYNAMIC_SESSION;
+        }
+
+        /**
+         * 校验动态角色共现规则的前提角色与目标角色集合非空且互不相交。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             if (spec.minCount() != null || spec.maxCount() != null) {
@@ -253,6 +415,15 @@ public final class UserRoleConstraintEvaluators {
             }
         }
 
+        /**
+         * 核验当前会话在有效激活前提角色时必须同时有效激活全部绑定共现角色。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             Set<Long> sessionEffective = ctx.sessionEffectiveRoleIds() == null ? Set.of() : ctx.sessionEffectiveRoleIds();

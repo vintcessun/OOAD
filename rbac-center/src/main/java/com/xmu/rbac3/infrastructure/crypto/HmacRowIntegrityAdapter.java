@@ -48,6 +48,11 @@ public class HmacRowIntegrityAdapter implements RowIntegrityMacPort {
         this.environment = environment;
     }
 
+    /**
+     * 返回当前写入新行完整性签名时使用的活跃 MAC 密钥版本标识。
+     *
+     * @return 当前活跃 MAC 密钥版本字符串
+     */
     @Override
     public String currentMacKeyVersion() {
         return macKeyVersion;
@@ -218,6 +223,14 @@ public class HmacRowIntegrityAdapter implements RowIntegrityMacPort {
                 storedMac);
     }
 
+    /**
+     * 以常数时间比较期望 HMAC 与数据库存储 HMAC；若失配立即写入 MongoDB 最高级别安全告警并抛出 {@code 503 DATA_INTEGRITY_UNAVAILABLE}。
+     *
+     * @param table       发生验签的核心表名
+     * @param targetKey   记录主键摘要
+     * @param expectedHex 重新计算出的期望 HMAC 十六进制字符串
+     * @param storedHex   数据库中存储的 HMAC 十六进制字符串
+     */
     private void assertConstantTimeEqualsOrFailClosed(
             String table, String targetKey, String expectedHex, String storedHex) {
         boolean valid = storedHex != null
@@ -248,6 +261,12 @@ public class HmacRowIntegrityAdapter implements RowIntegrityMacPort {
         }
     }
 
+    /**
+     * 使用行完整性主密钥计算规范化字段拼接串的十六进制 HMAC-SHA256 摘要。
+     *
+     * @param canonical 规范化字段拼接字符串
+     * @return 64 位小写十六进制 HMAC 摘要
+     */
     private String hmacHex(String canonical) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
@@ -258,6 +277,12 @@ public class HmacRowIntegrityAdapter implements RowIntegrityMacPort {
         }
     }
 
+    /**
+     * 将可空字符串字段归一化为确定性占位符 {@code <null>}，防止空值与空串拼接歧义。
+     *
+     * @param value 原始字段值
+     * @return 非空归一化文本
+     */
     private static String nullSafe(String value) {
         return value == null ? "<null>" : value;
     }

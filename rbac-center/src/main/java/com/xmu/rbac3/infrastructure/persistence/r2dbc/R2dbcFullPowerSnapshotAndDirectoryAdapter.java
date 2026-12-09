@@ -3,7 +3,7 @@ package com.xmu.rbac3.infrastructure.persistence.r2dbc;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xmu.rbac3.infrastructure.cache.ScopedAuthzSnapshotCacheAdapter;
 import com.xmu.rbac3.infrastructure.cache.ScopedAuthzSnapshotCacheAdapter.CachedSessionAuthzSnapshot;
-import com.xmu.rbac3.service.fullpower.domain.FullPowerIdentitySessionDomain.FullPowerUserSession;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerUserSession;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort;
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.ActivatableRoleItem;
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.DynamicConstraintHint;
@@ -378,6 +378,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                         }));
     }
 
+    /**
+     * 非阻塞加载或权威计算指定会话在目标受众系统的一致性授权快照（优先命中 Reactive Redis 作用域缓存）。
+     */
     private Mono<CachedSessionAuthzSnapshot> loadOrComputeSnapshotReactive(long sessionId, String expectedSystemCode) {
         return findSessionByIdReactive(sessionId)
                 .flatMap(session -> {
@@ -426,6 +429,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 });
     }
 
+    /**
+     * 在作用域缓存未命中时，通过 R2DBC 非阻塞验签三表数据并计算会话有效角色、有效 UI、推导 API 与动态冲突快照。
+     */
     private Mono<CachedSessionAuthzSnapshot> computeAuthoritativeSnapshotReactive(
             R2dbcUserRow user,
             R2dbcSessionRow session,
@@ -532,6 +538,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 });
     }
 
+    /**
+     * 按会话主键通过 R2DBC 非阻塞查询会话行，不存在时发出 {@code 401 UNAUTHENTICATED}。
+     */
     private Mono<R2dbcSessionRow> findSessionByIdReactive(long sessionId) {
         return db.sql("SELECT id, user_id, system_id, status, expires_at, version FROM sys_session WHERE id = :id")
                 .bind("id", sessionId)
@@ -546,6 +555,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话不存在")));
     }
 
+    /**
+     * 按业务系统主键通过 R2DBC 非阻塞查询系统行。
+     */
     private Mono<R2dbcSystemRow> findSystemByIdReactive(long systemId) {
         return db.sql("SELECT id, code, status, system_grant_version FROM sys_system WHERE id = :id")
                 .bind("id", systemId)
@@ -558,6 +570,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "系统不存在")));
     }
 
+    /**
+     * 按业务系统唯一编码通过 R2DBC 非阻塞查询系统行。
+     */
     private Mono<R2dbcSystemRow> findSystemByCodeReactive(String systemCode) {
         return db.sql("SELECT id, code, status, system_grant_version FROM sys_system WHERE code = :code")
                 .bind("code", systemCode)
@@ -570,6 +585,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "系统不存在")));
     }
 
+    /**
+     * 按用户主键通过 R2DBC 非阻塞查询用户行并强制执行行级 HMAC-SHA256 验签。
+     */
     private Mono<R2dbcUserRow> findVerifiedUserByIdReactive(long userId) {
         return db.sql("SELECT * FROM sys_user WHERE id = :id")
                 .bind("id", userId)
@@ -579,6 +597,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .doOnNext(this::verifyUserMac);
     }
 
+    /**
+     * 按永久不可变 {@code subject} 通过 R2DBC 非阻塞查询用户行并强制执行行级 HMAC-SHA256 验签。
+     */
     private Mono<R2dbcUserRow> findVerifiedUserBySubjectReactive(String subject) {
         return db.sql("SELECT * FROM sys_user WHERE subject = :subject")
                 .bind("subject", subject)
@@ -588,6 +609,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .doOnNext(this::verifyUserMac);
     }
 
+    /**
+     * 按部门主键通过 R2DBC 非阻塞查询部门行。
+     */
     private Mono<R2dbcDeptRow> findDepartmentByIdReactive(long deptId) {
         return db.sql("SELECT id, parent_id, code, name, path, status FROM sys_department WHERE id = :id")
                 .bind("id", deptId)
@@ -596,6 +620,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.DEPARTMENT_NOT_FOUND, "部门不存在")));
     }
 
+    /**
+     * 通过 R2DBC 非阻塞查询指定会话当前激活的直接角色 ID 列表。
+     */
     private Mono<List<Long>> loadSessionActiveDirectRoleIdsReactive(long sessionId) {
         return db.sql("SELECT role_id FROM sys_session_active_role WHERE session_id = :sid ORDER BY role_id ASC")
                 .bind("sid", sessionId)
@@ -604,6 +631,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .collectList();
     }
 
+    /**
+     * 通过 R2DBC 非阻塞加载全部角色行映射（{@code roleId -> R2dbcRoleRow}）。
+     */
     private Mono<Map<Long, R2dbcRoleRow>> loadAllRolesMapReactive() {
         return db.sql("SELECT id, code, name, status, closure_version FROM sys_role ORDER BY id ASC")
                 .map((row, meta) -> new R2dbcRoleRow(
@@ -623,6 +653,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 });
     }
 
+    /**
+     * 通过 R2DBC 非阻塞读取全局角色继承邻接表。
+     */
     private Mono<Map<Long, Set<Long>>> loadGlobalAdjacencyReactive() {
         return db.sql("SELECT senior_role_id, junior_role_id FROM sys_role_hierarchy")
                 .map((row, meta) -> new long[] { readLong(row, "senior_role_id"), readLong(row, "junior_role_id") })
@@ -637,6 +670,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 });
     }
 
+    /**
+     * 通过 R2DBC 非阻塞读取用户直接角色关系并逐行执行 HMAC-SHA256 验签。
+     */
     private Mono<List<Long>> loadVerifiedUserRoleIdsReactive(long userId) {
         return db.sql("SELECT user_id, role_id, assigned_by, assigned_at, integrity_mac, mac_key_version "
                         + "FROM sys_user_role WHERE user_id = :uid ORDER BY role_id ASC")
@@ -655,6 +691,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .collectList();
     }
 
+    /**
+     * 通过 R2DBC 非阻塞读取系统全部角色直接 UI 授权并逐行执行 HMAC-SHA256 验签。
+     */
     private Mono<Map<Long, Set<Long>>> loadVerifiedDirectGrantsBySystemReactive(long systemId) {
         return db.sql("SELECT system_id, role_id, ui_resource_id, granted_at, integrity_mac, mac_key_version "
                         + "FROM sys_role_ui_resource WHERE system_id = :sid")
@@ -680,6 +719,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 });
     }
 
+    /**
+     * 通过 R2DBC 非阻塞读取指定系统的 UI 资源树节点映射。
+     */
     private Mono<Map<Long, UiNodeSpec>> loadSystemUiNodesReactive(long systemId) {
         return db.sql("SELECT id, parent_id, type, code, status, protected_core FROM sys_ui_resource WHERE system_id = :sid ORDER BY id ASC")
                 .bind("sid", systemId)
@@ -701,6 +743,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 });
     }
 
+    /**
+     * 通过 R2DBC 非阻塞读取指定系统的受控 API 与 {@code UI <-> API} 映射规约列表。
+     */
     private Mono<List<ApiMappingSpec>> loadSystemApiMappingsReactive(long systemId) {
         Mono<List<Map<String, Object>>> apisMono = db.sql(
                         "SELECT id, operation_id, enabled, access_policy FROM sys_api_operation WHERE system_id = :sid ORDER BY id ASC")
@@ -737,6 +782,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 });
     }
 
+    /**
+     * 通过 R2DBC 非阻塞读取指定系统当前已开启的 RBAC2 约束开关类别集合。
+     */
     private Mono<Set<String>> loadEnabledSwitchesReactive(long systemId) {
         return db.sql("SELECT category, enabled FROM sys_system_constraint_switch WHERE system_id = :sid")
                 .bind("sid", systemId)
@@ -746,6 +794,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    /**
+     * 通过 R2DBC 非阻塞读取指定系统的全部约束规则及角色/UI 成员并还原为 {@link ConstraintRuleSpec} 列表。
+     */
     private Mono<List<ConstraintRuleSpec>> loadSystemConstraintSpecsReactive(long systemId, String systemCode) {
         Mono<List<R2dbcConstraintRow>> rulesMono = db.sql(
                         "SELECT id, system_id, code, name, description, dimension, kind, scope, min_count, max_count, status, version "
@@ -845,6 +896,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 });
     }
 
+    /**
+     * 从响应式 Redis 读缓存获取 JSON 反序列化结果；若缓存未命中或 Redis 降级则透明回源 R2DBC 并在成功后异步回填。
+     */
     private <T> Mono<T> getOrComputeReactiveCache(String key, Class<T> valueType, Supplier<Mono<T>> dbLoader) {
         ReactiveStringRedisTemplate redis = reactiveRedisProvider.getIfAvailable();
         if (redis == null) {
@@ -874,6 +928,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 })));
     }
 
+    /**
+     * 对 R2DBC 读取的用户记录执行行级 HMAC-SHA256 完整性验签，失配立即抛出 {@code 503 DATA_INTEGRITY_UNAVAILABLE}。
+     */
     private void verifyUserMac(R2dbcUserRow u) {
         rowIntegrityMacPort.verifyUserRowOrFailClosed(
                 u.id(),
@@ -899,6 +956,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 u.macKeyVersion());
     }
 
+    /**
+     * 将 R2DBC 结果行解包映射为部门内部记录。
+     */
     private static R2dbcDeptRow mapDeptRow(Row row) {
         return new R2dbcDeptRow(
                 readLong(row, "id"),
@@ -909,6 +969,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 row.get("status", String.class));
     }
 
+    /**
+     * 将 R2DBC 结果行解包映射为包含密文与签名列的用户内部记录。
+     */
     private static R2dbcUserRow mapUserRow(Row row) {
         return new R2dbcUserRow(
                 readLong(row, "id"),
@@ -934,26 +997,41 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 row.get("mac_key_version", String.class));
     }
 
+    /**
+     * 从 R2DBC 行安全读取非空 {@code long} 列值（空列回退为 0）。
+     */
     private static long readLong(Row row, String col) {
         Number n = row.get(col, Number.class);
         return n == null ? 0L : n.longValue();
     }
 
+    /**
+     * 从 R2DBC 行读取可空 {@link Long} 列值。
+     */
     private static Long readNullableLong(Row row, String col) {
         Number n = row.get(col, Number.class);
         return n == null ? null : n.longValue();
     }
 
+    /**
+     * 从 R2DBC 行安全读取非空 {@code int} 列值（空列回退为 0）。
+     */
     private static int readInt(Row row, String col) {
         Number n = row.get(col, Number.class);
         return n == null ? 0 : n.intValue();
     }
 
+    /**
+     * 从 R2DBC 行读取可空 {@link Integer} 列值。
+     */
     private static Integer readNullableInt(Row row, String col) {
         Number n = row.get(col, Number.class);
         return n == null ? null : n.intValue();
     }
 
+    /**
+     * 兼容不同 R2DBC 驱动（{@link Boolean} 或整型标志位）读取布尔列值。
+     */
     private static boolean readBoolean(Row row, String col) {
         Object val = row.get(col, Object.class);
         if (val instanceof Boolean b) return b;
@@ -961,6 +1039,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
         return Boolean.parseBoolean(String.valueOf(val));
     }
 
+    /**
+     * 兼容不同 R2DBC 驱动时间类型读取 {@link Instant} 时间戳列值。
+     */
     private static Instant readInstant(Row row, String col) {
         Object raw = row.get(col, Object.class);
         if (raw == null) return null;

@@ -1,0 +1,118 @@
+package com.xmu.rbac3.service.port.policy;
+
+import com.xmu.rbac3.service.port.error.BusinessErrorCode;
+import com.xmu.rbac3.service.port.error.BusinessException;
+import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
+import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms;
+import com.xmu.rbac3.service.port.security.OperatorContext;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+/**
+ * 操作者根部门写资格、内置 {@code SUPER_ADMIN} 角色保护与当前会话授权委派上界（Privilege Ceiling）业务策略。
+ *
+ * <p>设计迁移说明：原先各范式与 JPA 适配器中散落了继承边增量上界计算与抛错逻辑；
+ * 现提取为无状态纯业务策略，持久化层仅提供各启用系统的 {@link SystemUiGrantSnapshot}，由本策略统一裁决上界。
+ */
+@Component
+public class OperatorPrivilegeCeilingPolicy {
+
+    /**
+     * 构造无状态的授权委派上界业务策略。
+     *
+     * <p>职责：初始化纯内存授权上界裁决器，不持有任何线程或基础设施可变状态。
+     * <p>GRASP：纯虚构（Pure Fabrication）。跨操作者会话上下文与目标角色/系统的委派规则不属于任一实体表，收敛为独立无状态策略。
+     */
+    public OperatorPrivilegeCeilingPolicy() {
+    }
+
+    /**
+     * 核验当前操作者是否具备根部门（{@code /1/}）全局配置写资格，并在触及内置超管角色时要求操作者自身为有效超级管理员。
+     *
+     * <p>职责：阻断非根部门管理员修改全局角色、继承边或约束规则，并防止普通根部门管理员篡改内置 {@code SUPER_ADMIN}。
+     * <p>GRASP：信息专家（Information Expert）。直接依据 {@link OperatorContext} 已验签的部门路径与有效角色特征做对象级鉴权。
+     *
+     * @param actor              当前已认证操作者上下文
+     * @param touchesBuiltinRole 本次操作是否触及内置 {@code SUPER_ADMIN} 角色
+     */
+    public void assertRootOperatorAndSuperAdminProtection(OperatorContext actor, boolean touchesBuiltinRole) {
+        if (!actor.isRootDepartmentMember()) {
+            throw new BusinessException(BusinessErrorCode.FORBIDDEN, "全局角色、继承图与约束配置仅限根部门（/1/）管理用户执行");
+        }
+        if (touchesBuiltinRole && !actor.isEffectiveSuperAdmin()) {
+            throw new BusinessException(BusinessErrorCode.FORBIDDEN, "涉及内置 SUPER_ADMIN 角色的操作仅限有效超级管理员执行");
+        }
+    }
+
+    /**
+     * 核验角色直接赋权新增的 UI 资源集合是否未超出当前操作者会话在目标系统的授权委派上界。
+     *
+     * <p>职责：对非超级管理员操作者，要求本次新增授予的全部 {@code MENU}/{@code BUTTON} ID 必须包含在其当前会话有效上界内。
+     * <p>GRASP：信息专家（Information Expert）。操作者上下文直接携带按系统预计算的有效 UI 上界集合。
+     *
+     * @param actor           当前已认证操作者上下文
+     * @param systemCode      目标业务系统编码
+     * @param newlyAddedUiIds 本次赋权相较原状态新增的 UI 资源 ID 集合
+     */
+    public void assertDeltaUiWithinOperatorCeiling(
+            OperatorContext actor,
+            String systemCode,
+            Set<Long> newlyAddedUiIds) {
+        if (actor.isEffectiveSuperAdmin() || newlyAddedUiIds.isEmpty()) {
+            return;
+        }
+        if (!actor.ceilingUiIdsForSystem(systemCode).containsAll(newlyAddedUiIds)) {
+            throw new BusinessException(
+                    BusinessErrorCode.PRIVILEGE_CEILING_EXCEEDED,
+                    "新增授予的菜单/按钮权限超出操作者当前会话在系统 " + systemCode + " 的授权委派上界");
+        }
+    }
+
+    /**
+     * 核验添加角色继承边后，上级角色在各启用业务系统新增获得的有效 UI 权限是否均未超出当前操作者会话的授权委派上界。
+     *
+     * <p>职责：对比加边前后上级角色的有效角色闭包，在每个启用系统的 UI 快照上计算新增生效的 UI 差集并逐系统核对操作者上界。
+     * <p>GRASP：信息专家（Information Expert）与低耦合（Low Coupling）。只接收持久化层读取的 {@link SystemUiGrantSnapshot}，
+     * 避免持久化适配器越界抛出 {@code PRIVILEGE_CEILING_EXCEEDED} 业务异常。
+     *
+     * @param actor                  当前已认证操作者上下文
+     * @param enabledRoleIds         当前全局处于启用态的角色 ID 集合
+     * @param beforeAdjacency        加边前的全局继承邻接表
+     * @param afterAdjacency         加边后的候选全局继承邻接表
+     * @param seniorRoleId           本次新增继承边的上级角色 ID
+     * @param enabledSystemSnapshots 全部启用系统的 UI 树与角色直接赋权快照
+     */
+    public void assertHierarchyDeltaWithinOperatorCeiling(
+            OperatorContext actor,
+            Set<Long> enabledRoleIds,
+            Map<Long, Set<Long>> beforeAdjacency,
+            Map<Long, Set<Long>> afterAdjacency,
+            long seniorRoleId,
+            Collection<SystemUiGrantSnapshot> enabledSystemSnapshots) {
+        if (actor.isEffectiveSuperAdmin()) {
+            return;
+        }
+        Set<Long> beforeClosure = RbacDerivationAlgorithms.computeEnabledClosure(
+                List.of(seniorRoleId), enabledRoleIds, beforeAdjacency);
+        Set<Long> afterClosure = RbacDerivationAlgorithms.computeEnabledClosure(
+                List.of(seniorRoleId), enabledRoleIds, afterAdjacency);
+        for (SystemUiGrantSnapshot sys : enabledSystemSnapshots) {
+            Set<Long> beforeRaw = new LinkedHashSet<>();
+            beforeClosure.forEach(r -> beforeRaw.addAll(sys.directGrantsByRole().getOrDefault(r, Set.of())));
+            Set<Long> afterRaw = new LinkedHashSet<>();
+            afterClosure.forEach(r -> afterRaw.addAll(sys.directGrantsByRole().getOrDefault(r, Set.of())));
+
+            Set<Long> delta = new LinkedHashSet<>(RbacDerivationAlgorithms.computeEffectiveUiIds(afterRaw, sys.uiNodes()));
+            delta.removeAll(RbacDerivationAlgorithms.computeEffectiveUiIds(beforeRaw, sys.uiNodes()));
+            if (!actor.ceilingUiIdsForSystem(sys.systemCode()).containsAll(delta)) {
+                throw new BusinessException(
+                        BusinessErrorCode.PRIVILEGE_CEILING_EXCEEDED,
+                        "添加继承边导致上级角色在系统 " + sys.systemCode() + " 新增的有效权限超出当前会话授权委派上界");
+            }
+        }
+    }
+}

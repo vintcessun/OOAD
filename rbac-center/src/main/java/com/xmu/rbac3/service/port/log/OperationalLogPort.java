@@ -89,11 +89,32 @@ public interface OperationalLogPort {
     record SystemLogPage(int page, int pageSize, long total, List<Map<String, Object>> items) {
     }
 
+    /**
+     * 记录一条脱敏后的分层方法执行运行日志至 MongoDB {@code rbac_operation_logs} 集合。
+     *
+     * @param entry 分层运行日志条目
+     */
     void recordOperationLog(OperationLogEntry entry);
 
+    /**
+     * 记录一条认证锁定、登出撤销或行签名篡改等安全事件日志至 MongoDB {@code rbac_security_logs} 集合。
+     *
+     * @param entry 安全与完整性日志条目
+     */
     void recordSecurityEvent(SecurityLogEntry entry);
 
+    /**
+     * 在本地关系库写事务成功提交后，向 MongoDB {@code rbac_audit_log_views} 投影富文档审计读视图。
+     *
+     * @param entry 审计投影文档条目
+     */
     void projectAuditViewAfterCommit(AuditLogViewEntry entry);
 
+    /**
+     * 按日志类别、追踪号、系统编码、状态与最小耗时阈值分页检索 MongoDB 运行或安全日志。
+     *
+     * @param query 日志分页与过滤条件
+     * @return 日志分页结果
+     */
     SystemLogPage querySystemLogs(SystemLogQuery query);
 }

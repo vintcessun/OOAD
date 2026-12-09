@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { NButton, NTag } from 'naive-ui'
+import Notice from '@/components/Notice.vue'
 import {
   onSessionRoleConflict,
   rbac3Chain2Api,
@@ -85,43 +87,54 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="show" class="rbac3-modal-backdrop" role="dialog" aria-modal="true" aria-label="会话激活角色切换与冲突自救">
-    <div class="rbac3-modal-card">
-      <header class="rbac3-modal-header">
+  <div v-if="show" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="会话激活角色调整">
+    <div class="surface padded editor-modal recovery-modal">
+      <header class="section-heading modal-head">
         <div>
-          <h3>会话激活角色切换与动态冲突在线自救（SES-01）</h3>
-          <p class="rbac3-subtle">仅允许激活本人直接指派的角色子集，无需重签发最小化 JWT 即可实时恢复访问。</p>
+          <h2>会话激活角色调整</h2>
+          <p class="help-text">选择当前会话需要启用的直接角色子集，无需重新登录即可立即生效。</p>
         </div>
-        <button type="button" class="rbac3-btn-ghost" @click="emit('update:show', false)">关闭</button>
+        <NButton quaternary size="small" @click="emit('update:show', false)">关闭</NButton>
       </header>
 
-      <div v-if="loading" class="rbac3-banner">正在读取当前会话角色与动态约束状态...</div>
-      <div v-else-if="sessionState" class="rbac3-modal-body">
-        <div v-if="sessionState.conflict" class="rbac3-alert-danger" data-testid="conflict-reasons-alert">
-          <strong>检测到 403 SESSION_ROLE_CONFLICT 动态会话约束冲突：</strong>
-          <ul>
+      <div v-if="loading" class="read-state">正在读取当前会话角色状态…</div>
+      <div v-else-if="sessionState" class="record-form">
+        <Notice
+          v-if="sessionState.conflict"
+          type="error"
+          title="当前会话存在动态角色冲突"
+          urgent
+          data-testid="conflict-reasons-alert"
+        >
+          <ul class="reason-list">
             <li v-for="reason in sessionState.conflictReasons" :key="reason">{{ reason }}</li>
           </ul>
-        </div>
+        </Notice>
 
-        <section v-if="sessionState.dynamicConstraints.length" class="rbac3-section">
-          <h4>当前系统生效动态会话约束（DSD / DYNAMIC_CO / SESSION_ROLE_COUNT）</h4>
-          <ul class="rbac3-hint-list">
-            <li v-for="rule in sessionState.dynamicConstraints" :key="rule.code">
-              <code>{{ rule.scope }}</code> · <strong>{{ rule.name }}</strong>（{{ rule.code }}）
-              <span v-if="rule.maxCount !== null">｜上限={{ rule.maxCount }}</span>
-              <span v-if="rule.minCount !== null">｜下限={{ rule.minCount }}</span>
-            </li>
-          </ul>
+        <section v-if="sessionState.dynamicConstraints.length" class="constraint-summary">
+          <div class="summary-title">当前生效的会话约束</div>
+          <div class="rule-tags">
+            <div v-for="rule in sessionState.dynamicConstraints" :key="rule.code" class="rule-item">
+              <NTag size="small" type="warning" :bordered="false">{{ rule.scope }}</NTag>
+              <strong>{{ rule.name }}</strong>
+              <span class="tech-value"><code>{{ rule.code }}</code></span>
+              <span v-if="rule.maxCount !== null" class="muted">上限 {{ rule.maxCount }}</span>
+              <span v-if="rule.minCount !== null" class="muted">下限 {{ rule.minCount }}</span>
+            </div>
+          </div>
         </section>
 
-        <section class="rbac3-section">
-          <h4>可激活直接角色（会话 #{{ sessionState.sessionId }} · version={{ sessionState.version }}）</h4>
-          <div class="rbac3-role-checkboxes">
+        <section>
+          <div class="section-heading">
+            <h3>可激活角色</h3>
+            <span class="tech-value">会话 #{{ sessionState.sessionId }} · 版本 v{{ sessionState.version }}</span>
+          </div>
+          <div class="role-options">
             <label
               v-for="role in sessionState.activatableRoles"
               :key="role.id"
-              class="rbac3-role-option"
+              class="role-card"
+              :class="{ 'is-checked': selectedRoleIds.includes(role.id) }"
               :data-testid="`activatable-role-${role.code}`"
             >
               <input
@@ -129,100 +142,102 @@ onBeforeUnmount(() => {
                 :checked="selectedRoleIds.includes(role.id)"
                 @change="toggleRole(role.id)"
               />
-              <span><strong>{{ role.name }}</strong>（<code>{{ role.code }}</code> · ID={{ role.id }}）</span>
+              <span class="role-meta">
+                <strong>{{ role.name }}</strong>
+                <span class="tech-value"><code>{{ role.code }}</code></span>
+              </span>
             </label>
           </div>
         </section>
       </div>
 
-      <p v-if="errorMessage" class="rbac3-error-text" role="alert" data-testid="recovery-error">{{ errorMessage }}</p>
+      <Notice v-if="errorMessage" type="error" urgent data-testid="recovery-error">
+        {{ errorMessage }}
+      </Notice>
 
-      <footer class="rbac3-modal-footer">
-        <button type="button" class="rbac3-btn-secondary" :disabled="loading" @click="loadSessionRoles">刷新状态</button>
-        <button
-          type="button"
-          class="rbac3-btn-primary"
+      <footer class="dialog-actions">
+        <NButton :disabled="loading" @click="loadSessionRoles">刷新</NButton>
+        <NButton
+          type="primary"
           data-testid="submit-session-recovery"
           :disabled="loading || submitting || !sessionState"
           @click="submitRecovery"
         >
-          {{ submitting ? '提交中...' : '确认应用激活角色子集' }}
-        </button>
+          {{ submitting ? '保存中…' : '保存激活角色' }}
+        </NButton>
       </footer>
     </div>
   </div>
 </template>
 
 <style scoped>
-.rbac3-modal-backdrop {
+.modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: rgba(20, 34, 55, 0.48);
+  display: grid;
+  place-items: center;
   z-index: 1200;
   padding: 16px;
 }
-.rbac3-modal-card {
-  background: #ffffff;
-  border-radius: 10px;
-  max-width: 640px;
-  width: 100%;
-  padding: 20px;
-  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
+.recovery-modal {
+  width: min(580px, calc(100vw - 32px));
 }
-.rbac3-modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  border-bottom: 1px solid #e2e8f0;
-  padding-bottom: 12px;
+.modal-head {
+  padding-top: 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
 }
-.rbac3-subtle { color: #64748b; font-size: 13px; margin: 4px 0 0; }
-.rbac3-modal-body { margin-top: 14px; display: flex; flex-direction: column; gap: 14px; }
-.rbac3-alert-danger {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #991b1b;
-  padding: 10px 14px;
+.reason-list {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+}
+.constraint-summary {
+  padding: 12px 14px;
   border-radius: 8px;
-  font-size: 13px;
+  background: var(--soft);
+  display: grid;
+  gap: 8px;
 }
-.rbac3-section h4 { margin: 0 0 8px; font-size: 14px; color: #1e293b; }
-.rbac3-hint-list { margin: 0; padding-left: 18px; font-size: 13px; color: #334155; }
-.rbac3-role-checkboxes { display: flex; flex-direction: column; gap: 8px; }
-.rbac3-role-option {
+.summary-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.rule-tags {
+  display: grid;
+  gap: 6px;
+}
+.rule-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  cursor: pointer;
+  font-size: 13px;
 }
-.rbac3-error-text { color: #dc2626; font-size: 13px; margin: 10px 0 0; }
-.rbac3-modal-footer {
-  margin-top: 16px;
+.role-options {
+  display: grid;
+  gap: 8px;
+}
+.role-card {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: 10px;
-}
-.rbac3-btn-primary {
-  background: #2563eb;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  padding: 8px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   cursor: pointer;
+  background: var(--paper);
 }
-.rbac3-btn-secondary, .rbac3-btn-ghost {
-  background: #f1f5f9;
-  color: #1e293b;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  padding: 8px 12px;
-  cursor: pointer;
+.role-card.is-checked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.role-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1;
 }
 </style>

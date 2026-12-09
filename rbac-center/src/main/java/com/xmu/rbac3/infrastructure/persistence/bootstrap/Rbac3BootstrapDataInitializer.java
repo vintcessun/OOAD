@@ -1,6 +1,6 @@
 package com.xmu.rbac3.infrastructure.persistence.bootstrap;
 
-import com.xmu.rbac3.infrastructure.persistence.adapter.shared.SharedRbacPersistenceSupport;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.entity.ApiOperationEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRoleMemberEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRuleEntity;
@@ -9,14 +9,28 @@ import com.xmu.rbac3.infrastructure.persistence.entity.DepartmentEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.GrantVersionEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.RoleEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.RoleHierarchyEntity;
-import com.xmu.rbac3.infrastructure.persistence.entity.RoleUiResourceEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.SystemConstraintSwitchEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.SystemEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.UiApiMappingEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.UiResourceEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.UserEntity;
-import com.xmu.rbac3.infrastructure.persistence.entity.UserRoleEntity;
+import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ApiOperationJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ConstraintRoleMemberJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ConstraintRuleJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.RoleHierarchyJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.RoleJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.RoleUiResourceJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.UiApiMappingJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.UiResourceJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.DepartmentAllowedRoleJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.DepartmentJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.GrantVersionJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.SystemConstraintSwitchJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.SystemJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.UserJpaRepository;
+import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.UserRoleJpaRepository;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.EncryptedField;
+import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.FieldEncryptionPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.PasswordCryptoPort;
 import java.time.Instant;
 import java.util.List;
@@ -33,9 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>在空库启动时自动写入完整满足 BCrypt、AES-256-GCM 盲索引与三表 HMAC-SHA256 签名一致性的两套真实系统：
  * <ol>
  *   <li>{@code rbac-center}：含 {@code LOGIN} 根菜单、核心受保护 UI 树与全部管理端 {@code /api/v1/*} 路由映射；</li>
- *   <li>{@code course-project-management}：对齐上游 {@code AuthorityCodes}（{@code TC/TE/CV/CR/CC/AV/UL}）与前端菜单/按钮短码（{@code MCO/MCOR/MCOE/MTR/MTRC/MTE/MLG/project.submit}）；</li>
- *   <li>菱形跨系统继承图：{@code COLLEGE_DEAN -> {COURSE_AUDITOR, COURSE_LEADER} -> TEACHER_BASE}；</li>
- *   <li>预置 DSD 动态职责分离规则（{@code COURSE_AUDITOR} 与 {@code COURSE_SUBMITTER} 同一会话最多激活 1 个），便于人工与自动化直接审查动态冲突自救。</li>
+ *   <li>{@code course-project-management}：对齐上游 {@code AuthorityCodes}（{@code TC/TE/CV/CR/CC/AV/UL}）与前端菜单/按钮短码；</li>
+ *   <li>菱形跨系统继承图：{@code COLLEGE_DEAN -> {COURSE_AUDITOR, COURSE_LEADER} -> teacher}；</li>
+ *   <li>预置 DSD 动态职责分离规则（{@code COURSE_AUDITOR} 与 {@code COURSE_SUBMITTER} 同一会话最多激活 1 个）。</li>
  * </ol>
  */
 @Component
@@ -51,58 +65,137 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
             "ROLE_PERMISSION_MUTUAL_EXCLUSION",
             "ROLE_PERMISSION_CO_OCCURRENCE");
 
-    private final SharedRbacPersistenceSupport support;
+    private final GrantVersionJpaRepository grantVersionRepo;
+    private final SystemJpaRepository systemRepo;
+    private final SystemConstraintSwitchJpaRepository switchRepo;
+    private final DepartmentJpaRepository departmentRepo;
+    private final DepartmentAllowedRoleJpaRepository departmentAllowedRoleRepo;
+    private final RoleJpaRepository roleRepo;
+    private final RoleHierarchyJpaRepository hierarchyRepo;
+    private final UiResourceJpaRepository uiResourceRepo;
+    private final ApiOperationJpaRepository apiOperationRepo;
+    private final UiApiMappingJpaRepository uiApiMappingRepo;
+    private final RoleUiResourceJpaRepository roleUiRepo;
+    private final ConstraintRuleJpaRepository constraintRepo;
+    private final ConstraintRoleMemberJpaRepository constraintRoleMemberRepo;
+    private final UserJpaRepository userRepo;
+    private final UserRoleJpaRepository userRoleRepo;
+    private final HmacIntegrityPersistenceSupport hmacSupport;
+    private final FieldEncryptionPort fieldEncryptionPort;
     private final PasswordCryptoPort passwordCryptoPort;
 
+    /**
+     * 装配基线种子数据自举所需的各表 JPA 仓储、行签名组件及密码学端口。
+     *
+     * <p>职责：在空库首次启动或契约测试重置后直接初始化自举表数据，不再借道宽泛的共享业务支持类暴露仓储 getter。
+     * <p>GRASP：创建者（Creator）与纯虚构（Pure Fabrication）。专职负责开发与测试环境基线种子的加密签名落库，与运行期业务处理完全分离。
+     *
+     * @param grantVersionRepo          全局协调版本号表仓储
+     * @param systemRepo                业务系统表仓储
+     * @param switchRepo                系统约束开关表仓储
+     * @param departmentRepo            组织部门表仓储
+     * @param departmentAllowedRoleRepo 部门角色准入表仓储
+     * @param roleRepo                  角色主表仓储
+     * @param hierarchyRepo             角色继承关系表仓储
+     * @param uiResourceRepo            UI 资源树表仓储
+     * @param apiOperationRepo          API 操作登记表仓储
+     * @param uiApiMappingRepo          UI-API 映射表仓储
+     * @param roleUiRepo                角色直接 UI 授权表仓储
+     * @param constraintRepo            约束规则主表仓储
+     * @param constraintRoleMemberRepo  约束角色成员表仓储
+     * @param userRepo                  用户主表仓储
+     * @param userRoleRepo              用户直接角色关系表仓储
+     * @param hmacSupport               三表 HMAC 签名辅助组件
+     * @param fieldEncryptionPort       用户 PII AES-256-GCM 加密端口
+     * @param passwordCryptoPort        BCrypt 口令哈希端口
+     */
     public Rbac3BootstrapDataInitializer(
-            SharedRbacPersistenceSupport support,
+            GrantVersionJpaRepository grantVersionRepo,
+            SystemJpaRepository systemRepo,
+            SystemConstraintSwitchJpaRepository switchRepo,
+            DepartmentJpaRepository departmentRepo,
+            DepartmentAllowedRoleJpaRepository departmentAllowedRoleRepo,
+            RoleJpaRepository roleRepo,
+            RoleHierarchyJpaRepository hierarchyRepo,
+            UiResourceJpaRepository uiResourceRepo,
+            ApiOperationJpaRepository apiOperationRepo,
+            UiApiMappingJpaRepository uiApiMappingRepo,
+            RoleUiResourceJpaRepository roleUiRepo,
+            ConstraintRuleJpaRepository constraintRepo,
+            ConstraintRoleMemberJpaRepository constraintRoleMemberRepo,
+            UserJpaRepository userRepo,
+            UserRoleJpaRepository userRoleRepo,
+            HmacIntegrityPersistenceSupport hmacSupport,
+            FieldEncryptionPort fieldEncryptionPort,
             PasswordCryptoPort passwordCryptoPort) {
-        this.support = support;
+        this.grantVersionRepo = grantVersionRepo;
+        this.systemRepo = systemRepo;
+        this.switchRepo = switchRepo;
+        this.departmentRepo = departmentRepo;
+        this.departmentAllowedRoleRepo = departmentAllowedRoleRepo;
+        this.roleRepo = roleRepo;
+        this.hierarchyRepo = hierarchyRepo;
+        this.uiResourceRepo = uiResourceRepo;
+        this.apiOperationRepo = apiOperationRepo;
+        this.uiApiMappingRepo = uiApiMappingRepo;
+        this.roleUiRepo = roleUiRepo;
+        this.constraintRepo = constraintRepo;
+        this.constraintRoleMemberRepo = constraintRoleMemberRepo;
+        this.userRepo = userRepo;
+        this.userRoleRepo = userRoleRepo;
+        this.hmacSupport = hmacSupport;
+        this.fieldEncryptionPort = fieldEncryptionPort;
         this.passwordCryptoPort = passwordCryptoPort;
     }
 
+    /**
+     * Spring Boot 应用启动完成回调：若数据库尚无业务系统记录则自动写入完整基线种子数据。
+     *
+     * <p>职责：幂等触发空库自举。
+     *
+     * @param args 启动命令行参数
+     */
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (support.systemRepo().count() > 0) {
+        if (systemRepo.count() > 0) {
             return;
         }
         seedBaselineData();
     }
 
-    /** 供多范式契约测试在隔离重置数据库后重建完全一致的加密签名种子数据。 */
+    /**
+     * 在单事务内幂等写入两套接入系统、单根部门树、跨系统菱形角色继承图、UI-API 映射、DSD 约束与 4 名加密验签基线用户。
+     *
+     * <p>职责：供启动自举及三范式等价契约测试在清库后重建字节级一致的权威加密签名种子。
+     * <p>GRASP：创建者（Creator）。统一保障每条种子记录同时满足外键约束、AES-GCM AAD 绑定与三表 HMAC 签名一致性。
+     */
     @Transactional
     public void seedBaselineData() {
-        support.systemRepo().flush();
-        if (support.systemRepo().count() > 0) {
+        systemRepo.flush();
+        if (systemRepo.count() > 0) {
             return;
         }
         Instant now = Instant.parse("2026-12-08T08:00:00Z");
-        support.systemRepo();
-        if (support.systemRepo().count() == 0) {
-            support.auditLogRepo();
-        }
-        // 1. 全局协调行 sys_grant_version(id=1)
-        GrantVersionEntity gv = new GrantVersionEntity((short) 1, 1L);
-        supportGrantVersionSave(gv);
 
-        // 2. 两个接入业务系统 + 各自 6 条默认开启的 RBAC2 约束开关
+        if (!grantVersionRepo.existsById((short) 1)) {
+            grantVersionRepo.save(new GrantVersionEntity((short) 1, 1L));
+        }
+
         SystemEntity rbacSys = createSystem("rbac-center", "统一身份与权限中心");
         SystemEntity cpmSys = createSystem("course-project-management", "课程项目管理系统");
 
-        // 3. 单根部门树 (/1/ -> /1/2/ -> /1/2/3/)
         DepartmentEntity rootDept = createDept(null, "XMU", "厦门大学", "ENABLED", "/1/");
-        DepartmentEntity infoDept = createDept(rootDept.getId(), "XMU-INFO", "信息学院", "ENABLED", "/1/" + 2 + "/");
+        DepartmentEntity infoDept = createDept(rootDept.getId(), "XMU-INFO", "信息学院", "ENABLED", "/1/2/");
         infoDept.setPath("/1/" + infoDept.getId() + "/");
-        support.departmentRepo().save(infoDept);
+        departmentRepo.save(infoDept);
         DepartmentEntity seDept = createDept(infoDept.getId(), "XMU-SE", "软件工程系", "ENABLED", "/1/2/3/");
         seDept.setPath(infoDept.getPath() + seDept.getId() + "/");
-        support.departmentRepo().save(seDept);
+        departmentRepo.save(seDept);
         DepartmentEntity disabledLeaf = createDept(infoDept.getId(), "XMU-LEGACY", "历史归档教研室", "DISABLED", "/1/2/4/");
         disabledLeaf.setPath(infoDept.getPath() + disabledLeaf.getId() + "/");
-        support.departmentRepo().save(disabledLeaf);
+        departmentRepo.save(disabledLeaf);
 
-        // 4. 全局角色（含跨系统角色与菱形继承节点）
         RoleEntity superAdmin = createRole("SUPER_ADMIN", "超级管理员", "内置全局最高权限角色", "ENABLED", true);
         RoleEntity collegeDean = createRole("COLLEGE_DEAN", "学院教学院长", "跨系统菱形继承顶点角色", "ENABLED", false);
         RoleEntity courseAuditor = createRole("COURSE_AUDITOR", "学院课程审核员", "负责课程立项终审", "ENABLED", false);
@@ -111,19 +204,16 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         RoleEntity courseSubmitter = createRole("COURSE_SUBMITTER", "课程申报制单员", "与课程审核员构成 DSD 动态职责分离", "ENABLED", false);
         RoleEntity studentRole = createRole("student", "选课学生", "课程项目学生角色", "ENABLED", false);
 
-        // 菱形继承 DAG：COLLEGE_DEAN -> COURSE_AUDITOR -> teacher 且 COLLEGE_DEAN -> COURSE_LEADER -> teacher
         addEdge(collegeDean.getId(), courseAuditor.getId());
         addEdge(collegeDean.getId(), courseLeader.getId());
         addEdge(courseAuditor.getId(), teacherBase.getId());
         addEdge(courseLeader.getId(), teacherBase.getId());
 
-        // 部门准入清单
         allowDeptRole(infoDept.getId(), teacherBase.getId());
         allowDeptRole(infoDept.getId(), courseLeader.getId());
         allowDeptRole(seDept.getId(), teacherBase.getId());
         allowDeptRole(seDept.getId(), studentRole.getId());
 
-        // 5. rbac-center UI 权限树（LOGIN 为根）+ API 操作登记 + UI <-> API 映射
         UiResourceEntity rbacLogin = createUi(rbacSys.getId(), null, "MENU", "LOGIN", "登录权限中心", "/login", true);
         UiResourceEntity rbacDirGov = createUi(rbacSys.getId(), rbacLogin.getId(), "DIRECTORY", "DIR_GOV", "角色与约束治理", null, true);
         UiResourceEntity rbacMenuHier = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "ROLE_HIER_VIEW", "角色继承与赋权", "/rbac3/hierarchy-constraints", true);
@@ -159,7 +249,6 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         mapUiApi(rbacSys.getId(), rbacBtnConDel.getId(), opDelCon.getId());
         mapUiApi(rbacSys.getId(), rbacMenuLog.getId(), opMongoLog.getId());
 
-        // 6. course-project-management UI 权限树与 AuthorityCodes API 映射（100% 对齐上游源码）
         UiResourceEntity cpmLogin = createUi(cpmSys.getId(), null, "MENU", "LOGIN", "登录课程项目管理系统", "/entry", false);
         UiResourceEntity cpmDirAdmin = createUi(cpmSys.getId(), cpmLogin.getId(), "DIRECTORY", "DIR_CPM_ADMIN", "课程管理后台", null, false);
         UiResourceEntity cpmMenuCourse = createUi(cpmSys.getId(), cpmDirAdmin.getId(), "MENU", "MCO", "课程管理", "/admin/courses", false);
@@ -190,36 +279,28 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         mapUiApi(cpmSys.getId(), cpmBtnTeacherAdd.getId(), cpmApiUl.getId());
         mapUiApi(cpmSys.getId(), cpmMenuAudit.getId(), cpmApiAv.getId());
 
-        // 7. 角色跨系统直接 UI 赋权（逐行计算 HMAC-SHA256 签名）
         for (UiResourceEntity ui : List.of(
                 rbacLogin, rbacMenuHier, rbacBtnEdgeAdd, rbacBtnEdgeDel, rbacBtnGrantSave,
                 rbacMenuCon, rbacBtnConEdit, rbacBtnConDel, rbacMenuLog)) {
             grantRoleUiWithHmac(rbacSys.getId(), superAdmin.getId(), ui.getId(), now);
         }
-        // collegeDean 跨系统同时拥有 rbac-center 只读查看权（不含删除约束按钮）与经菱形继承汇聚的课程系统权限
         for (UiResourceEntity ui : List.of(rbacLogin, rbacMenuHier, rbacMenuCon, rbacMenuLog)) {
             grantRoleUiWithHmac(rbacSys.getId(), collegeDean.getId(), ui.getId(), now);
         }
-        // teacher 基础角色拥有课程系统 LOGIN + 课程查看 MCO + 审计查看 MLG
         for (UiResourceEntity ui : List.of(cpmLogin, cpmMenuCourse, cpmMenuAudit)) {
             grantRoleUiWithHmac(cpmSys.getId(), teacherBase.getId(), ui.getId(), now);
         }
-        // courseLeader 在继承 teacher 基础上额外拥有编辑 MCOE、复制 MCOC、教师选人 MTR/MTRC (推导 UL)
         for (UiResourceEntity ui : List.of(cpmBtnEdit, cpmBtnCopy, cpmMenuTeacher, cpmBtnTeacherAdd)) {
             grantRoleUiWithHmac(cpmSys.getId(), courseLeader.getId(), ui.getId(), now);
         }
-        // courseAuditor 在继承 teacher 基础上额外拥有课程审核 MCOR (推导 CR)
         grantRoleUiWithHmac(cpmSys.getId(), courseAuditor.getId(), cpmBtnReview.getId(), now);
-        // courseSubmitter 拥有 LOGIN + MCO + MCOE（与 courseAuditor 构成 DSD 动态职责分离）
         for (UiResourceEntity ui : List.of(cpmLogin, cpmMenuCourse, cpmBtnEdit)) {
             grantRoleUiWithHmac(cpmSys.getId(), courseSubmitter.getId(), ui.getId(), now);
         }
-        // student 拥有 LOGIN + project.submit (推导 CV)
         for (UiResourceEntity ui : List.of(cpmLogin, cpmMenuStudent)) {
             grantRoleUiWithHmac(cpmSys.getId(), studentRole.getId(), ui.getId(), now);
         }
 
-        // 8. 预置一条已启用的 DSD 动态职责分离规则与一条 UI_MUTUAL_EXCLUSION 角色权限互斥规则
         ConstraintRuleEntity dsd = new ConstraintRuleEntity();
         dsd.setSystemId(cpmSys.getId());
         dsd.setCode("CPM_DSD_SUBMIT_AUDIT");
@@ -230,11 +311,10 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         dsd.setScope("DSD");
         dsd.setMaxCount(1);
         dsd.setStatus("ENABLED");
-        dsd = support.constraintRepo().save(dsd);
-        support.constraintRoleMemberRepo().save(new ConstraintRoleMemberEntity(dsd.getId(), courseAuditor.getId(), "MEMBER"));
-        support.constraintRoleMemberRepo().save(new ConstraintRoleMemberEntity(dsd.getId(), courseSubmitter.getId(), "MEMBER"));
+        dsd = constraintRepo.save(dsd);
+        constraintRoleMemberRepo.save(new ConstraintRoleMemberEntity(dsd.getId(), courseAuditor.getId(), "MEMBER"));
+        constraintRoleMemberRepo.save(new ConstraintRoleMemberEntity(dsd.getId(), courseSubmitter.getId(), "MEMBER"));
 
-        // 9. 创建 4 名加密 + 行 HMAC + 关系 HMAC 完整的基线用户（默认密码均为 Rbac3@2026）
         UserEntity uAdmin = createUser("sso-super-admin", "admin", "Rbac3@2026", "系统超级管理员", "A0001", "13800138000", rootDept.getId(), false, now);
         UserEntity uDean = createUser("sso-mock-teacher", "T1001", "Rbac3@2026", "张院长", "T1001", "13912345678", rootDept.getId(), false, now);
         UserEntity uDual = createUser("sso-dual-teacher", "T1002", "Rbac3@2026", "李双岗老师", "T1002", "13788889999", infoDept.getId(), false, now);
@@ -242,33 +322,48 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
 
         assignUserRoleWithHmac(uAdmin.getId(), superAdmin.getId(), null, now);
         assignUserRoleWithHmac(uDean.getId(), collegeDean.getId(), uAdmin.getId(), now);
-        // T1002 同时静态持有 DSD 互斥双角色：COURSE_AUDITOR + COURSE_SUBMITTER
         assignUserRoleWithHmac(uDual.getId(), courseAuditor.getId(), uAdmin.getId(), now);
         assignUserRoleWithHmac(uDual.getId(), courseSubmitter.getId(), uAdmin.getId(), now);
         assignUserRoleWithHmac(uStudent.getId(), studentRole.getId(), uAdmin.getId(), now);
     }
 
-    private void supportGrantVersionSave(GrantVersionEntity gv) {
-        // 通过共享仓储注入保存
-        support.lockAndBumpGlobalGrantVersionIfPresentOrInsert(gv);
-    }
-
+    /**
+     * 创建并保存业务系统记录，同时为其初始化全部 6 类默认开启的 RBAC2 约束开关。
+     *
+     * <p>职责：保证每个接入系统的六类约束开关表记录完整齐备。
+     *
+     * @param code 系统唯一编码
+     * @param name 系统中文名称
+     * @return 已持久化的业务系统实体
+     */
     private SystemEntity createSystem(String code, String name) {
         SystemEntity s = new SystemEntity();
         s.setCode(code);
         s.setName(name);
         s.setStatus("ENABLED");
         s.setSystemGrantVersion(1L);
-        s = support.systemRepo().save(s);
+        s = systemRepo.save(s);
         for (String cat : SIX_SWITCH_CATEGORIES) {
             SystemConstraintSwitchEntity sw = new SystemConstraintSwitchEntity();
             sw.setId(new SystemConstraintSwitchEntity.IdKey(s.getId(), cat));
             sw.setEnabled(true);
-            support.switchRepo().save(sw);
+            switchRepo.save(sw);
         }
         return s;
     }
 
+    /**
+     * 创建并保存一条组织部门种子记录。
+     *
+     * <p>职责：封装部门实体构造与持久化。
+     *
+     * @param parentId 父部门 ID（根部门为 {@code null}）
+     * @param code     部门编码
+     * @param name     部门中文名称
+     * @param status   启用状态
+     * @param tempPath 初始物化路径
+     * @return 已持久化的部门实体
+     */
     private DepartmentEntity createDept(Long parentId, String code, String name, String status, String tempPath) {
         DepartmentEntity d = new DepartmentEntity();
         d.setParentId(parentId);
@@ -276,9 +371,21 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         d.setName(name);
         d.setStatus(status);
         d.setPath(tempPath);
-        return support.departmentRepo().save(d);
+        return departmentRepo.save(d);
     }
 
+    /**
+     * 创建并保存一条全局角色种子记录。
+     *
+     * <p>职责：初始化角色基础属性与初始 {@code closure_version = 1}。
+     *
+     * @param code    角色编码
+     * @param name    角色中文名称
+     * @param desc    角色职责描述
+     * @param status  角色启用状态
+     * @param builtin 是否为内置不可删角色
+     * @return 已持久化的角色实体
+     */
     private RoleEntity createRole(String code, String name, String desc, String status, boolean builtin) {
         RoleEntity r = new RoleEntity();
         r.setCode(code);
@@ -287,25 +394,50 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         r.setStatus(status);
         r.setBuiltin(builtin);
         r.setClosureVersion(1L);
-        return support.roleRepo().save(r);
+        return roleRepo.save(r);
     }
 
+    /**
+     * 保存一条上级角色到下级角色的有向继承边种子记录。
+     *
+     * <p>职责：初始化菱形继承图有向边。
+     *
+     * @param seniorId 上级角色 ID
+     * @param juniorId 下级角色 ID
+     */
     private void addEdge(long seniorId, long juniorId) {
-        support.hierarchyRepo().save(new RoleHierarchyEntity(seniorId, juniorId));
+        hierarchyRepo.save(new RoleHierarchyEntity(seniorId, juniorId));
     }
 
+    /**
+     * 登记指定部门允许指派的准入角色关系种子。
+     *
+     * <p>职责：写入 {@code sys_department_allowed_role} 基线准入清单。
+     *
+     * @param deptId 部门主键 ID
+     * @param roleId 允许指派的角色主键 ID
+     */
     private void allowDeptRole(long deptId, long roleId) {
         DepartmentAllowedRoleEntity e = new DepartmentAllowedRoleEntity();
         e.setDepartmentId(deptId);
         e.setRoleId(roleId);
-        support.departmentRepo();
-        saveDeptAllowed(e);
+        departmentAllowedRoleRepo.save(e);
     }
 
-    private void saveDeptAllowed(DepartmentAllowedRoleEntity e) {
-        support.saveDepartmentAllowedRole(e);
-    }
-
+    /**
+     * 创建并保存业务系统内的一个 UI 资源节点（目录、菜单或按钮）。
+     *
+     * <p>职责：初始化系统的层级权限树节点。
+     *
+     * @param sysId    所属系统 ID
+     * @param parentId 父节点 ID（顶层 {@code LOGIN} 根为 {@code null}）
+     * @param type     节点类型（{@code DIRECTORY} / {@code MENU} / {@code BUTTON}）
+     * @param code     权限短码
+     * @param labelZh  中文界面标签
+     * @param path     前端路由路径（按钮与目录可为 {@code null}）
+     * @param core     是否为核心受保护自举资源
+     * @return 已持久化的 UI 资源实体
+     */
     private UiResourceEntity createUi(
             long sysId, Long parentId, String type, String code, String labelZh, String path, boolean core) {
         UiResourceEntity u = new UiResourceEntity();
@@ -319,9 +451,22 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         u.setDescriptionZh(labelZh);
         u.setStatus("ENABLED");
         u.setProtectedCore(core);
-        return support.uiResourceRepo().save(u);
+        return uiResourceRepo.save(u);
     }
 
+    /**
+     * 创建并保存一条受控后端 API 操作登记种子记录。
+     *
+     * <p>职责：写入 {@code sys_api_operation} 默认拒绝路由白名单与访问策略。
+     *
+     * @param sysId        所属系统 ID
+     * @param opId         操作唯一标识（{@code operationId}）
+     * @param method       HTTP 动词
+     * @param pathTemplate Ant 路径模板
+     * @param policy       访问策略（{@code PROTECTED} / {@code AUTHENTICATED} / {@code PUBLIC}）
+     * @param core         是否为核心受保护接口
+     * @return 已持久化的 API 操作实体
+     */
     private ApiOperationEntity createApi(
             long sysId, String opId, String method, String pathTemplate, String policy, boolean core) {
         ApiOperationEntity a = new ApiOperationEntity();
@@ -332,23 +477,52 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         a.setAccessPolicy(policy);
         a.setEnabled(true);
         a.setProtectedCore(core);
-        return support.apiOperationRepo().save(a);
+        return apiOperationRepo.save(a);
     }
 
+    /**
+     * 保存一条 UI 资源与后端 API 操作的多对多映射种子关系。
+     *
+     * <p>职责：建立“只给角色授 UI、自动推导受保护 API 权限”的映射桥梁。
+     *
+     * @param sysId 所属系统 ID
+     * @param uiId  UI 资源主键 ID
+     * @param apiId API 操作主键 ID
+     */
     private void mapUiApi(long sysId, long uiId, long apiId) {
-        support.uiApiMappingRepo().save(new UiApiMappingEntity(sysId, uiId, apiId));
+        uiApiMappingRepo.save(new UiApiMappingEntity(sysId, uiId, apiId));
     }
 
+    /**
+     * 签名并保存一条角色直接 UI 资源授权关系种子。
+     *
+     * <p>职责：委托 {@link HmacIntegrityPersistenceSupport} 生成带关系级 HMAC-SHA256 签名的授权记录并落库。
+     *
+     * @param sysId     系统 ID
+     * @param roleId    角色 ID
+     * @param uiId      UI 资源 ID
+     * @param grantedAt 授权时间戳
+     */
     private void grantRoleUiWithHmac(long sysId, long roleId, long uiId, Instant grantedAt) {
-        RoleUiResourceEntity g = new RoleUiResourceEntity();
-        g.setId(new RoleUiResourceEntity.GrantKey(sysId, roleId, uiId));
-        g.setGrantedAt(grantedAt);
-        String keyVer = support.rowIntegrityMacPort().currentMacKeyVersion();
-        g.setMacKeyVersion(keyVer);
-        g.setIntegrityMac(support.rowIntegrityMacPort().signRoleUiGrantRelation(sysId, roleId, uiId, grantedAt, keyVer));
-        support.roleUiRepo().save(g);
+        roleUiRepo.save(hmacSupport.buildSignedRoleUiGrant(sysId, roleId, uiId, grantedAt));
     }
 
+    /**
+     * 创建一名经过 BCrypt 口令哈希、AES-256-GCM 敏感字段加密（含盲索引）与行级 HMAC-SHA256 签名的基线用户。
+     *
+     * <p>职责：确保种子用户完全通过运行期所有密码学与完整性验签防线。
+     *
+     * @param subject       不可变主体标识
+     * @param username      登录用户名
+     * @param rawPassword   初始明文密码
+     * @param name          真实姓名
+     * @param no            学工号
+     * @param phone         手机号码
+     * @param deptId        归属部门 ID
+     * @param mustChangePwd 首次登录是否强制改密
+     * @param createdAt     创建时间戳
+     * @return 已加密签名并落库的用户实体
+     */
     private UserEntity createUser(
             String subject,
             String username,
@@ -363,23 +537,23 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         u.setSubject(subject);
         u.setUsername(username);
         u.setPasswordHash(passwordCryptoPort.hashNewPassword(rawPassword));
-        EncryptedField encName = support.fieldEncryptionPort().encryptUserPii(subject, "name", name);
+        EncryptedField encName = fieldEncryptionPort.encryptUserPii(subject, "name", name);
         u.setNameCiphertext(encName.ciphertextBase64());
         u.setNameNonce(encName.nonceBase64());
         u.setNameLookupHmac(encName.blindIndexHmac());
-        EncryptedField encNo = support.fieldEncryptionPort().encryptUserPii(subject, "no", no);
+        EncryptedField encNo = fieldEncryptionPort.encryptUserPii(subject, "no", no);
         if (encNo != null) {
             u.setNoCiphertext(encNo.ciphertextBase64());
             u.setNoNonce(encNo.nonceBase64());
             u.setNoLookupHmac(encNo.blindIndexHmac());
         }
-        EncryptedField encPhone = support.fieldEncryptionPort().encryptUserPii(subject, "phone", phone);
+        EncryptedField encPhone = fieldEncryptionPort.encryptUserPii(subject, "phone", phone);
         if (encPhone != null) {
             u.setPhoneCiphertext(encPhone.ciphertextBase64());
             u.setPhoneNonce(encPhone.nonceBase64());
             u.setPhoneLookupHmac(encPhone.blindIndexHmac());
         }
-        u.setPiiKeyVersion(support.fieldEncryptionPort().currentKeyVersion());
+        u.setPiiKeyVersion(fieldEncryptionPort.currentKeyVersion());
         u.setDepartmentId(deptId);
         u.setStatus("ACTIVE");
         u.setTokenVersion(0L);
@@ -387,19 +561,21 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         u.setMustChangePassword(mustChangePwd);
         u.setFailedLoginCount(0);
         u.setCreatedAt(createdAt);
-        support.resignUserRow(u);
-        return support.userRepo().save(u);
+        hmacSupport.resignUserRow(u);
+        return userRepo.save(u);
     }
 
+    /**
+     * 签名并保存一条用户直接角色指派关系种子。
+     *
+     * <p>职责：委托 {@link HmacIntegrityPersistenceSupport} 生成带关系级 HMAC-SHA256 签名的用户角色记录并落库。
+     *
+     * @param userId     用户 ID
+     * @param roleId     角色 ID
+     * @param assignedBy 指派人用户 ID
+     * @param assignedAt 指派时间戳
+     */
     private void assignUserRoleWithHmac(long userId, long roleId, Long assignedBy, Instant assignedAt) {
-        UserRoleEntity ur = new UserRoleEntity();
-        ur.setUserId(userId);
-        ur.setRoleId(roleId);
-        ur.setAssignedBy(assignedBy);
-        ur.setAssignedAt(assignedAt);
-        String keyVer = support.rowIntegrityMacPort().currentMacKeyVersion();
-        ur.setMacKeyVersion(keyVer);
-        ur.setIntegrityMac(support.rowIntegrityMacPort().signUserRoleRelation(userId, roleId, assignedBy, assignedAt, keyVer));
-        support.userRoleRepo().save(ur);
+        userRoleRepo.save(hmacSupport.buildSignedUserRole(userId, roleId, assignedBy, assignedAt));
     }
 }

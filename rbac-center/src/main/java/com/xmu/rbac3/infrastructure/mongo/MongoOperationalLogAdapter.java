@@ -383,6 +383,12 @@ public class MongoOperationalLogAdapter implements OperationalLogPort {
         }
     }
 
+    /**
+     * 过滤并脱敏审计前后快照映射中的敏感键名（如口令、令牌、密钥相关字段统一替换为 {@code [REDACTED]}）。
+     *
+     * @param raw 原始快照映射
+     * @return 脱敏后的安全映射副本
+     */
     private static Map<String, Object> sanitizeMap(Map<String, Object> raw) {
         if (raw == null || raw.isEmpty()) {
             return Map.of();
@@ -401,6 +407,12 @@ public class MongoOperationalLogAdapter implements OperationalLogPort {
 
     private static final Pattern BEARER_PATTERN = Pattern.compile("Bearer\\s+[A-Za-z0-9\\-._~+/]+=*");
 
+    /**
+     * 对自由文本描述中可能出现的 {@code Bearer <token>} 凭据串执行正则掩码脱敏。
+     *
+     * @param detail 原始详情文本
+     * @return 脱敏后的安全文本
+     */
     private static String sanitizeText(String detail) {
         if (detail == null) {
             return null;

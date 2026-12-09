@@ -17,11 +17,15 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code ROLE_PERMISSION} 维度全部 4 种子作用域（3 类：基数 / 互斥 / 共现）的完整多态评估器实现（CON-02）。
+ * {@code ROLE_PERMISSION} 维度全部 4 种子作用域（基数 / 互斥 / 共现）的多态评估器实现（{@code CON-02}）。
  */
 public final class RolePermissionConstraintEvaluators {
 
-    private RolePermissionConstraintEvaluators() {}
+    /**
+     * 私有构造器，禁止实例化评估器集合外部容器。
+     */
+    private RolePermissionConstraintEvaluators() {
+    }
 
     /** 8/11: 单角色在目标系统有效 UI 权限数上下限 {@code ROLE_PERMISSION_COUNT}。 */
     @Component
@@ -29,14 +33,37 @@ public final class RolePermissionConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.ROLE_PERMISSION, ConstraintKind.CARDINALITY, "ROLE_PERMISSION_COUNT");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.STATIC_MUTATION; }
+        /** 返回 {@code ROLE_PERMISSION_COUNT} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在静态写变更提交前拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.STATIC_MUTATION;
+        }
+
+        /**
+         * 校验单角色权限数基数约束的上下限参数合法性。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             UserRoleConstraintEvaluators.requireValidBounds(spec.minCount(), spec.maxCount());
         }
 
+        /**
+         * 检查各启用角色在当前系统的有效 UI 权限数量是否满足上下限。
+         *
+         * <p>GRASP：多态（Polymorphism）与信息专家（Information Expert）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             List<ConstraintViolationDetail> out = new ArrayList<>();
@@ -61,9 +88,23 @@ public final class RolePermissionConstraintEvaluators {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.ROLE_PERMISSION, ConstraintKind.CARDINALITY, "PERMISSION_ROLE_COUNT");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.STATIC_MUTATION; }
+        /** 返回 {@code PERMISSION_ROLE_COUNT} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在静态写变更提交前拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.STATIC_MUTATION;
+        }
+
+        /**
+         * 校验上下限合法且已指定唯一目标 UI 节点。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             UserRoleConstraintEvaluators.requireValidBounds(spec.minCount(), spec.maxCount());
@@ -72,6 +113,15 @@ public final class RolePermissionConstraintEvaluators {
             }
         }
 
+        /**
+         * 统计目标 UI 节点在当前系统被多少个启用角色有效拥有并核对上下限。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             long holders = ctx.enabledRoleIds().stream()
@@ -90,15 +140,29 @@ public final class RolePermissionConstraintEvaluators {
         }
     }
 
-    /** 10/11: 角色—权限互斥 {@code UI_MUTUAL_EXCLUSION}（防单角色直接或经继承同时集齐制单与终审等互斥 UI）。 */
+    /** 10/11: 角色—权限互斥 {@code UI_MUTUAL_EXCLUSION}（防单角色直接或经继承同时集齐互斥菜单/按钮）。 */
     @Component
     public static class UiMutualExclusionEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.ROLE_PERMISSION, ConstraintKind.MUTUAL_EXCLUSION, "UI_MUTUAL_EXCLUSION");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.STATIC_MUTATION; }
+        /** 返回 {@code UI_MUTUAL_EXCLUSION} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在静态写变更提交前拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.STATIC_MUTATION;
+        }
+
+        /**
+         * 校验互斥 UI 成员集合至少包含 2 个节点且 {@code 1 <= maxCount < 成员总数}。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             Set<Long> members = spec.memberUiResourceIds();
@@ -110,6 +174,15 @@ public final class RolePermissionConstraintEvaluators {
             }
         }
 
+        /**
+         * 核验任一启用角色的有效 UI 集合命中互斥成员的数量均未超过 {@code maxCount}。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             List<ConstraintViolationDetail> out = new ArrayList<>();
@@ -125,15 +198,29 @@ public final class RolePermissionConstraintEvaluators {
         }
     }
 
-    /** 11/11: 角色—权限共现 {@code UI_CO_OCCURRENCE}（拥有前提按钮必须同时拥有关联查看菜单/按钮）。 */
+    /** 11/11: 角色—权限共现 {@code UI_CO_OCCURRENCE}（拥有前提按钮必须同时拥有关联前置查看菜单/按钮）。 */
     @Component
     public static class UiCoOccurrenceEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.ROLE_PERMISSION, ConstraintKind.CO_OCCURRENCE, "UI_CO_OCCURRENCE");
 
-        @Override public ConstraintKey supportedKey() { return KEY; }
-        @Override public EnforcementPhase phase() { return EnforcementPhase.STATIC_MUTATION; }
+        /** 返回 {@code UI_CO_OCCURRENCE} 分派复合键。 */
+        @Override
+        public ConstraintKey supportedKey() {
+            return KEY;
+        }
 
+        /** 声明在静态写变更提交前拦截。 */
+        @Override
+        public EnforcementPhase phase() {
+            return EnforcementPhase.STATIC_MUTATION;
+        }
+
+        /**
+         * 校验前提 UI 节点非空且绑定共现 UI 集合非空并不包含前提自身。
+         *
+         * @param spec 待校验规则规约
+         */
         @Override
         public void validateDefinition(ConstraintRuleSpec spec) {
             if (spec.minCount() != null || spec.maxCount() != null) {
@@ -147,6 +234,15 @@ public final class RolePermissionConstraintEvaluators {
             }
         }
 
+        /**
+         * 核验凡是有效拥有前提 UI 权限的启用角色必须同时有效拥有全部绑定共现 UI 权限。
+         *
+         * <p>GRASP：多态（Polymorphism）。
+         *
+         * @param rule 约束规则规约
+         * @param ctx  评估上下文快照
+         * @return 违规明细列表
+         */
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             List<ConstraintViolationDetail> out = new ArrayList<>();

@@ -28,6 +28,9 @@ public record OperatorContext(
         Map<String, Set<Long>> ceilingEffectiveUiIdsBySystem
 ) {
 
+    /**
+     * 防御性复制当前操作者上下文中的全部角色集合与系统委派上界映射，确保上下文在请求全周期不可变。
+     */
     public OperatorContext {
         activeDirectRoleIds = activeDirectRoleIds == null ? Set.of() : Set.copyOf(activeDirectRoleIds);
         effectiveRoleIds = effectiveRoleIds == null ? Set.of() : Set.copyOf(effectiveRoleIds);

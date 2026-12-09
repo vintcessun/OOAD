@@ -20,11 +20,11 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * 最外层（{@code @Order(1)}，位于 {@code TransactionInterceptor(order=10)} 之外）的全链路脱敏分层日志切面。
+ * 最外层（{@code @Order(1)}，位于 {@code TransactionInterceptor(order = 10)} 之外）的全链路脱敏分层日志切面。
  *
- * <p>严格落实成绩办法 V8 第 3、6、7 条与 {@code NFR-06}：在 {@code structured}、{@code ddd}、{@code fullpower} 三套范式下，
- * 自动按 {@code traceId} 采集 {@code API}、{@code SERVICE}、{@code PERSISTENCE} 分层耗时并持久化至 Spring Data MongoDB
- * {@code rbac_operation_logs} 集合，绝不打印入参密码、令牌或返回敏感体。
+ * <p>在 {@code structured}、{@code ddd}、{@code fullpower} 三套范式下，自动按 {@code traceId} 采集 {@code API}、
+ * {@code SERVICE}、{@code PERSISTENCE} 分层耗时并持久化至 Spring Data MongoDB {@code rbac_operation_logs} 集合，
+ * 绝不记录入参明文口令、令牌或返回敏感实体。
  */
 @Aspect
 @Component
@@ -36,6 +36,16 @@ public class MongoLayerLoggingAspect {
     private final CurrentOperatorProvider operatorProvider;
     private final Environment environment;
 
+    /**
+     * 装配 MongoDB 运行日志端口、当前操作者读取端口与 Spring 运行环境。
+     *
+     * <p>职责：初始化横切三层的耗时与状态观测切面依赖。
+     * <p>GRASP：纯虚构（Pure Fabrication）与低耦合（Low Coupling）。将分层可观测性采集从业务代码中彻底剥离。
+     *
+     * @param operationalLogPort MongoDB 运行日志落盘端口
+     * @param operatorProvider   当前操作者上下文提供者
+     * @param environment        Spring 运行环境
+     */
     public MongoLayerLoggingAspect(
             OperationalLogPort operationalLogPort,
             CurrentOperatorProvider operatorProvider,
@@ -45,11 +55,25 @@ public class MongoLayerLoggingAspect {
         this.environment = environment;
     }
 
+    /**
+     * 拦截共享 HTTP API 控制器层方法并记录 {@code API} 层跨度运行日志。
+     *
+     * @param pjp 目标连接点
+     * @return 控制器方法返回值
+     * @throws Throwable 控制器抛出的原始异常
+     */
     @Around("within(com.xmu.rbac3.api..*) && !within(com.xmu.rbac3.api.common..*) && !within(com.xmu.rbac3.api.reactive..*)")
     public Object logApiLayer(ProceedingJoinPoint pjp) throws Throwable {
         return traceSpan(pjp, "API");
     }
 
+    /**
+     * 拦截三种后端范式的业务应用服务层方法并记录 {@code SERVICE} 层跨度运行日志。
+     *
+     * @param pjp 目标连接点
+     * @return 用例服务方法返回值
+     * @throws Throwable 业务层抛出的原始异常
+     */
     @Around("within(com.xmu.rbac3.service.structured..*) "
             + "|| within(com.xmu.rbac3.service.ddd.application..*) "
             + "|| within(com.xmu.rbac3.service.fullpower.application..*)")
@@ -57,11 +81,28 @@ public class MongoLayerLoggingAspect {
         return traceSpan(pjp, "SERVICE");
     }
 
+    /**
+     * 拦截持久化适配器层方法并记录 {@code PERSISTENCE} 层跨度运行日志。
+     *
+     * @param pjp 目标连接点
+     * @return 适配器方法返回值
+     * @throws Throwable 持久化层抛出的原始异常
+     */
     @Around("within(com.xmu.rbac3.infrastructure.persistence.adapter..*)")
     public Object logPersistenceLayer(ProceedingJoinPoint pjp) throws Throwable {
         return traceSpan(pjp, "PERSISTENCE");
     }
 
+    /**
+     * 统一记录单层方法调用的起止耗时、结果分类（{@code OK} / {@code CLIENT_ERROR} / {@code SERVER_ERROR}）与异常简名，并写入 MongoDB。
+     *
+     * <p>职责：在缺失 {@code traceId} 时自动生成并在退出时清理，不读取或序列化任何方法参数对象以从根源杜绝敏感数据进日志。
+     *
+     * @param pjp   目标连接点
+     * @param layer 当前所属架构分层标签
+     * @return 目标方法返回值
+     * @throws Throwable 目标方法抛出的原始异常
+     */
     private Object traceSpan(ProceedingJoinPoint pjp, String layer) throws Throwable {
         boolean createdMdc = false;
         String traceId = MDC.get("traceId");
@@ -116,6 +157,11 @@ public class MongoLayerLoggingAspect {
         }
     }
 
+    /**
+     * 安全获取当前线程绑定的 {@link HttpServletRequest}（后台初始化或非 Web 线程调用时返回 {@code null}）。
+     *
+     * @return 当前 HTTP 请求或 {@code null}
+     */
     private static HttpServletRequest currentRequest() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
             return attrs.getRequest();

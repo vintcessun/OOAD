@@ -34,18 +34,32 @@ public class UserRoleEntity {
     @Column(name = "mac_key_version", nullable = false, length = 32)
     private String macKeyVersion;
 
+    /** 读取持久化属性 {@code id}（JPA 实体属性访问器，未单独引入 GRASP 原则）。 */
     public Long getId() { return id; }
+    /** 设置持久化属性 {@code id}（JPA 实体属性设置器，未单独引入 GRASP 原则）。 */
     public void setId(Long id) { this.id = id; }
+    /** 读取持久化属性 {@code userId}（JPA 实体属性访问器，未单独引入 GRASP 原则）。 */
     public long getUserId() { return userId; }
+    /** 设置持久化属性 {@code userId}（JPA 实体属性设置器，未单独引入 GRASP 原则）。 */
     public void setUserId(long userId) { this.userId = userId; }
+    /** 读取持久化属性 {@code roleId}（JPA 实体属性访问器，未单独引入 GRASP 原则）。 */
     public long getRoleId() { return roleId; }
+    /** 设置持久化属性 {@code roleId}（JPA 实体属性设置器，未单独引入 GRASP 原则）。 */
     public void setRoleId(long roleId) { this.roleId = roleId; }
+    /** 读取持久化属性 {@code assignedBy}（JPA 实体属性访问器，未单独引入 GRASP 原则）。 */
     public Long getAssignedBy() { return assignedBy; }
+    /** 设置持久化属性 {@code assignedBy}（JPA 实体属性设置器，未单独引入 GRASP 原则）。 */
     public void setAssignedBy(Long assignedBy) { this.assignedBy = assignedBy; }
+    /** 读取持久化属性 {@code assignedAt}（JPA 实体属性访问器，未单独引入 GRASP 原则）。 */
     public Instant getAssignedAt() { return assignedAt; }
+    /** 设置持久化属性 {@code assignedAt}（JPA 实体属性设置器，未单独引入 GRASP 原则）。 */
     public void setAssignedAt(Instant assignedAt) { this.assignedAt = assignedAt; }
+    /** 读取持久化属性 {@code integrityMac}（JPA 实体属性访问器，未单独引入 GRASP 原则）。 */
     public String getIntegrityMac() { return integrityMac; }
+    /** 设置持久化属性 {@code integrityMac}（JPA 实体属性设置器，未单独引入 GRASP 原则）。 */
     public void setIntegrityMac(String integrityMac) { this.integrityMac = integrityMac; }
+    /** 读取持久化属性 {@code macKeyVersion}（JPA 实体属性访问器，未单独引入 GRASP 原则）。 */
     public String getMacKeyVersion() { return macKeyVersion; }
+    /** 设置持久化属性 {@code macKeyVersion}（JPA 实体属性设置器，未单独引入 GRASP 原则）。 */
     public void setMacKeyVersion(String macKeyVersion) { this.macKeyVersion = macKeyVersion; }
 }

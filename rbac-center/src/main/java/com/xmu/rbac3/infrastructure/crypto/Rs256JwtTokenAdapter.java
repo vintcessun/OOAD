@@ -148,6 +148,9 @@ public class Rs256JwtTokenAdapter implements JwtTokenPort {
         return Map.of("keys", List.of(jwk));
     }
 
+    /**
+     * 将 RSA 模数或指数转换为符合 RFC 7518 规范的无符号无填充 Base64URL 字符串（去掉正数大整数首字节符号零位）。
+     */
     private static String base64UrlUnsigned(BigInteger value) {
         byte[] bytes = value.toByteArray();
         if (bytes.length > 1 && bytes[0] == 0) {

@@ -25,10 +25,18 @@ import java.util.stream.Collectors;
  */
 public final class RbacDerivationAlgorithms {
 
+    /**
+     * 私有构造器，禁止实例化纯静态图论与权限推导算法工具类。
+     */
     private RbacDerivationAlgorithms() {}
 
     /** 轻量级 UI 树节点输入结构。 */
     public record UiNodeSpec(long id, Long parentId, String type, String code, String status, boolean protectedCore) {
+        /**
+         * 判断当前 UI 资源节点自身是否处于 {@code ENABLED} 启用态。
+         *
+         * @return 启用态返回 {@code true}
+         */
         public boolean isEnabled() {
             return "ENABLED".equals(status);
         }
@@ -142,6 +150,9 @@ public final class RbacDerivationAlgorithms {
         return pathsByTarget;
     }
 
+    /**
+     * 深度优先递归枚举从起始角色通往全部可达启用角色的有向简单路径（带栈上防重环保护）。
+     */
     private static void dfsPaths(
             long current,
             Set<Long> enabledRoleIds,
@@ -188,6 +199,9 @@ public final class RbacDerivationAlgorithms {
         return Collections.unmodifiableSet(effective);
     }
 
+    /**
+     * 沿父节点指针向上回溯，校验从叶子节点到顶层 {@code LOGIN} 根菜单的全部祖先均启用且路径上全部祖先 {@code MENU} 均在已授予集合内。
+     */
     private static boolean isAncestorChainValid(
             UiNodeSpec node,
             Set<Long> rawGrantedUiIds,

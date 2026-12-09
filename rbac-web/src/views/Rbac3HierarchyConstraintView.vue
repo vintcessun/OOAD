@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { NButton, NTag } from 'naive-ui'
+import Notice from '@/components/Notice.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import Rbac3Shell from '@/components/Rbac3Shell.vue'
 import {
   getRbac3Token,
   rbac3Chain1Api,
@@ -20,18 +24,33 @@ const PERM_LABELS: Record<string, string> = {
   CONSTRAINT_DEL: '删除已停用约束',
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  USER_ROLE_CARDINALITY: '用户角色基数',
+  USER_ROLE_MUTUAL_EXCLUSION: '用户角色互斥',
+  USER_ROLE_CO_OCCURRENCE: '用户角色共现',
+  ROLE_PERMISSION_CARDINALITY: '角色权限基数',
+  ROLE_PERMISSION_MUTUAL_EXCLUSION: '角色权限互斥',
+  ROLE_PERMISSION_CO_OCCURRENCE: '角色权限共现',
+}
+
+const NODE_TYPE_LABELS: Record<string, string> = {
+  DIRECTORY: '目录',
+  MENU: '菜单',
+  BUTTON: '按钮',
+}
+
 const ELEVEN_SCOPES = [
-  { scope: 'ROLE_HOLDER_COUNT', dimension: 'USER_ROLE' as const, kind: 'CARDINALITY' as const, label: '1. ROLE_HOLDER_COUNT（单角色持有人数上下限）' },
-  { scope: 'USER_ROLE_COUNT', dimension: 'USER_ROLE' as const, kind: 'CARDINALITY' as const, label: '2. USER_ROLE_COUNT（单用户静态有效角色数）' },
-  { scope: 'SESSION_ROLE_COUNT', dimension: 'USER_ROLE' as const, kind: 'CARDINALITY' as const, label: '3. SESSION_ROLE_COUNT（单会话激活直接角色数）' },
-  { scope: 'SSD', dimension: 'USER_ROLE' as const, kind: 'MUTUAL_EXCLUSION' as const, label: '4. SSD（静态职责分离互斥）' },
-  { scope: 'DSD', dimension: 'USER_ROLE' as const, kind: 'MUTUAL_EXCLUSION' as const, label: '5. DSD（动态会话职责分离互斥）' },
-  { scope: 'STATIC_CO', dimension: 'USER_ROLE' as const, kind: 'CO_OCCURRENCE' as const, label: '6. STATIC_CO（静态角色持有共现）' },
-  { scope: 'DYNAMIC_CO', dimension: 'USER_ROLE' as const, kind: 'CO_OCCURRENCE' as const, label: '7. DYNAMIC_CO（动态会话激活共现）' },
-  { scope: 'ROLE_PERMISSION_COUNT', dimension: 'ROLE_PERMISSION' as const, kind: 'CARDINALITY' as const, label: '8. ROLE_PERMISSION_COUNT（单角色有效 UI 权限数）' },
-  { scope: 'PERMISSION_ROLE_COUNT', dimension: 'ROLE_PERMISSION' as const, kind: 'CARDINALITY' as const, label: '9. PERMISSION_ROLE_COUNT（单 UI 权限授予角色数）' },
-  { scope: 'UI_MUTUAL_EXCLUSION', dimension: 'ROLE_PERMISSION' as const, kind: 'MUTUAL_EXCLUSION' as const, label: '10. UI_MUTUAL_EXCLUSION（角色内 UI 权限互斥）' },
-  { scope: 'UI_CO_OCCURRENCE', dimension: 'ROLE_PERMISSION' as const, kind: 'CO_OCCURRENCE' as const, label: '11. UI_CO_OCCURRENCE（角色内 UI 权限共现）' },
+  { scope: 'ROLE_HOLDER_COUNT', dimension: 'USER_ROLE' as const, kind: 'CARDINALITY' as const, label: '单角色持有人数限额 (ROLE_HOLDER_COUNT)' },
+  { scope: 'USER_ROLE_COUNT', dimension: 'USER_ROLE' as const, kind: 'CARDINALITY' as const, label: '单用户静态角色数限额 (USER_ROLE_COUNT)' },
+  { scope: 'SESSION_ROLE_COUNT', dimension: 'USER_ROLE' as const, kind: 'CARDINALITY' as const, label: '单会话激活角色数限额 (SESSION_ROLE_COUNT)' },
+  { scope: 'SSD', dimension: 'USER_ROLE' as const, kind: 'MUTUAL_EXCLUSION' as const, label: '静态职责分离互斥 (SSD)' },
+  { scope: 'DSD', dimension: 'USER_ROLE' as const, kind: 'MUTUAL_EXCLUSION' as const, label: '动态会话职责分离 (DSD)' },
+  { scope: 'STATIC_CO', dimension: 'USER_ROLE' as const, kind: 'CO_OCCURRENCE' as const, label: '静态角色持有共现 (STATIC_CO)' },
+  { scope: 'DYNAMIC_CO', dimension: 'USER_ROLE' as const, kind: 'CO_OCCURRENCE' as const, label: '动态会话激活共现 (DYNAMIC_CO)' },
+  { scope: 'ROLE_PERMISSION_COUNT', dimension: 'ROLE_PERMISSION' as const, kind: 'CARDINALITY' as const, label: '单角色界面权限数限额 (ROLE_PERMISSION_COUNT)' },
+  { scope: 'PERMISSION_ROLE_COUNT', dimension: 'ROLE_PERMISSION' as const, kind: 'CARDINALITY' as const, label: '单权限授予角色数限额 (PERMISSION_ROLE_COUNT)' },
+  { scope: 'UI_MUTUAL_EXCLUSION', dimension: 'ROLE_PERMISSION' as const, kind: 'MUTUAL_EXCLUSION' as const, label: '角色内界面权限互斥 (UI_MUTUAL_EXCLUSION)' },
+  { scope: 'UI_CO_OCCURRENCE', dimension: 'ROLE_PERMISSION' as const, kind: 'CO_OCCURRENCE' as const, label: '角色内界面权限共现 (UI_CO_OCCURRENCE)' },
 ]
 
 const loginForm = reactive({ username: 'admin', password: '' })
@@ -54,8 +73,8 @@ const checkedUiIds = ref<number[]>([])
 const constraintView = ref<SystemConstraintsViewVO | null>(null)
 const ruleForm = reactive({
   code: 'CUSTOM_DSD_RULE',
-  name: '新建 RBAC2 约束规则',
-  description: '通过统一多态注册表校验',
+  name: '新建访问约束规则',
+  description: '',
   scopeIndex: 4,
   minCount: null as number | null,
   maxCount: 1 as number | null,
@@ -71,9 +90,9 @@ const ruleForm = reactive({
 
 const selectedScopeMeta = computed(() => ELEVEN_SCOPES[ruleForm.scopeIndex] ?? ELEVEN_SCOPES[0])
 
-const roleNameById = computed(() => {
-  const map = new Map<number, string>()
-  for (const r of hierarchy.value.roles) map.set(r.id, `${r.name} (${r.code})`)
+const roleById = computed(() => {
+  const map = new Map<number, { name: string; code: string }>()
+  for (const r of hierarchy.value.roles) map.set(r.id, { name: r.name, code: r.code })
   return map
 })
 
@@ -84,6 +103,10 @@ function hasPerm(code: string): boolean {
 function permTooltip(code: string): string | undefined {
   if (hasPerm(code)) return undefined
   return `缺少「${PERM_LABELS[code] ?? code}」操作权限`
+}
+
+function categoryLabel(category: string): string {
+  return CATEGORY_LABELS[category] ?? category
 }
 
 function parseCsvIds(csv: string): number[] {
@@ -105,7 +128,7 @@ async function signInCenter(presetUser?: string, presetPassword?: string) {
     })
     setRbac3Token(res.accessToken)
     await refreshWorkspace()
-    feedback.value = `已作为 ${currentSubject.value} 登录 rbac-center 管理平面`
+    feedback.value = `已登录权限中心（当前身份：${currentSubject.value}）`
   } catch (err) {
     errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '登录失败'
   }
@@ -164,10 +187,10 @@ async function handleAddEdge() {
     const res = await rbac3Chain1Api.addRoleInheritanceEdge(edgeForm.seniorRoleId, edgeForm.juniorRoleId)
     hierarchy.value = res.data
     lastTraceId.value = res.traceId
-    feedback.value = '已添加跨系统角色继承边，并增量推进上级祖先 closure_version'
+    feedback.value = '已添加角色继承关系'
     await loadRoleGrants()
   } catch (err) {
-    errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '添加继承边失败'
+    errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '添加继承关系失败'
   }
 }
 
@@ -175,10 +198,10 @@ async function handleRemoveEdge(seniorId: number, juniorId: number) {
   errorBanner.value = ''
   try {
     await rbac3Chain1Api.removeRoleInheritanceEdge(seniorId, juniorId)
-    feedback.value = `已移除角色继承边 ${seniorId} -> ${juniorId}`
+    feedback.value = '已移除角色继承关系'
     await refreshWorkspace()
   } catch (err) {
-    errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '移除继承边失败'
+    errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '移除继承关系失败'
   }
 }
 
@@ -204,14 +227,14 @@ async function handleSaveRoleGrants() {
     currentEtag.value = res.etag
     checkedUiIds.value = [...res.view.directUiResourceIds]
     lastTraceId.value = res.traceId
-    feedback.value = `赋权已保存（新 ETag=${res.etag}），已逐行重签 sys_role_ui_resource HMAC-SHA256`
+    feedback.value = `角色界面授权已保存（版本 ${res.etag}）`
   } catch (err) {
     if (err instanceof Rbac3ApiError && err.status === 412) {
       preconditionConflict.value = true
       errorBanner.value = `${err.code}: ${err.message}`
       return
     }
-    errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '保存角色赋权失败'
+    errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '保存角色授权失败'
   }
 }
 
@@ -226,7 +249,7 @@ async function handleToggleSwitch(category: string, currentEnabled: boolean) {
       0,
     )
     await loadConstraints()
-    feedback.value = `已切换约束类别开关 ${category} -> ${!currentEnabled ? '开启' : '关闭'}`
+    feedback.value = `${categoryLabel(category)}已${!currentEnabled ? '开启' : '关闭'}`
   } catch (err) {
     errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '切换约束开关失败'
   }
@@ -254,7 +277,7 @@ async function handleCreateConstraint() {
       antecedentUiResourceId: ruleForm.antecedentUiResourceId,
       consequentUiResourceIds: parseCsvIds(ruleForm.consequentUiResourceIdsCsv),
     })
-    feedback.value = `已创建约束规则 ${ruleForm.code}（${meta.scope}）`
+    feedback.value = `已创建约束规则「${ruleForm.name}」`
     await loadConstraints()
   } catch (err) {
     errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '创建约束规则失败'
@@ -266,7 +289,7 @@ async function handleToggleRuleStatus(rule: ConstraintRuleVO) {
   const nextStatus = rule.enabled ? 'DISABLED' : 'ENABLED'
   try {
     await rbac3Chain1Api.changeConstraintRuleStatus(rule.id, nextStatus, rule.version)
-    feedback.value = `约束规则 ${rule.code} 已切换为 ${nextStatus}`
+    feedback.value = `约束规则「${rule.name}」已${rule.enabled ? '停用' : '启用'}`
     await loadConstraints()
   } catch (err) {
     errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '变更约束状态失败'
@@ -277,7 +300,7 @@ async function handleDeleteRule(rule: ConstraintRuleVO) {
   errorBanner.value = ''
   try {
     await rbac3Chain1Api.deleteDisabledConstraintRule(rule.id)
-    feedback.value = `已删除停用态约束规则 ${rule.code}`
+    feedback.value = `已删除约束规则「${rule.name}」`
     await loadConstraints()
   } catch (err) {
     errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '删除约束规则失败'
@@ -290,149 +313,199 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="rbac3-page">
-    <header class="rbac3-hero">
-      <div>
-        <h1>链路一：全局跨系统角色继承 DAG、多系统 If-Match UI 赋权与 RBAC2 六类（11 种 scope）约束工作台</h1>
-        <p>三范式共享同一契约（<code>structured</code> / <code>ddd</code> / <code>fullpower</code>）· 编译期 <code>CloneFactory</code> · 关系行 <code>HMAC-SHA256</code> · 增量 <code>closure_version</code></p>
-      </div>
-      <div class="rbac3-nav-links">
-        <RouterLink to="/rbac3/session-authz" class="rbac3-link-pill">前往链路二：统一认证、动态冲突自救与 MongoDB 日志 →</RouterLink>
-      </div>
-    </header>
+  <Rbac3Shell group="角色与授权" title="角色继承与约束" :subject="currentSubject" :trace-id="lastTraceId">
+    <PageHeader
+      title="角色继承与访问约束"
+      description="管理跨系统角色继承关系、界面菜单与按钮授权及访问控制约束规则。"
+    >
+      <template #actions>
+        <RouterLink to="/rbac3/session-authz">
+          <NButton>会话鉴权与日志 →</NButton>
+        </RouterLink>
+      </template>
+    </PageHeader>
 
-    <section class="rbac3-card rbac3-auth-bar">
-      <div class="rbac3-inline-controls">
-        <label>管理账号 <input v-model="loginForm.username" data-testid="chain1-username" /></label>
-        <label>密码 <input v-model="loginForm.password" type="password" placeholder="默认演示密码 Rbac3@2026" data-testid="chain1-password" /></label>
-        <button type="button" class="rbac3-primary" data-testid="chain1-login-btn" @click="signInCenter()">登录 rbac-center</button>
-        <button type="button" class="rbac3-secondary" @click="signInCenter('admin', 'Rbac3@2026')">一键超管（全按钮权限）</button>
-        <button type="button" class="rbac3-secondary" @click="signInCenter('T1001', 'Rbac3@2026')">一键张院长（只读查看，按钮禁用提示）</button>
-      </div>
-      <div v-if="currentSubject" class="rbac3-meta-line">
-        <span>当前主体：<code>{{ currentSubject }}</code></span>
-        <span>最新 <code>X-Trace-Id</code>：<code>{{ lastTraceId || '-' }}</code></span>
+    <section class="surface">
+      <div class="toolbar auth-toolbar">
+        <div class="field">
+          <label for="c1-user">管理账号</label>
+          <input id="c1-user" v-model="loginForm.username" data-testid="chain1-username" placeholder="输入用户名" />
+        </div>
+        <div class="field">
+          <label for="c1-pwd">登录密码</label>
+          <input
+            id="c1-pwd"
+            v-model="loginForm.password"
+            type="password"
+            placeholder="输入登录密码"
+            data-testid="chain1-password"
+          />
+        </div>
+        <NButton type="primary" data-testid="chain1-login-btn" @click="signInCenter()">登录</NButton>
+        <div class="preset-group">
+          <span class="help-text">演示账号：</span>
+          <NButton size="small" @click="signInCenter('admin', 'Rbac3@2026')">系统管理员</NButton>
+          <NButton size="small" @click="signInCenter('T1001', 'Rbac3@2026')">教学院长（只读）</NButton>
+        </div>
       </div>
     </section>
 
-    <div v-if="feedback" class="rbac3-ok-banner" role="status" data-testid="chain1-feedback">{{ feedback }}</div>
-    <div v-if="errorBanner" class="rbac3-err-banner" role="alert" data-testid="chain1-error">
-      <span>{{ errorBanner }}</span>
-      <button
-        v-if="preconditionConflict"
-        type="button"
-        class="rbac3-reload-btn"
-        data-testid="reload-etag-btn"
-        @click="loadRoleGrants"
-      >
-        412 并发版本过时：重新拉取最新 ETag 与授权树
-      </button>
-    </div>
+    <Notice v-if="feedback" type="success" data-testid="chain1-feedback">{{ feedback }}</Notice>
+    <Notice v-if="errorBanner" type="error" urgent data-testid="chain1-error">
+      <div class="error-row">
+        <span>{{ errorBanner }}</span>
+        <NButton
+          v-if="preconditionConflict"
+          size="small"
+          type="error"
+          data-testid="reload-etag-btn"
+          @click="loadRoleGrants"
+        >
+          重新加载最新授权版本
+        </NButton>
+      </div>
+    </Notice>
 
-    <div class="rbac3-grid-2">
-      <!-- 面板 1：全局跨系统角色继承 DAG -->
-      <section class="rbac3-card">
-        <h2>1. 全局跨系统角色继承有向无环图（ROLE-03）</h2>
-        <div class="rbac3-inline-controls">
-          <label>
-            上级角色（senior）
-            <select v-model.number="edgeForm.seniorRoleId" data-testid="senior-role-select">
-              <option v-for="r in hierarchy.roles" :key="r.id" :value="r.id">{{ r.name }} ({{ r.code }})</option>
+    <div class="workspace-columns">
+      <!-- 1. 角色继承关系 -->
+      <section class="surface">
+        <div class="padded panel-header">
+          <div class="section-heading">
+            <h2>角色继承关系</h2>
+            <NTag size="small" :bordered="false">{{ hierarchy.edges.length }} 条关系</NTag>
+          </div>
+          <p class="help-text">高级角色自动继承下级角色在各业务系统的有效权限。</p>
+        </div>
+
+        <div class="toolbar panel-toolbar">
+          <div class="field wide">
+            <label for="senior-role">高级角色</label>
+            <select id="senior-role" v-model.number="edgeForm.seniorRoleId" data-testid="senior-role-select">
+              <option v-for="r in hierarchy.roles" :key="r.id" :value="r.id">{{ r.name }}（{{ r.code }}）</option>
             </select>
-          </label>
-          <label>
-            下级被继承角色（junior）
-            <select v-model.number="edgeForm.juniorRoleId" data-testid="junior-role-select">
-              <option v-for="r in hierarchy.roles" :key="r.id" :value="r.id">{{ r.name }} ({{ r.code }})</option>
+          </div>
+          <div class="field wide">
+            <label for="junior-role">被继承角色</label>
+            <select id="junior-role" v-model.number="edgeForm.juniorRoleId" data-testid="junior-role-select">
+              <option v-for="r in hierarchy.roles" :key="r.id" :value="r.id">{{ r.name }}（{{ r.code }}）</option>
             </select>
-          </label>
+          </div>
           <button
             type="button"
-            class="rbac3-primary"
+            class="action-btn action-btn-primary"
             data-testid="add-edge-btn"
             :disabled="!hasPerm('ROLE_EDGE_ADD')"
             :title="permTooltip('ROLE_EDGE_ADD')"
             @click="handleAddEdge"
           >
-            添加继承边
+            添加关系
           </button>
         </div>
 
-        <table class="rbac3-table" data-testid="hierarchy-edges-table">
-          <thead>
-            <tr>
-              <th>上级角色（Senior）</th>
-              <th>下级角色（Junior）</th>
-              <th>有效传递</th>
-              <th>独立移除操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="edge in hierarchy.edges" :key="`${edge.seniorRoleId}-${edge.juniorRoleId}`">
-              <td>{{ roleNameById.get(edge.seniorRoleId) ?? edge.seniorRoleId }}</td>
-              <td>{{ roleNameById.get(edge.juniorRoleId) ?? edge.juniorRoleId }}</td>
-              <td>{{ edge.effective ? '生效中' : '被停用节点阻断' }}</td>
-              <td>
-                <button
-                  type="button"
-                  class="rbac3-danger-sm"
-                  :data-testid="`remove-edge-${edge.seniorRoleId}-${edge.juniorRoleId}`"
-                  :disabled="!hasPerm('ROLE_EDGE_DEL')"
-                  :title="permTooltip('ROLE_EDGE_DEL')"
-                  @click="handleRemoveEdge(edge.seniorRoleId, edge.juniorRoleId)"
-                >
-                  移除继承边
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="data-table" data-testid="hierarchy-edges-table">
+            <thead>
+              <tr>
+                <th>高级角色</th>
+                <th>被继承角色</th>
+                <th>传递状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!hierarchy.edges.length">
+                <td colspan="4" class="empty-cell">暂无继承关系，请先登录或添加角色关系</td>
+              </tr>
+              <tr v-for="edge in hierarchy.edges" :key="`${edge.seniorRoleId}-${edge.juniorRoleId}`">
+                <td>
+                  <div class="row-title">{{ roleById.get(edge.seniorRoleId)?.name ?? `#${edge.seniorRoleId}` }}</div>
+                  <div class="tech-value"><code>{{ roleById.get(edge.seniorRoleId)?.code ?? edge.seniorRoleId }}</code></div>
+                </td>
+                <td>
+                  <div class="row-title">{{ roleById.get(edge.juniorRoleId)?.name ?? `#${edge.juniorRoleId}` }}</div>
+                  <div class="tech-value"><code>{{ roleById.get(edge.juniorRoleId)?.code ?? edge.juniorRoleId }}</code></div>
+                </td>
+                <td class="one-line">
+                  <NTag size="small" :type="edge.effective ? 'success' : 'warning'" :bordered="false">
+                    {{ edge.effective ? '生效中' : '路径中断' }}
+                  </NTag>
+                </td>
+                <td class="row-actions">
+                  <button
+                    type="button"
+                    class="action-btn action-btn-ghost"
+                    :data-testid="`remove-edge-${edge.seniorRoleId}-${edge.juniorRoleId}`"
+                    :disabled="!hasPerm('ROLE_EDGE_DEL')"
+                    :title="permTooltip('ROLE_EDGE_DEL')"
+                    @click="handleRemoveEdge(edge.seniorRoleId, edge.juniorRoleId)"
+                  >
+                    移除
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
-      <!-- 面板 2：多系统 ETag / If-Match UI 树赋权与多路径菱形继承溯源 -->
-      <section class="rbac3-card">
-        <h2>2. 角色多系统 UI 菜单/按钮赋权与 API 自动推导（ROLE-02）</h2>
-        <div class="rbac3-inline-controls">
-          <label>
-            目标角色
-            <select v-model.number="selectedRoleId" data-testid="grant-role-select" @change="loadRoleGrants">
-              <option v-for="r in hierarchy.roles" :key="r.id" :value="r.id">
-                {{ r.name }} ({{ r.code }} · closureVer={{ r.closureVersion }})
-              </option>
+      <!-- 2. 界面资源授权 -->
+      <section class="surface">
+        <div class="padded panel-header">
+          <div class="section-heading">
+            <h2>界面资源授权</h2>
+            <span v-if="currentEtag" class="tech-value">
+              <span>版本</span>
+              <code data-testid="current-etag">{{ currentEtag }}</code>
+            </span>
+          </div>
+          <p class="help-text">勾选角色直接拥有的菜单与按钮，后端接口访问权限将按映射关系自动推导。</p>
+        </div>
+
+        <div class="toolbar panel-toolbar">
+          <div class="field wide">
+            <label for="grant-role">目标角色</label>
+            <select id="grant-role" v-model.number="selectedRoleId" data-testid="grant-role-select" @change="loadRoleGrants">
+              <option v-for="r in hierarchy.roles" :key="r.id" :value="r.id">{{ r.name }}（{{ r.code }}）</option>
             </select>
-          </label>
-          <label>
-            目标业务系统
+          </div>
+          <div class="field wide">
+            <label for="grant-system">业务系统</label>
             <select
+              id="grant-system"
               v-model="selectedSystemCode"
               data-testid="grant-system-select"
               @change="() => { loadRoleGrants(); loadConstraints() }"
             >
-              <option value="course-project-management">课程项目管理系统 (course-project-management)</option>
-              <option value="rbac-center">统一身份与权限中心 (rbac-center)</option>
+              <option value="course-project-management">课程项目管理系统</option>
+              <option value="rbac-center">统一身份与权限中心</option>
             </select>
-          </label>
+          </div>
           <button
             type="button"
-            class="rbac3-primary"
+            class="action-btn action-btn-primary"
             data-testid="save-grants-btn"
             :disabled="!grantView || !hasPerm('ROLE_GRANT_SAVE')"
             :title="permTooltip('ROLE_GRANT_SAVE')"
             @click="handleSaveRoleGrants"
           >
-            携带 If-Match 保存直接赋权
+            保存授权
           </button>
         </div>
 
-        <div v-if="grantView" class="rbac3-grant-box">
-          <div class="rbac3-etag-bar">
-            <span>当前 <code>If-Match</code> 强校验 ETag：<code data-testid="current-etag">{{ currentEtag }}</code></span>
-            <span>自动推导受控 API（<code>EffectiveAPI</code>）：<code>{{ grantView.derivedApiOperationIds.join(', ') || '无' }}</code></span>
+        <div v-if="grantView" class="padded grant-body">
+          <div class="derived-bar">
+            <span class="derived-label">自动关联接口</span>
+            <template v-if="grantView.derivedApiOperationIds.length">
+              <NTag v-for="op in grantView.derivedApiOperationIds" :key="op" size="small" type="info" :bordered="false">
+                {{ op }}
+              </NTag>
+            </template>
+            <span v-else class="help-text">暂无关联接口</span>
           </div>
 
-          <ul class="rbac3-ui-tree" data-testid="ui-grant-tree">
-            <li v-for="node in grantView.uiTreeNodes" :key="node.id" class="rbac3-ui-node">
-              <label :class="{ 'is-directory': node.type === 'DIRECTORY' }">
+          <ul class="ui-resource-list" data-testid="ui-grant-tree">
+            <li v-for="node in grantView.uiTreeNodes" :key="node.id" class="ui-resource-item">
+              <label class="ui-resource-row" :class="{ 'is-directory': node.type === 'DIRECTORY' }">
                 <input
                   type="checkbox"
                   :disabled="node.type === 'DIRECTORY'"
@@ -440,173 +513,391 @@ onMounted(() => {
                   :data-testid="`ui-checkbox-${node.code}`"
                   @change="toggleUiGrantNode(node.id, node.type)"
                 />
-                <span class="rbac3-badge">{{ node.type }}</span>
+                <NTag size="small" :bordered="false" :type="node.type === 'BUTTON' ? 'info' : 'default'">
+                  {{ NODE_TYPE_LABELS[node.type] ?? node.type }}
+                </NTag>
                 <strong>{{ node.labelZh }}</strong>
-                <code>{{ node.code }}</code>
-                <span v-if="node.type === 'DIRECTORY'" class="rbac3-hint-tag">结构容器不可直接勾选</span>
-                <span v-if="node.protectedCore" class="rbac3-core-tag">核心受保护</span>
+                <span class="tech-value"><code>{{ node.code }}</code></span>
+                <span v-if="node.type === 'DIRECTORY'" class="help-text">目录容器不可直接勾选</span>
+                <NTag v-if="node.protectedCore" size="small" type="warning" :bordered="false">核心保护</NTag>
               </label>
-              <div v-if="node.provenanceRolePaths.length" class="rbac3-provenance" :data-testid="`provenance-${node.code}`">
-                生效路径（共 {{ node.provenanceRolePaths.length }} 条）：
-                <span v-for="(path, idx) in node.provenanceRolePaths" :key="idx" class="rbac3-path-chip">
+
+              <div v-if="node.provenanceRolePaths.length" class="provenance-row" :data-testid="`provenance-${node.code}`">
+                <span class="help-text">继承路径（{{ node.provenanceRolePaths.length }}）：</span>
+                <span v-for="(path, idx) in node.provenanceRolePaths" :key="idx" class="path-pill">
                   {{ path.join(' → ') }}
                 </span>
               </div>
             </li>
           </ul>
         </div>
+        <div v-else class="read-state">登录后选择目标角色查看界面资源授权</div>
       </section>
     </div>
 
-    <!-- 面板 3：RBAC2 双维度六类开关与 11 种 scope 策略管理 -->
-    <section v-if="constraintView" class="rbac3-card">
-      <h2>3. RBAC2 双维度六类开关与 11 种 Scope 多态约束管理（CON-01 / CON-02 / ID-01，满足开闭原则 OCP）</h2>
-
-      <div class="rbac3-switches-row" data-testid="category-switches">
-        <button
-          v-for="(enabled, category) in constraintView.categorySwitches"
-          :key="category"
-          type="button"
-          class="rbac3-switch-chip"
-          :class="{ active: enabled }"
-          :disabled="!hasPerm('CONSTRAINT_EDIT')"
-          :title="permTooltip('CONSTRAINT_EDIT')"
-          @click="handleToggleSwitch(String(category), Boolean(enabled))"
-        >
-          {{ category }}：{{ enabled ? '已开启' : '已关闭' }}
-        </button>
+    <!-- 3. 访问约束规则 -->
+    <section v-if="constraintView" class="surface">
+      <div class="padded panel-header">
+        <div class="section-heading">
+          <h2>访问约束规则</h2>
+          <NTag size="small" :bordered="false">{{ constraintView.systemName }}</NTag>
+        </div>
+        <p class="help-text">按系统维度管理类别开关及基数、职责分离互斥与共现规则。</p>
       </div>
 
-      <div class="rbac3-rule-creator">
-        <h3>新建约束规则（覆盖全部 11 种 Scope）</h3>
-        <div class="rbac3-inline-controls">
-          <label>
-            子作用域 Scope
-            <select v-model.number="ruleForm.scopeIndex" data-testid="constraint-scope-select">
-              <option v-for="(item, index) in ELEVEN_SCOPES" :key="item.scope" :value="index">{{ item.label }}</option>
-            </select>
-          </label>
-          <label>规则编码 <input v-model="ruleForm.code" data-testid="constraint-code-input" /></label>
-          <label>中文名称 <input v-model="ruleForm.name" data-testid="constraint-name-input" /></label>
-          <label>minCount <input v-model.number="ruleForm.minCount" type="number" style="width: 80px" /></label>
-          <label>maxCount <input v-model.number="ruleForm.maxCount" type="number" style="width: 80px" data-testid="constraint-max-input" /></label>
-        </div>
-
-        <div class="rbac3-inline-controls">
-          <label v-if="['ROLE_HOLDER_COUNT'].includes(selectedScopeMeta.scope)">
-            目标角色 ID <input v-model.number="ruleForm.targetRoleId" type="number" />
-          </label>
-          <label v-if="['SSD', 'DSD'].includes(selectedScopeMeta.scope)">
-            互斥成员角色 ID（逗号分隔）<input v-model="ruleForm.memberRoleIdsCsv" placeholder="例如 3,6" data-testid="member-roles-input" />
-          </label>
-          <label v-if="['STATIC_CO', 'DYNAMIC_CO'].includes(selectedScopeMeta.scope)">
-            前提角色 ID <input v-model.number="ruleForm.antecedentRoleId" type="number" />
-          </label>
-          <label v-if="['STATIC_CO', 'DYNAMIC_CO'].includes(selectedScopeMeta.scope)">
-            共现目标角色 ID（逗号分隔）<input v-model="ruleForm.consequentRoleIdsCsv" />
-          </label>
-          <label v-if="['PERMISSION_ROLE_COUNT'].includes(selectedScopeMeta.scope)">
-            目标 UI 节点 ID <input v-model.number="ruleForm.targetUiResourceId" type="number" />
-          </label>
-          <label v-if="['UI_MUTUAL_EXCLUSION'].includes(selectedScopeMeta.scope)">
-            互斥 UI 节点 ID（逗号分隔）<input v-model="ruleForm.memberUiResourceIdsCsv" />
-          </label>
-          <label v-if="['UI_CO_OCCURRENCE'].includes(selectedScopeMeta.scope)">
-            前提 UI 节点 ID <input v-model.number="ruleForm.antecedentUiResourceId" type="number" />
-          </label>
-          <label v-if="['UI_CO_OCCURRENCE'].includes(selectedScopeMeta.scope)">
-            绑定目标 UI 节点 ID（逗号分隔）<input v-model="ruleForm.consequentUiResourceIdsCsv" />
-          </label>
+      <div class="padded switch-section">
+        <div class="category-grid" data-testid="category-switches">
           <button
+            v-for="(enabled, category) in constraintView.categorySwitches"
+            :key="category"
             type="button"
-            class="rbac3-primary"
-            data-testid="create-constraint-btn"
+            class="category-card"
+            :class="{ 'is-enabled': enabled }"
             :disabled="!hasPerm('CONSTRAINT_EDIT')"
             :title="permTooltip('CONSTRAINT_EDIT')"
-            @click="handleCreateConstraint"
+            @click="handleToggleSwitch(String(category), Boolean(enabled))"
           >
-            创建并校验存量合规
+            <div>
+              <div class="category-title">{{ categoryLabel(String(category)) }}</div>
+              <div class="tech-value"><code>{{ category }}</code></div>
+            </div>
+            <NTag size="small" :type="enabled ? 'success' : 'default'" :bordered="false">
+              {{ enabled ? '已开启' : '已关闭' }}
+            </NTag>
           </button>
+        </div>
+
+        <div class="creator-card">
+          <h3>新建约束规则</h3>
+          <div class="toolbar creator-toolbar">
+            <div class="field scope-field">
+              <label for="con-scope">约束类型</label>
+              <select id="con-scope" v-model.number="ruleForm.scopeIndex" data-testid="constraint-scope-select">
+                <option v-for="(item, index) in ELEVEN_SCOPES" :key="item.scope" :value="index">{{ item.label }}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="con-code">规则编码</label>
+              <input id="con-code" v-model="ruleForm.code" data-testid="constraint-code-input" />
+            </div>
+            <div class="field">
+              <label for="con-name">规则名称</label>
+              <input id="con-name" v-model="ruleForm.name" data-testid="constraint-name-input" />
+            </div>
+            <div class="field small-field">
+              <label for="con-min">下限</label>
+              <input id="con-min" v-model.number="ruleForm.minCount" type="number" placeholder="可选" />
+            </div>
+            <div class="field small-field">
+              <label for="con-max">上限</label>
+              <input id="con-max" v-model.number="ruleForm.maxCount" type="number" data-testid="constraint-max-input" />
+            </div>
+
+            <div v-if="['ROLE_HOLDER_COUNT'].includes(selectedScopeMeta.scope)" class="field">
+              <label>目标角色 ID</label>
+              <input v-model.number="ruleForm.targetRoleId" type="number" />
+            </div>
+            <div v-if="['SSD', 'DSD'].includes(selectedScopeMeta.scope)" class="field">
+              <label>互斥角色 ID（逗号分隔）</label>
+              <input v-model="ruleForm.memberRoleIdsCsv" placeholder="如 3, 6" data-testid="member-roles-input" />
+            </div>
+            <div v-if="['STATIC_CO', 'DYNAMIC_CO'].includes(selectedScopeMeta.scope)" class="field">
+              <label>前提角色 ID</label>
+              <input v-model.number="ruleForm.antecedentRoleId" type="number" />
+            </div>
+            <div v-if="['STATIC_CO', 'DYNAMIC_CO'].includes(selectedScopeMeta.scope)" class="field">
+              <label>共现角色 ID（逗号分隔）</label>
+              <input v-model="ruleForm.consequentRoleIdsCsv" placeholder="如 2, 4" />
+            </div>
+            <div v-if="['PERMISSION_ROLE_COUNT'].includes(selectedScopeMeta.scope)" class="field">
+              <label>目标资源 ID</label>
+              <input v-model.number="ruleForm.targetUiResourceId" type="number" />
+            </div>
+            <div v-if="['UI_MUTUAL_EXCLUSION'].includes(selectedScopeMeta.scope)" class="field">
+              <label>互斥资源 ID（逗号分隔）</label>
+              <input v-model="ruleForm.memberUiResourceIdsCsv" />
+            </div>
+            <div v-if="['UI_CO_OCCURRENCE'].includes(selectedScopeMeta.scope)" class="field">
+              <label>前提资源 ID</label>
+              <input v-model.number="ruleForm.antecedentUiResourceId" type="number" />
+            </div>
+            <div v-if="['UI_CO_OCCURRENCE'].includes(selectedScopeMeta.scope)" class="field">
+              <label>绑定资源 ID（逗号分隔）</label>
+              <input v-model="ruleForm.consequentUiResourceIdsCsv" />
+            </div>
+
+            <button
+              type="button"
+              class="action-btn action-btn-primary"
+              data-testid="create-constraint-btn"
+              :disabled="!hasPerm('CONSTRAINT_EDIT')"
+              :title="permTooltip('CONSTRAINT_EDIT')"
+              @click="handleCreateConstraint"
+            >
+              新建规则
+            </button>
+          </div>
         </div>
       </div>
 
-      <table class="rbac3-table" data-testid="constraints-table">
-        <thead>
-          <tr>
-            <th>规则编码 / 名称</th>
-            <th>维度 × 类别 × Scope</th>
-            <th>阈值参数</th>
-            <th>状态（version）</th>
-            <th>生命周期操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="rule in constraintView.rules" :key="rule.id">
-            <td><strong>{{ rule.name }}</strong>（<code>{{ rule.code }}</code>）</td>
-            <td><code>{{ rule.dimension }}</code> · <code>{{ rule.kind }}</code> · <code>{{ rule.scope }}</code></td>
-            <td>min={{ rule.minCount ?? '-' }} / max={{ rule.maxCount ?? '-' }}</td>
-            <td>{{ rule.enabled ? 'ENABLED' : 'DISABLED' }}（v{{ rule.version }}）</td>
-            <td class="rbac3-actions-cell">
-              <button
-                type="button"
-                class="rbac3-secondary"
-                :data-testid="`toggle-rule-${rule.code}`"
-                :disabled="!hasPerm('CONSTRAINT_EDIT')"
-                :title="permTooltip('CONSTRAINT_EDIT')"
-                @click="handleToggleRuleStatus(rule)"
-              >
-                {{ rule.enabled ? '停用' : '启用' }}
-              </button>
-              <button
-                type="button"
-                class="rbac3-danger-sm"
-                :data-testid="`delete-rule-${rule.code}`"
-                :disabled="rule.enabled || !hasPerm('CONSTRAINT_DEL')"
-                :title="!hasPerm('CONSTRAINT_DEL') ? permTooltip('CONSTRAINT_DEL') : (rule.enabled ? '须先停用规则才允许删除' : undefined)"
-                @click="handleDeleteRule(rule)"
-              >
-                删除停用规则
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="data-table" data-testid="constraints-table">
+          <thead>
+            <tr>
+              <th>规则名称</th>
+              <th>约束类型</th>
+              <th>阈值</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!constraintView.rules.length">
+              <td colspan="5" class="empty-cell">当前系统暂无约束规则</td>
+            </tr>
+            <tr v-for="rule in constraintView.rules" :key="rule.id">
+              <td>
+                <div class="row-title">{{ rule.name }}</div>
+                <div class="tech-value"><code>{{ rule.code }}</code></div>
+              </td>
+              <td>
+                <NTag size="small" :bordered="false">{{ rule.scope }}</NTag>
+                <div class="tech-value"><code>{{ rule.dimension }} · {{ rule.kind }}</code></div>
+              </td>
+              <td class="one-line">
+                下限 {{ rule.minCount ?? '-' }} / 上限 {{ rule.maxCount ?? '-' }}
+              </td>
+              <td class="one-line">
+                <NTag size="small" :type="rule.enabled ? 'success' : 'default'" :bordered="false">
+                  {{ rule.enabled ? '已启用' : '已停用' }}
+                </NTag>
+                <span class="tech-value"> v{{ rule.version }}</span>
+              </td>
+              <td class="row-actions">
+                <button
+                  type="button"
+                  class="action-btn action-btn-ghost"
+                  :data-testid="`toggle-rule-${rule.code}`"
+                  :disabled="!hasPerm('CONSTRAINT_EDIT')"
+                  :title="permTooltip('CONSTRAINT_EDIT')"
+                  @click="handleToggleRuleStatus(rule)"
+                >
+                  {{ rule.enabled ? '停用' : '启用' }}
+                </button>
+                <button
+                  type="button"
+                  class="action-btn action-btn-danger"
+                  :data-testid="`delete-rule-${rule.code}`"
+                  :disabled="rule.enabled || !hasPerm('CONSTRAINT_DEL')"
+                  :title="!hasPerm('CONSTRAINT_DEL') ? permTooltip('CONSTRAINT_DEL') : (rule.enabled ? '须先停用规则才允许删除' : undefined)"
+                  @click="handleDeleteRule(rule)"
+                >
+                  删除
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
-  </div>
+  </Rbac3Shell>
 </template>
 
 <style scoped>
-.rbac3-page { padding: 20px; max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; color: #0f172a; }
-.rbac3-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-.rbac3-hero h1 { font-size: 20px; margin: 0 0 6px; }
-.rbac3-hero p { margin: 0; font-size: 13px; color: #475569; }
-.rbac3-link-pill { background: #eff6ff; color: #1d4ed8; padding: 8px 14px; border-radius: 999px; text-decoration: none; font-size: 13px; font-weight: 600; }
-.rbac3-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; }
-.rbac3-card h2 { font-size: 16px; margin: 0 0 12px; }
-.rbac3-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 16px; }
-.rbac3-inline-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 13px; }
-.rbac3-inline-controls input, .rbac3-inline-controls select { padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-left: 4px; }
-.rbac3-meta-line, .rbac3-etag-bar { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: #475569; background: #f8fafc; padding: 8px 10px; border-radius: 6px; }
-.rbac3-ok-banner { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
-.rbac3-err-banner { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.rbac3-reload-btn { background: #b91c1c; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-.rbac3-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-.rbac3-table th, .rbac3-table td { border-bottom: 1px solid #e2e8f0; padding: 8px; text-align: left; }
-.rbac3-ui-tree { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
-.rbac3-ui-node { border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
-.rbac3-badge { background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin: 0 6px; }
-.rbac3-hint-tag { color: #64748b; font-size: 11px; margin-left: 8px; }
-.rbac3-core-tag { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 8px; }
-.rbac3-provenance { margin-top: 5px; font-size: 12px; color: #334155; }
-.rbac3-path-chip { background: #eff6ff; color: #1e40af; padding: 2px 8px; border-radius: 999px; margin-right: 6px; display: inline-block; }
-.rbac3-switches-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.rbac3-switch-chip { border: 1px solid #cbd5e1; background: #f8fafc; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; }
-.rbac3-switch-chip.active { background: #dcfce7; border-color: #86efac; color: #166534; font-weight: 600; }
-.rbac3-rule-creator { background: #f8fafc; padding: 12px; border-radius: 8px; margin-bottom: 12px; }
-.rbac3-rule-creator h3 { margin: 0 0 8px; font-size: 14px; }
-.rbac3-primary { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-.rbac3-primary:disabled, .rbac3-secondary:disabled, .rbac3-danger-sm:disabled, .rbac3-switch-chip:disabled { opacity: 0.45; cursor: not-allowed; }
-.rbac3-secondary { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
-.rbac3-danger-sm { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-.rbac3-actions-cell { display: flex; gap: 6px; }
+.auth-toolbar {
+  justify-content: flex-start;
+}
+.preset-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.workspace-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+.workspace-columns > .surface {
+  margin-top: 0;
+}
+.panel-header {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-header .section-heading {
+  padding: 0 0 4px;
+}
+.panel-toolbar {
+  border-bottom: 1px solid var(--line);
+  background: #fafbfd;
+}
+.grant-body {
+  padding-top: 14px;
+}
+.derived-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--soft);
+  margin-bottom: 12px;
+}
+.derived-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.ui-resource-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 400px;
+  overflow: auto;
+}
+.ui-resource-item {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: var(--paper);
+}
+.ui-resource-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  cursor: pointer;
+}
+.ui-resource-row.is-directory {
+  cursor: default;
+  color: var(--muted);
+}
+.provenance-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+.path-pill {
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.switch-section {
+  padding-top: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.category-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  text-align: left;
+}
+.category-card.is-enabled {
+  border-color: #b7dfc5;
+  background: #f5fbf7;
+}
+.category-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.category-title {
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--text);
+}
+.creator-card {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.creator-toolbar {
+  padding: 10px 0 0;
+}
+.scope-field {
+  width: 295px !important;
+}
+.empty-cell {
+  text-align: center;
+  color: var(--muted);
+  padding: 22px !important;
+}
+.action-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--text);
+  white-space: nowrap;
+}
+.action-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.action-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.action-btn-primary:hover:not(:disabled) {
+  background: #194bb1;
+  border-color: #194bb1;
+  color: #fff;
+}
+.action-btn-ghost {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.action-btn-danger {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--danger);
+  border-color: #ebccd0;
+  background: #fff7f7;
+}
+.action-btn-danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 </style>
