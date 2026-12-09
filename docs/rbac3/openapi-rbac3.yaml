@@ -1,0 +1,1794 @@
+openapi: 3.1.0
+info:
+  title: 统一身份与权限中心（RBAC3）权威接口契约
+  version: 2.0.0
+  summary: 同步对齐课程成绩办法 V8、course-project-management 真实源码与概要设计 v2.0 的冻结版 OpenAPI 3.1 规范
+  description: |
+    本规范冻结 `rbac-center` 全部外部统一身份/审计接入接口（`/auth/*`、`/.well-known/jwks.json`、`/identity/*`）与管理后台接口（`/api/v1/*`）：
+    1. `/auth/*` 外部契约一律直接返回顶层无包裹 JSON，字节级兼容 `course-project-mgt` 的 `UnifiedIdentityClient`、`UnifiedAuditClient` 与前端 `IdentityDepartmentPicker.vue`；`traceId` 通过响应头 `X-Trace-Id` 回传。
+    2. `/api/v1/*` 管理端契约统一返回 `{ "data": ..., "traceId": "..." }` 与 `{ "error": ..., "traceId": "..." }`。
+    3. `structured`、`ddd`、`fullpower` 三套后端实现（含 `fullpower` 下 9 个 WebFlux + R2DBC 高频只读端点）共享本唯一 HTTP 契约。
+servers:
+  - url: http://localhost:8081
+    description: 本地与 Docker Swarm 统一网关入口
+
+tags:
+  - name: ExternalAuth
+    description: 外部接入认证、权限自检与会话切换（顶层无包裹 JSON，对齐 course-project-mgt）
+  - name: ExternalDirectory
+    description: 外部组织部门树与用户身份解析（Spring Cache + FullPower WebFlux/R2DBC）
+  - name: ExternalAudit
+    description: 外部业务系统同步幂等审计写入与范围查询
+  - name: AdminSession
+    description: 权限中心管理会话详情
+  - name: AdminSystem
+    description: 业务系统登记与六类 RBAC2 约束开关（ID-01）
+  - name: AdminDepartment
+    description: 单根部门树与部门角色准入（ORG-01..04）
+  - name: AdminUser
+    description: 用户管理（AES 加解密/行 HMAC）、跨部门调动与直接角色指派（ID-04..06）
+  - name: AdminRole
+    description: 全局角色、多系统 UI 赋权（If-Match/关系 HMAC）与跨系统继承 DAG（ROLE-01..05）
+  - name: AdminConstraint
+    description: RBAC2 双维度六类（11 种 scope）约束管理（CON-01..02，满足 OCP）
+  - name: AdminResource
+    description: UI 权限树、受控 API 登记、UI-API 映射与清单原子同步（RES-01..02）
+  - name: AdminAuthorization
+    description: 鉴权模拟检查与全链路解释（AUTHZ-01）
+  - name: AdminAuditAndLogs
+    description: 中心审计查询与 Spring Data MongoDB 运行/安全日志检索（AUD-01, LOG-01）
+
+paths:
+  /auth/login:
+    post:
+      tags: [ExternalAuth]
+      operationId: externalLogin
+      summary: 统一身份登录（ID-02，EXT-01）
+      description: 兼容 course-project-mgt 的 `systems` 数组与管理端单值 `systemCode` / `activeRoleIds`。签发不含角色与权限码的最小化 RS256 JWT。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExternalLoginRequest'
+      responses:
+        '200':
+          description: 登录成功，直接返回顶层 IdentityLoginResponse
+          headers:
+            X-Trace-Id:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalLoginResponse'
+        '400': { $ref: '#/components/responses/ExternalBadRequest' }
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '403': { $ref: '#/components/responses/ExternalForbidden' }
+        '409': { $ref: '#/components/responses/ExternalConflict' }
+        '423': { $ref: '#/components/responses/ExternalLocked' }
+        '503': { $ref: '#/components/responses/ExternalUnavailable' }
+
+  /auth/logout:
+    post:
+      tags: [ExternalAuth]
+      operationId: externalLogout
+      summary: 退出当前会话并持久化撤销令牌 jti（ID-03）
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: 当前会话已撤销
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+
+  /auth/me/password:
+    put:
+      tags: [ExternalAuth]
+      operationId: changeMyPassword
+      summary: 修改本人密码并撤销全部活动会话（ID-03）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: 密码已更新（BCrypt，UTF-8 <= 72 字节）并递增 tokenVersion
+        '400': { $ref: '#/components/responses/ExternalBadRequest' }
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+
+  /.well-known/jwks.json:
+    get:
+      tags: [ExternalAuth]
+      operationId: getJwks
+      summary: 获取 RS256 JWT 验签公钥集（EXT-01）
+      responses:
+        '200':
+          description: 标准 JWK Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+
+  /auth/me:
+    get:
+      tags: [ExternalAuth]
+      operationId: getCurrentIdentity
+      summary: 查询当前会话主体、有效角色与目标系统有效权限短码（ID-03, EXT-01；FullPower WebFlux+R2DBC）
+      description: |
+        对齐 `IdentityCurrentUserResponse(subject, roles, permissions)`。
+        `permissions` 返回当前 `aud` 系统有效 UI 短码与经 UI-API 映射推导出的有效 `operationId` 并集，严禁混入其他系统短码。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 当前身份与目标系统权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalCurrentUserResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '403': { $ref: '#/components/responses/ExternalForbidden' }
+        '503': { $ref: '#/components/responses/ExternalUnavailable' }
+
+  /auth/api-permissions:
+    get:
+      tags: [ExternalAuth]
+      operationId: listCurrentApiPermissions
+      summary: 查询当前会话在目标系统获准调用的全部后端 API operationId（EXT-01；FullPower WebFlux+R2DBC）
+      description: 对齐 `course-project-mgt` `UnifiedIdentityClient#apiPermissions` -> `IdentityApiPermissionListResponse(operationIds)`。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 当前有效 API operationId 列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalApiPermissionListResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '503': { $ref: '#/components/responses/ExternalUnavailable' }
+
+  /auth/api-permissions/{operationId}:
+    get:
+      tags: [ExternalAuth]
+      operationId: checkCurrentApiPermission
+      summary: 判断当前会话能否调用指定 operationId（EXT-01；FullPower WebFlux+R2DBC）
+      description: 必须原样回显 `operationId` 字段，对齐 `IdentityApiPermissionResponse(operationId, allowed)`！
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 操作级权限判定结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalApiPermissionCheckResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '503': { $ref: '#/components/responses/ExternalUnavailable' }
+
+  /auth/permissions/{permission}:
+    get:
+      tags: [ExternalAuth]
+      operationId: checkCurrentUiPermission
+      summary: 判断当前会话是否拥有目标系统指定 UI 权限短码（EXT-01；FullPower WebFlux+R2DBC）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: permission
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: UI 权限判定结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalUiPermissionCheckResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '503': { $ref: '#/components/responses/ExternalUnavailable' }
+
+  /auth/session/active-roles:
+    get:
+      tags: [ExternalAuth]
+      operationId: getSessionActiveRoles
+      summary: 查询当前会话可激活直接角色、当前激活集与动态约束状态（SES-01；FullPower WebFlux+R2DBC）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 会话激活角色视图
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionActiveRolesResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+    put:
+      tags: [ExternalAuth]
+      operationId: replaceSessionActiveRoles
+      summary: 切换当前会话激活直接角色子集或恢复动态冲突（SES-01）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceSessionActiveRolesRequest'
+      responses:
+        '200':
+          description: 切换成功并返回新有效权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionActiveRolesResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '403': { $ref: '#/components/responses/ExternalForbidden' }
+        '409': { $ref: '#/components/responses/ExternalConflict' }
+
+  /auth/departments:
+    get:
+      tags: [ExternalDirectory]
+      operationId: listEnabledDepartments
+      summary: 逐层分页查询启用部门目录（EXT-02；Spring Cache + FullPower WebFlux/R2DBC）
+      description: 对齐 `course-project-mgt` `IdentityDepartmentPicker.vue`；未传 `parentId` 且无 `keyword` 时返回根部门。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: parentId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+        - name: keyword
+          in: query
+          required: false
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        '200':
+          description: 启用部门分页结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalDepartmentPageResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '403': { $ref: '#/components/responses/ExternalForbidden' }
+
+  /auth/departments/{departmentId}/users:
+    get:
+      tags: [ExternalDirectory]
+      operationId: listEnabledDepartmentUsers
+      summary: 分页检索指定启用部门下的活动用户（EXT-02；Spring Cache + FullPower WebFlux/R2DBC）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: departmentId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: keyword
+          in: query
+          required: false
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 8 }
+      responses:
+        '200':
+          description: 部门活动成员分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalDepartmentUserPageResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '403': { $ref: '#/components/responses/ExternalForbidden' }
+        '404': { $ref: '#/components/responses/ExternalNotFound' }
+
+  /auth/users/{userId}:
+    get:
+      tags: [ExternalDirectory]
+      operationId: lookupUserBySubject
+      summary: 按统一身份 subject 查询用户工号/学号与解密姓名（EXT-02；Spring Cache + FullPower WebFlux/R2DBC）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: 用户的永久不可变 subject
+          schema: { type: string }
+      responses:
+        '200':
+          description: 统一身份用户基础档案
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalUserResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '403': { $ref: '#/components/responses/ExternalForbidden' }
+        '404': { $ref: '#/components/responses/ExternalNotFound' }
+
+  /identity/users/{userId}:
+    get:
+      tags: [ExternalDirectory]
+      operationId: internalLookupUserBySubject
+      summary: 内网可信服务间用户身份解析（EXT-02，公网网关阻断）
+      security:
+        - internalServiceKey: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 内部身份解析结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalUserResponse'
+        '403': { $ref: '#/components/responses/ExternalForbidden' }
+        '404': { $ref: '#/components/responses/ExternalNotFound' }
+
+  /auth/audit-logs:
+    post:
+      tags: [ExternalAudit]
+      operationId: writeExternalAuditLog
+      summary: 按 requestId 幂等写入外部业务系统审计日志（EXT-03）
+      description: 对齐 `UnifiedAuditClient#writeLog`；仅需有效用户 Bearer Token，自动绑定当前认证操作者与 aud 系统并提取 termId/courseId/classId。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExternalAuditWriteRequest'
+      responses:
+        '201':
+          description: 首次写入成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalAuditLogResponse'
+        '200':
+          description: 同 requestId 同载荷幂等重放命中
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalAuditLogResponse'
+        '400': { $ref: '#/components/responses/ExternalBadRequest' }
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '503': { $ref: '#/components/responses/ExternalUnavailable' }
+    get:
+      tags: [ExternalAudit]
+      operationId: queryExternalAuditLogs
+      summary: 分页查询当前接入系统审计日志（EXT-03，page 从 1 开始）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: actorId, in: query, schema: { type: integer, format: int64 } }
+        - { name: target, in: query, schema: { type: string } }
+        - { name: termId, in: query, schema: { type: string } }
+        - { name: courseId, in: query, schema: { type: string } }
+        - { name: classId, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
+      responses:
+        '200':
+          description: 外部审计日志分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalAuditLogPageResponse'
+        '401': { $ref: '#/components/responses/ExternalUnauthorized' }
+        '403': { $ref: '#/components/responses/ExternalForbidden' }
+
+  /api/v1/session/profile:
+    get:
+      tags: [AdminSession]
+      operationId: getAdminSessionProfile
+      summary: 获取权限中心管理会话完整档案、脱敏资料与已签名权限断言（ID-03, UI-01）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 管理端会话详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminEnvelope'
+
+  /api/v1/systems:
+    get:
+      tags: [AdminSystem]
+      operationId: listSystems
+      summary: 查询全部业务系统及六类约束开关（ID-01）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    post:
+      tags: [AdminSystem]
+      operationId: createSystem
+      summary: 登记新业务系统并自动初始化 LOGIN 根节点与六类开关（ID-01）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 64 }
+                name: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/systems/{systemId}:
+    patch:
+      tags: [AdminSystem]
+      operationId: updateSystemName
+      summary: 修改业务系统名称（ID-01，仅行级 @Version）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, version]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 128 }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/systems/{systemId}/status:
+    put:
+      tags: [AdminSystem]
+      operationId: changeSystemStatus
+      summary: 启用或停用业务系统（ID-01，禁止停用 rbac-center）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdateRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/systems/{systemId}/constraint-switches/{category}:
+    put:
+      tags: [AdminSystem]
+      operationId: toggleSystemConstraintSwitch
+      summary: 独立切换指定系统的某类 RBAC2 约束开关（ID-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - name: category
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ConstraintSwitchCategory'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, version]
+              properties:
+                enabled: { type: boolean }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/departments/tree:
+    get:
+      tags: [AdminDepartment]
+      operationId: getManagedDepartmentTree
+      summary: 查询操作者管辖部门子树（ORG-01）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+
+  /api/v1/departments:
+    post:
+      tags: [AdminDepartment]
+      operationId: createDepartment
+      summary: 在启用父部门下创建子部门（ORG-01）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parentId, code, name]
+              properties:
+                parentId: { type: integer, format: int64 }
+                code: { type: string, minLength: 1, maxLength: 64 }
+                name: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/departments/{departmentId}:
+    patch:
+      tags: [AdminDepartment]
+      operationId: updateDepartment
+      summary: 编辑部门名称（ORG-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, version]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 128 }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    delete:
+      tags: [AdminDepartment]
+      operationId: deleteEmptyLeafDepartment
+      summary: 删除无任何历史用户记录的空叶部门（ORG-03）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 删除成功 }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/departments/{departmentId}/status:
+    put:
+      tags: [AdminDepartment]
+      operationId: changeLeafDepartmentStatus
+      summary: 启用或停用非根叶部门（ORG-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdateRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/departments/{departmentId}/allowed-roles:
+    get:
+      tags: [AdminDepartment]
+      operationId: getDepartmentAllowedRoles
+      summary: 查询目标部门允许直接指派的角色准入清单（ORG-04）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    put:
+      tags: [AdminDepartment]
+      operationId: replaceDepartmentAllowedRoles
+      summary: 整组替换下级部门角色准入清单并联动回收失格指派（ORG-04）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleIds, departmentVersion]
+              properties:
+                roleIds:
+                  type: array
+                  items: { type: integer, format: int64 }
+                departmentVersion: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/users:
+    get:
+      tags: [AdminUser]
+      operationId: searchUsers
+      summary: 在管辖子树内稳定分页查询用户（ID-04，手机号默认脱敏）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: keyword, in: query, schema: { type: string } }
+        - { name: departmentId, in: query, schema: { type: integer, format: int64 } }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, DISABLED, DELETED] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    post:
+      tags: [AdminUser]
+      operationId: createUser
+      summary: 创建用户（ID-04：BCrypt 口令 + AES-256-GCM 姓名/电话/学工号 + 行 HMAC）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/users/{userId}:
+    get:
+      tags: [AdminUser]
+      operationId: getUserDetail
+      summary: 查询管辖子树内单个用户详情（ID-04，验签行 HMAC 并解密脱敏）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '404': { $ref: '#/components/responses/AdminErrorResp' }
+        '503': { $ref: '#/components/responses/AdminErrorResp' }
+    patch:
+      tags: [AdminUser]
+      operationId: updateUserProfile
+      summary: 局部编辑用户加密资料（ID-04，仅用户行 @Version 乐观锁）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+    delete:
+      tags: [AdminUser]
+      operationId: logicalDeleteUser
+      summary: 逻辑删除用户并释放直接角色指派（ID-04）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 已置为 DELETED }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/users/{userId}/status:
+    put:
+      tags: [AdminUser]
+      operationId: changeUserStatus
+      summary: 启用或停用用户账号（ID-04）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, version]
+              properties:
+                status: { type: string, enum: [ACTIVE, DISABLED] }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/users/{userId}/department:
+    put:
+      tags: [AdminUser]
+      operationId: moveUserDepartment
+      summary: 跨部门调动用户、清空角色并递增 tokenVersion 撤销全部会话（ID-05）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [departmentId, version]
+              properties:
+                departmentId: { type: integer, format: int64 }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/users/{userId}/roles:
+    get:
+      tags: [AdminUser]
+      operationId: listUserDirectRoles
+      summary: 查询用户直接指派角色集合（ID-06，逐行验签 sys_user_role HMAC）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    post:
+      tags: [AdminUser]
+      operationId: assignUserDirectRole
+      summary: 单条新增用户直接角色指派并计算关系 HMAC（ID-06）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleId]
+              properties:
+                roleId: { type: integer, format: int64 }
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '403': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+    put:
+      tags: [AdminUser]
+      operationId: replaceUserDirectRoles
+      summary: 单事务整组替换用户直接角色集合（ID-06，支持 STATIC_CO 成套角色同时指派/移除）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleIds, userRoleVersion]
+              properties:
+                roleIds:
+                  type: array
+                  items: { type: integer, format: int64 }
+                userRoleVersion: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '403': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/users/{userId}/roles/{roleId}:
+    delete:
+      tags: [AdminUser]
+      operationId: revokeUserDirectRole
+      summary: 单条撤销用户直接角色指派（ID-06）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 撤销成功 }
+        '404': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/roles:
+    get:
+      tags: [AdminRole]
+      operationId: searchRoles
+      summary: 分页查询全局角色（ROLE-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: keyword, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [ENABLED, DISABLED] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    post:
+      tags: [AdminRole]
+      operationId: createRole
+      summary: 创建全局角色（ROLE-01）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 64 }
+                name: { type: string, minLength: 1, maxLength: 128 }
+                description: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/roles/{roleId}:
+    patch:
+      tags: [AdminRole]
+      operationId: updateRole
+      summary: 编辑全局角色名称与描述（ROLE-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 128 }
+                description: { type: [string, 'null'], maxLength: 500 }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+    delete:
+      tags: [AdminRole]
+      operationId: deleteRole
+      summary: 删除未被启用态约束引用的自定义全局角色（ROLE-04）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 删除成功 }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/roles/{roleId}/status:
+    put:
+      tags: [AdminRole]
+      operationId: changeRoleStatus
+      summary: 独立启用或停用全局角色（ROLE-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdateRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/roles/{roleId}/grants/{systemCode}:
+    get:
+      tags: [AdminRole]
+      operationId: getRoleSystemGrants
+      summary: 查询角色在指定系统的直接 UI 授权、有效授权路径与强 ETag（ROLE-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 角色系统授权详情与 ETag 响应头
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminEnvelope'
+    put:
+      tags: [AdminRole]
+      operationId: replaceRoleSystemGrants
+      summary: 携带 If-Match 整组替换角色在指定系统的直接 MENU/BUTTON 授权并写关系 HMAC（ROLE-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+        - { name: If-Match, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uiResourceIds]
+              properties:
+                uiResourceIds:
+                  type: array
+                  items: { type: integer, format: int64 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+        '412': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/role-hierarchy:
+    get:
+      tags: [AdminRole]
+      operationId: getGlobalRoleHierarchy
+      summary: 查询全局跨系统角色继承有向无环图（ROLE-03, UI-03）
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+
+  /api/v1/role-hierarchy/edges:
+    post:
+      tags: [AdminRole]
+      operationId: addRoleInheritanceEdge
+      summary: 添加全局角色继承边 seniorRoleId -> juniorRoleId（ROLE-03）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seniorRoleId, juniorRoleId]
+              properties:
+                seniorRoleId: { type: integer, format: int64 }
+                juniorRoleId: { type: integer, format: int64 }
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '403': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/role-hierarchy/edges/{seniorRoleId}/{juniorRoleId}:
+    delete:
+      tags: [AdminRole]
+      operationId: removeRoleInheritanceEdge
+      summary: 移除全局角色继承边（ROLE-03）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: seniorRoleId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: juniorRoleId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 已移除 }
+        '404': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/users/{userId}/effective-permissions:
+    get:
+      tags: [AdminRole]
+      operationId: getUserEffectivePermissions
+      summary: 查询用户在指定系统的静态最大有效权限或特定会话实时有效权限（ROLE-05, UI-03）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: systemCode, in: query, required: true, schema: { type: string } }
+        - { name: sessionId, in: query, required: false, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+
+  /api/v1/systems/{systemCode}/constraints:
+    get:
+      tags: [AdminConstraint]
+      operationId: listSystemConstraints
+      summary: 查询指定系统的双维度六类（11 种 scope）约束规则列表（CON-01, CON-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+        - { name: dimension, in: query, schema: { type: string, enum: [USER_ROLE, ROLE_PERMISSION] } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    post:
+      tags: [AdminConstraint]
+      operationId: createConstraintRule
+      summary: 创建 RBAC2 约束规则（经 ConstraintEvaluatorRegistry 多态校验，满足 OCP）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConstraintRuleUpsertRequest'
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/constraints/{constraintId}:
+    patch:
+      tags: [AdminConstraint]
+      operationId: updateConstraintRule
+      summary: 编辑约束规则定义与成员（CON-01, CON-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: constraintId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConstraintRuleUpsertRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+    delete:
+      tags: [AdminConstraint]
+      operationId: deleteDisabledConstraintRule
+      summary: 删除已停用的约束规则并释放 code 复用（CON-01, CON-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: constraintId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 删除成功 }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/constraints/{constraintId}/status:
+    put:
+      tags: [AdminConstraint]
+      operationId: changeConstraintRuleStatus
+      summary: 启用或停用约束规则（CON-01, CON-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: constraintId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdateRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/systems/{systemCode}/ui-resources:
+    get:
+      tags: [AdminResource]
+      operationId: getSystemUiResourceTree
+      summary: 查询指定系统以 LOGIN 为根的 UI 权限树（RES-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    post:
+      tags: [AdminResource]
+      operationId: createUiResource
+      summary: 新增 UI 目录/菜单/按钮节点（RES-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUiResourceRequest'
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/ui-resources/{resourceId}:
+    patch:
+      tags: [AdminResource]
+      operationId: updateUiResource
+      summary: 编辑 UI 节点展示信息（RES-01，code 与 type 不可变）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: resourceId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                labelZh: { type: string, minLength: 1, maxLength: 128 }
+                frontendName: { type: [string, 'null'], maxLength: 128 }
+                frontendPath: { type: [string, 'null'], maxLength: 255 }
+                descriptionZh: { type: string, minLength: 1, maxLength: 500 }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    delete:
+      tags: [AdminResource]
+      operationId: deleteUiResource
+      summary: 删除未被引用且非核心受保护的叶子 UI 节点（RES-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: resourceId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 删除成功 }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/ui-resources/{resourceId}/parent:
+    put:
+      tags: [AdminResource]
+      operationId: moveUiResourceParent
+      summary: 同系统内移动 UI 节点父级并重算有效权限（RES-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: resourceId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parentId, version]
+              properties:
+                parentId: { type: integer, format: int64 }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/ui-resources/{resourceId}/status:
+    put:
+      tags: [AdminResource]
+      operationId: changeUiResourceStatus
+      summary: 启用或停用 UI 节点（DIRECTORY 停用级联截断子树，RES-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: resourceId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdateRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/systems/{systemCode}/api-operations:
+    get:
+      tags: [AdminResource]
+      operationId: listSystemApiOperations
+      summary: 查询受控 API 登记及关联的 UI 映射（支持筛选未映射 PROTECTED API，RES-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+        - { name: unmappedOnly, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    post:
+      tags: [AdminResource]
+      operationId: createApiOperation
+      summary: 登记受控 API 并同表单绑定 MENU/BUTTON 映射（RES-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiOperationUpsertRequest'
+      responses:
+        '201': { $ref: '#/components/responses/AdminCreated' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/api-operations/{operationKey}:
+    patch:
+      tags: [AdminResource]
+      operationId: updateApiOperation
+      summary: 编辑受控 API 路由或访问策略（RES-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: operationKey, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiOperationUpsertRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+    delete:
+      tags: [AdminResource]
+      operationId: deleteApiOperation
+      summary: 删除非核心受保护的 API 登记（RES-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: operationKey, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: 删除成功 }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/api-operations/{operationKey}/status:
+    put:
+      tags: [AdminResource]
+      operationId: changeApiOperationStatus
+      summary: 启用或停用受控 API（停用保留原 UI 映射，RES-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: operationKey, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, version]
+              properties:
+                enabled: { type: boolean }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+
+  /api/v1/api-operations/{operationKey}/ui-mappings:
+    put:
+      tags: [AdminResource]
+      operationId: replaceApiUiMappings
+      summary: 整组替换 API 关联的同系统 MENU/BUTTON 集合（RES-02）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: operationKey, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uiResourceIds, version]
+              properties:
+                uiResourceIds:
+                  type: array
+                  items: { type: integer, format: int64 }
+                version: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/systems/{systemCode}/manifest:sync:
+    post:
+      tags: [AdminResource]
+      operationId: syncSystemResourceManifest
+      summary: 单系统单事务原子 Upsert UI 树与 API 映射清单（RES-02，失败整批回滚）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uiResources, apiOperations]
+              properties:
+                uiResources: { type: array, items: { type: object } }
+                apiOperations: { type: array, items: { type: object } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/authorization/evaluations:
+    post:
+      tags: [AdminAuthorization]
+      operationId: evaluateAuthorization
+      summary: 鉴权模拟检查（AUTHZ-01；FullPower 支持 WebFlux + R2DBC 只读执行）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizationSimulationRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+
+  /api/v1/authorization/explanations:
+    post:
+      tags: [AdminAuthorization]
+      operationId: explainAuthorization
+      summary: 鉴权全链路决策路径解释（AUTHZ-01，独立于检查方法，零控制耦合）
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizationSimulationRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+
+  /api/v1/audit-logs:
+    get:
+      tags: [AdminAuditAndLogs]
+      operationId: listCenterAuditLogs
+      summary: 分页查询权限中心与各接入系统业务审计日志（AUD-01）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: sourceSystemCode, in: query, schema: { type: string } }
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: actorId, in: query, schema: { type: integer, format: int64 } }
+        - { name: eventType, in: query, schema: { type: string } }
+        - { name: target, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+
+  /api/v1/system-logs:
+    get:
+      tags: [AdminAuditAndLogs]
+      operationId: queryMongoSystemLogs
+      summary: 从 Spring Data MongoDB 分页检索分层运行日志与安全完整性日志（LOG-01, NFR-06）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: logCategory
+          in: query
+          required: true
+          schema: { type: string, enum: [OPERATION, SECURITY] }
+        - { name: traceId, in: query, schema: { type: string } }
+        - { name: systemCode, in: query, schema: { type: string } }
+        - { name: eventType, in: query, schema: { type: string } }
+        - { name: outcome, in: query, schema: { type: string, enum: [OK, CLIENT_ERROR, SERVER_ERROR] } }
+        - { name: minDurationMs, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '503': { $ref: '#/components/responses/AdminErrorResp' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256 最小化会话 JWT（仅含 sub/sessionId/aud/tokenVersion/jti/iat/exp，不含权限码）
+    internalServiceKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Service-Key
+      description: 仅内网 /identity/* 服务间调用使用
+
+  schemas:
+    ExternalLoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 128 }
+        password: { type: string, minLength: 1, maxLength: 72 }
+        systems:
+          type: array
+          description: course-project-mgt 标准登录系统数组，例如 ["course-project-management"]
+          items: { type: string }
+        systemCode:
+          type: string
+          description: 管理端可选单值目标系统编码（与 systems[0] 等价）
+        activeRoleIds:
+          type: array
+          description: 可选显式请求激活的直接指派角色 ID 集合
+          items: { type: integer, format: int64 }
+
+    ExternalLoginResponse:
+      type: object
+      additionalProperties: false
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, default: Bearer }
+        expiresIn: { type: integer, format: int64 }
+
+    ChangePasswordRequest:
+      type: object
+      required: [oldPassword, newPassword]
+      properties:
+        oldPassword: { type: string }
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 64
+          description: 服务端同时强制校验 UTF-8 字节数 <= 72 防 BCrypt 截断
+
+    ExternalCurrentUserResponse:
+      type: object
+      additionalProperties: false
+      required: [subject, roles, permissions]
+      properties:
+        subject: { type: string }
+        roles:
+          type: array
+          items: { type: string }
+        permissions:
+          type: array
+          items: { type: string }
+
+    ExternalApiPermissionListResponse:
+      type: object
+      additionalProperties: false
+      required: [operationIds]
+      properties:
+        operationIds:
+          type: array
+          items: { type: string }
+
+    ExternalApiPermissionCheckResponse:
+      type: object
+      additionalProperties: false
+      required: [operationId, allowed]
+      properties:
+        operationId: { type: string }
+        allowed: { type: boolean }
+
+    ExternalUiPermissionCheckResponse:
+      type: object
+      required: [permission, allowed]
+      properties:
+        permission: { type: string }
+        allowed: { type: boolean }
+
+    SessionActiveRolesResponse:
+      type: object
+      required: [sessionId, version, conflict, activatableRoles, activeRoleIds, effectivePermissions]
+      properties:
+        sessionId: { type: integer, format: int64 }
+        version: { type: integer, format: int64 }
+        conflict: { type: boolean }
+        conflictReasons:
+          type: array
+          items: { type: string }
+        activatableRoles:
+          type: array
+          items:
+            type: object
+            required: [id, code, name]
+            properties:
+              id: { type: integer, format: int64 }
+              code: { type: string }
+              name: { type: string }
+        activeRoleIds:
+          type: array
+          items: { type: integer, format: int64 }
+        dynamicConstraints:
+          type: array
+          items: { type: object }
+        effectivePermissions:
+          type: array
+          items: { type: string }
+
+    ReplaceSessionActiveRolesRequest:
+      type: object
+      required: [roleIds, version]
+      properties:
+        roleIds:
+          type: array
+          items: { type: integer, format: int64 }
+        version: { type: integer, format: int64, minimum: 0 }
+
+    ExternalDepartmentItem:
+      type: object
+      required: [id, code, name, parentId, hasChildren]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        parentId: { type: [integer, 'null'], format: int64 }
+        hasChildren: { type: boolean }
+
+    ExternalDepartmentPageResponse:
+      type: object
+      required: [page, pageSize, total, items]
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer, format: int64 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ExternalDepartmentItem' }
+
+    ExternalDepartmentUserItem:
+      type: object
+      required: [userId, 'no', name, departmentId, departmentName]
+      properties:
+        userId: { type: string }
+        'no': { type: string }
+        name: { type: string }
+        departmentId: { type: integer, format: int64 }
+        departmentName: { type: string }
+
+    ExternalDepartmentUserPageResponse:
+      type: object
+      required: [page, pageSize, total, items]
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer, format: int64 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ExternalDepartmentUserItem' }
+
+    ExternalUserResponse:
+      type: object
+      required: [userId, 'no', name]
+      properties:
+        userId: { type: string }
+        'no': { type: string }
+        name: { type: string }
+
+    ExternalAuditWriteRequest:
+      type: object
+      required: [requestId, type, target]
+      properties:
+        requestId: { type: string }
+        type: { type: string }
+        objectType: { type: [string, 'null'] }
+        objectId: { type: [string, 'null'] }
+        target: { type: string }
+        before: { type: [object, 'null'], additionalProperties: true }
+        after: { type: [object, 'null'], additionalProperties: true }
+
+    ExternalAuditActor:
+      type: object
+      required: [id, name, roles, deleted]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        roles:
+          type: array
+          items: { type: string }
+        deleted: { type: boolean }
+
+    ExternalAuditLogResponse:
+      type: object
+      required: [id, at, actor, type, target]
+      properties:
+        id: { type: integer, format: int64 }
+        at: { type: string, format: date-time }
+        actor:
+          anyOf:
+            - { $ref: '#/components/schemas/ExternalAuditActor' }
+            - { type: 'null' }
+        type: { type: string }
+        target: { type: string }
+        before: { type: [object, 'null'], additionalProperties: true }
+        after: { type: [object, 'null'], additionalProperties: true }
+        termId: { type: [string, 'null'] }
+        courseId: { type: [string, 'null'] }
+        classId: { type: [string, 'null'] }
+
+    ExternalAuditLogPageResponse:
+      type: object
+      required: [page, pageSize, total, items]
+      properties:
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, format: int64 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ExternalAuditLogResponse' }
+
+    ExternalErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+
+    ConstraintSwitchCategory:
+      type: string
+      enum:
+        - USER_ROLE_CARDINALITY
+        - USER_ROLE_MUTUAL_EXCLUSION
+        - USER_ROLE_CO_OCCURRENCE
+        - ROLE_PERMISSION_CARDINALITY
+        - ROLE_PERMISSION_MUTUAL_EXCLUSION
+        - ROLE_PERMISSION_CO_OCCURRENCE
+
+    StatusUpdateRequest:
+      type: object
+      required: [status, version]
+      properties:
+        status: { type: string, enum: [ENABLED, DISABLED] }
+        version: { type: integer, format: int64, minimum: 0 }
+
+    CreateUserRequest:
+      type: object
+      required: [username, name, departmentId, initialPassword]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        departmentId: { type: integer, format: int64 }
+        initialPassword:
+          type: string
+          minLength: 8
+          maxLength: 64
+          description: UTF-8 字节长度 <= 72
+        'no': { type: [string, 'null'], maxLength: 64 }
+        phone: { type: [string, 'null'], maxLength: 32 }
+
+    UpdateUserRequest:
+      type: object
+      required: [version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        'no': { type: [string, 'null'], maxLength: 64 }
+        phone: { type: [string, 'null'], maxLength: 32 }
+        version: { type: integer, format: int64, minimum: 0 }
+
+    ConstraintRuleUpsertRequest:
+      type: object
+      required: [code, name, dimension, kind, scope]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        dimension: { type: string, enum: [USER_ROLE, ROLE_PERMISSION] }
+        kind: { type: string, enum: [CARDINALITY, MUTUAL_EXCLUSION, CO_OCCURRENCE] }
+        scope:
+          type: string
+          description: 内置 11 种 scope（ROLE_HOLDER_COUNT, USER_ROLE_COUNT, SESSION_ROLE_COUNT, SSD, DSD, STATIC_CO, DYNAMIC_CO, ROLE_PERMISSION_COUNT, PERMISSION_ROLE_COUNT, UI_MUTUAL_EXCLUSION, UI_CO_OCCURRENCE），开放字符串支持 OCP 扩展新 ConstraintEvaluator
+        minCount: { type: [integer, 'null'], minimum: 0 }
+        maxCount: { type: [integer, 'null'], minimum: 1 }
+        targetRoleId: { type: [integer, 'null'], format: int64 }
+        memberRoleIds:
+          type: array
+          items: { type: integer, format: int64 }
+        antecedentRoleId: { type: [integer, 'null'], format: int64 }
+        consequentRoleIds:
+          type: array
+          items: { type: integer, format: int64 }
+        targetUiResourceId: { type: [integer, 'null'], format: int64 }
+        memberUiResourceIds:
+          type: array
+          items: { type: integer, format: int64 }
+        antecedentUiResourceId: { type: [integer, 'null'], format: int64 }
+        consequentUiResourceIds:
+          type: array
+          items: { type: integer, format: int64 }
+        version: { type: integer, format: int64, minimum: 0 }
+
+    CreateUiResourceRequest:
+      type: object
+      required: [parentId, type, code, labelZh, descriptionZh]
+      properties:
+        parentId: { type: integer, format: int64 }
+        type: { type: string, enum: [DIRECTORY, MENU, BUTTON] }
+        code: { type: string, minLength: 1, maxLength: 128 }
+        frontendName: { type: [string, 'null'], maxLength: 128 }
+        labelZh: { type: string, minLength: 1, maxLength: 128 }
+        frontendPath: { type: [string, 'null'], maxLength: 255 }
+        descriptionZh: { type: string, minLength: 1, maxLength: 500 }
+
+    ApiOperationUpsertRequest:
+      type: object
+      required: [operationId, method, pathTemplate, accessPolicy]
+      properties:
+        operationId: { type: string, minLength: 1, maxLength: 128 }
+        method: { type: string, enum: [GET, POST, PUT, PATCH, DELETE] }
+        pathTemplate: { type: string, minLength: 1, maxLength: 500 }
+        accessPolicy: { type: string, enum: [PUBLIC, AUTHENTICATED, PROTECTED] }
+        enabled: { type: boolean, default: true }
+        uiResourceIds:
+          type: array
+          items: { type: integer, format: int64 }
+        version: { type: integer, format: int64, minimum: 0 }
+
+    AuthorizationSimulationRequest:
+      type: object
+      required: [systemCode, userId]
+      properties:
+        systemCode: { type: string }
+        userId: { type: integer, format: int64 }
+        sessionId: { type: [integer, 'null'], format: int64 }
+        simulatedActiveRoleIds:
+          type: array
+          items: { type: integer, format: int64 }
+        uiPermissionCode: { type: [string, 'null'] }
+        apiOperationId: { type: [string, 'null'] }
+        httpMethod: { type: [string, 'null'] }
+        requestPath: { type: [string, 'null'] }
+
+    AdminEnvelope:
+      type: object
+      required: [data, traceId]
+      properties:
+        data: {}
+        traceId: { type: string }
+
+    AdminErrorEnvelope:
+      type: object
+      required: [error, traceId]
+      properties:
+        error:
+          type: object
+          required: [code, message, status]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            status: { type: integer }
+            details: { type: [object, 'null'], additionalProperties: true }
+        traceId: { type: string }
+
+  responses:
+    ExternalBadRequest:
+      description: 参数错误或审计幂等冲突
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ExternalErrorResponse' }
+    ExternalUnauthorized:
+      description: 未认证、令牌失效或密码错误
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ExternalErrorResponse' }
+    ExternalForbidden:
+      description: 无权限、受众不匹配或会话动态角色冲突
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ExternalErrorResponse' }
+    ExternalNotFound:
+      description: 目标资源不存在或已停用
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ExternalErrorResponse' }
+    ExternalConflict:
+      description: 会话动态约束或状态冲突
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ExternalErrorResponse' }
+    ExternalLocked:
+      description: 连续失败 5 次处于 15 分钟锁定期
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ExternalErrorResponse' }
+    ExternalUnavailable:
+      description: 权威状态不可达或 HMAC 完整性校验失败（Fail-closed）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ExternalErrorResponse' }
+    AdminOk:
+      description: 管理端请求成功
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AdminEnvelope' }
+    AdminCreated:
+      description: 管理端资源创建成功
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AdminEnvelope' }
+    AdminErrorResp:
+      description: 管理端业务异常响应
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AdminErrorEnvelope' }

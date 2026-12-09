@@ -1,0 +1,756 @@
+= 统一身份与权限中心需求规格说明书（RBAC3）
+:doctype: book
+:lang: zh-CN
+:toc:
+:toc-title: 目录
+:toclevels: 3
+:sectnums:
+:sectnumlevels: 4
+:icons: font
+:source-highlighter: rouge
+
+版本 4.0（对齐成绩办法 V8 七项硬指标、course-project-mgt 真实源码契约与概要设计评审冻结版） · 2026-12-08 · 厦门大学面向对象分析与设计课程设计（3-1 组）
+
+[IMPORTANT]
+====
+本文档是统一身份与权限中心（`rbac-center`）第三阶段（RBAC3）的**唯一权威需求基线**，已完整融合：
+1. 《面向对象分析与设计课程成绩计算办法 V8》（`OOAD_Grading_2026(8).pdf`）第三阶段全部 **7 项强制技术与功能指标**（RBAC2 双维度三语义约束且满足开闭原则 OCP、BCrypt + AES + 三表 HMAC 防篡改、**Spring Data MongoDB 日志功能**、**Spring Cache + Redis 高频读缓存**、**仅在满血模型 FullPower 中采用 Spring WebFlux + Spring Data R2DBC 实现高频访问 API**）；
+2. 课程项目管理系统（`https://gitee.com/mingqcn/course-project-mgt`）真实 Java `@HttpExchange` 客户端（`UnifiedIdentityClient`、`UnifiedAuditClient`）与前端组织目录选择器的**字节级线协议契约**；
+3. 架构评审全部 P0/P1 决议（外部无包裹 `/auth/*` 契约与内部 `/api/v1/*` 管理契约显式分层、20 张关系表 + 3 个 MongoDB 集合 + Redis 作用域版本缓存键、按实体/角色作用域分级并发锁消除全局单行热点）。
+====
+
+== 系统定位与范围
+
+统一身份与权限中心（`rbac-center`）面向多个接入业务系统提供统一的账号认证、目标系统登录会话、基于 UI 权限树的访问控制、组织成员目录查询、集中业务审计与结构化日志服务。任意业务系统只需在中心完成系统登记、UI 权限树配置与接口映射配置，即可接入统一登录与鉴权，绝不在数据库或代码中写死单系统菜单和路由。本阶段真实联调与验收适配**权限中心管理后台（`rbac-center`）**与**课程项目管理系统（`course-project-management`）**两个系统，直接兼容 `course-project-mgt` 既有的权限短码、后端 `AuthorityCodes` 与 `@HttpExchange` HTTP 契约，**零改动接入课程项目管理系统源码**，无需额外虚构第三个模拟子系统。
+
+本阶段授权模型在修正 RBAC1 权限与角色边界的基础上升级为 **RBAC3（RBAC0 基础授权 + RBAC1 跨系统角色继承有向无环图 + RBAC2 双维度六类参数化约束）**，主授权链为 **用户 → 直接指派角色 → 目标系统会话激活直接角色 → 全局启用角色继承有效闭包 → 目标系统有效菜单与按钮 → 经 UI ↔ API 映射推导的受保护 API**：
+
+. *面向角色赋权的权限唯一定义为菜单与按钮（严禁双轨赋权）*。每个接入系统以唯一内置「登录」菜单节点（`type = 'MENU'`，`code = 'LOGIN'`，`parent_id = NULL`）作为 UI 权限树根节点，其下按层级挂载目录（`DIRECTORY`）、菜单（`MENU`）与按钮（`BUTTON`）。权限名称统一使用与前端目录、菜单、按钮完全一致的中文描述（`label_zh`），权限编码（`code`）采用精简短码并与目标业务系统既有约定对齐。日常为角色赋权时只勾选菜单和按钮，不维护第二套面向角色的 API 权限列表。
+. *API 访问资格由前端可配置的 UI ↔ API 多对多映射唯一推导*。新增或迭代接入系统时，维护人员通过前端管理界面完成「配置系统 → 配置页面菜单与按钮 → 配置受保护 API 与 UI 映射」（同时支持版本升级时批量原子同步清单）。**配置 UI ↔ API 映射的能力本身只是权限中心的一项普通菜单/按钮权限**，可按需授予任意管理角色，与内置超级管理员（`SUPER_ADMIN`）无硬编码绑定。运行时后端按可信的目标系统、HTTP 方法与归一化路由模板（或下游已登记的 `operationId`）定位已启用 API，当当前会话至少拥有一个有效 UI 节点映射至该 API 时放行。
+. *全局角色支持跨系统直接赋权与跨系统继承组合*。角色（`sys_role`）为全局实体，不局限于单一业务系统：同一角色可直接关联多个系统的菜单与按钮，聚合角色也可通过全局无环角色继承边（`senior → junior`）跨系统组合不同系统的子角色。权限中心仅管理部门、用户、角色、约束、会话、UI/API 准入、审计与运行日志，不耦合下游业务系统专属身份（如学生/教师业务表）或单据对象级归属规则。
+. *RBAC2 双维度六类约束矩阵、系统级独立开关与开闭原则（OCP）*。围绕**「用户-角色（`USER_ROLE`）、角色-权限（`ROLE_PERMISSION`）」两个关系维度 ×「基数（`CARDINALITY`）、互斥（`MUTUAL_EXCLUSION`）、共现/共在（`CO_OCCURRENCE`）」三类约束语义**，完整实现 **6 类约束规则（共 11 种子作用域 `scope`）**。全部 6 类规则均支持在前端界面定义、编辑、启停与停用后删除，且每个业务系统独立维护 6 类规则开关（`sys_system_constraint_switch`）。约束引擎按 `(dimension, kind, scope)` 采用多态策略注册表设计，**新增约束子类型无需修改既有业务服务或领域主流程，严格达成开闭原则（OCP）**。
+. *单根部门树与防本部门越权的部门角色准入*。每名用户唯一归属单根部门树中的一个部门，部门树用于界定人员与组织管理范围；部门角色准入（`sys_department_allowed_role`）用于限制管辖范围内的普通管理用户向目标部门成员直接指派角色的范围。
+
+本期范围外包括：多租户隔离、将部门作为下游业务对象数据范围、单据级多人经办流转约束（由下游业务系统按单据控制）、临时到期授权以及统计大屏和风险热力图。配套文档见 link:overview-design.adoc[概要设计说明书（v2.0）]、link:database-rbac3-final.adoc[最终数据库设计决议（v2.0）]、link:design-examples.adoc[RBAC 设计正反例集（v2.0）] 与 link:openapi-rbac3.yaml[OpenAPI 3.1 接口契约]。
+
+[[course-delivery]]
+== 课程成绩办法 V8 七项强制要求与交付边界
+
+=== 七项课程硬性指标落地对照
+
+[cols="1,3,2,2",options="header"]
+|===
+|序号 |`OOAD_Grading_2026(8).pdf` 原文要求 |适用后端设计范式 |本需求对应章节
+
+|1
+|实现 RBAC2，即在用户与角色的关系和角色与权限的关系上实现约束。要求至少实现基数、互斥和共现三种约束。要求在约束的设计和实现达成系统的开闭原则。
+|`structured`、`ddd`、`fullpower` **三套同步实现**
+|<<rbac3-six-constraints>>、<<CON-01>>、<<CON-02>>、<<NFR-04>>
+
+|2
+|要求将用户密码采用 BCrypt 算法加密，用户姓名、电话号码用 AES 算法加解密。用户的信息，用户与角色的关系，角色与权限的关系需要用 HMAC 算法签名以防止篡改。
+|`structured`、`ddd`、`fullpower` **三套同步实现**
+|<<ID-02>>、<<ID-04>>、<<ID-06>>、<<ROLE-02>>、<<NFR-05>>
+
+|3
+|采用 MongoDB 数据库实现日志功能。
+|`structured`、`ddd`、`fullpower` **三套同步实现**
+|<<LOG-01>>、<<AUD-01>>、<<NFR-06>>
+
+|4
+|高频访问的 api 需要采用 Redis 读缓存。
+|`structured`、`ddd`、`fullpower` **三套同步实现**（限定使用 `Spring Cache` + 作用域版本化快照缓存）
+|<<EXT-01>>、<<EXT-02>>、<<NFR-03>>
+
+|5
+|用 WebFlux+R2DBC 实现高频访问的 api。
+|**仅在满血模型（`fullpower`）中实现**（采用 WebFlux 函数式端点 `RouterFunction`/`HandlerFunction` + `Spring Data R2DBC`）
+|<<EXT-01>>、<<EXT-02>>、<<SES-01>>、<<AUTHZ-01>>、<<NFR-04>>
+
+|6
+|以上 1，2，3，4 点需要在结构化设计和领域驱动的设计中同步实现。第 5 点仅仅需要在满血模型中实现。
+|严格控制变量：三范式外部 HTTP 契约、状态码、数据一致性与黑盒测试 100% 一致
+|<<course-delivery>>、<<NFR-04>>
+
+|7
+|技术栈限定使用：`Spring MVC`，`Spring WebFlux`，`Spring Data JPA`，`Spring Data MongoDB`，`Spring Data R2DBC`，`Spring Cache`。
+|禁止引入 MyBatis、自定义反射拷贝或非限定持久层框架；跨层对象复制统一采用编译期 `CloneFactory`
+|<<course-delivery>>、<<NFR-04>>～<<NFR-06>>
+|===
+
+=== 交付物与答辩检查要求
+
+[cols="1,3",options="header"]
+|===
+|交付物 |内容与验收要求
+
+|单一工程三范式后端（`structured` / `ddd` / `fullpower`）与满血 WebFlux 函数式高频模块
+|收敛至单一 Maven 工程体系，共享外围 HTTP 契约、DTO/VO、入站用例接口（`service.port`）与同一权威数据库，通过 `app.backend-strategy`（`structured` \| `ddd` \| `fullpower`）条件装配业务实现；在**满血模型（`fullpower`）**中，领域对象通过注入专属领域端口（`Repository` / `Gateway` / `Adapter` / `Provider`，缓存恢复后自动重附加协作端口）自主编排状态与协作，`Application Service` 仅保留事务边界与用例转发，并将高频只读身份与鉴权 API 采用 **Spring WebFlux 函数式编程 + Spring Data R2DBC + Reactive Redis** 实现；共用同一套 Vue 3 管理前端。
+
+|密码学安全与防篡改体系
+|用户口令采用 `BCrypt`（入口显式校验 UTF-8 字节长度 `<= 72` 防静默截断）；用户姓名（`name`）、电话号码（`phone`）及学工号（`no`）采用 `AES-256-GCM` 认证加密存储并配独立密钥 HMAC 盲索引支持精确检索；用户信息行（`sys_user`）、用户与角色关系（`sys_user_role`）、角色与 UI 权限关系（`sys_role_ui_resource`）三张核心表均存储 `HMAC-SHA256` 完整性签名（`integrity_mac` + `mac_key_version`），读取验签失败立即默认拒绝（Fail-closed，`503 DATA_INTEGRITY_UNAVAILABLE`）并记录 MongoDB 安全告警日志。
+
+|MongoDB 日志中心与集中审计
+|基于 `Spring Data MongoDB` 实现分层运行日志（`rbac_operation_logs`）、安全完整性事件日志（`rbac_security_logs`）及结构化审计检索视图（`rbac_audit_log_views`），建立 `traceId`、系统编码、时间与 TTL 自动过期索引；本地敏感业务写审计仍在关系库 `sys_audit_log` 同事务原子提交（防丢审计），提交后同步投递 MongoDB 支撑高性能多维检索。
+
+|纯功能黑盒测试文档与自动化测试矩阵
+|按本文档稳定需求 ID 编写**文字版功能黑盒测试用例文档（仅覆盖功能等价类与边界值，不混入性能压测）**，每条需求逐一列出有效等价类、无效等价类与边界值；配套按需求 ID 分目录的 HTTP 契约黑盒测试（三套后端共用）、核心算法白盒单元测试、并发防写偏斜工程测试与真实数据库 Playwright E2E 测试。
+
+|四维设计对比文档、正反例集与 OpenAPI 3.1 契约
+|在概要/详细设计文档中系统比较**结构化（Structured）、领域驱动（DDD）、满血模型（FullPower）和响应式函数式（WebFlux Functional）**四者在职责分配、耦合内聚、扩展性（OCP）与线程模型上的差异；对比时序图统一从业务 `Service` / 领域对象画起；提供冻结版 `openapi-rbac3.yaml`（OpenAPI 3.1）。
+
+|Docker Swarm 集群联调与 Prometheus + JMeter 压测
+|`rbac-center`（含 MySQL/PostgreSQL、MongoDB、Redis、MVC 实例、FullPower Reactive 实例、Vue 3 前端与网关）与 `course-project-management` 在 Docker Swarm 集群共同部署联调；在 2 核 2G / 2 核 4G 环境采集 Prometheus 资源指标与 JMeter（P80/P90 响应时间、吞吐率）优化前后对比数据。
+|===
+
+=== 权限与规则三层描述约定
+
+每项功能需求均将权限与校验拆分为三个层次，保证「门锁装在门外，不装在屋里」，且不依赖内部实现即可编写功能黑盒测试：
+
+. *入口鉴权（能否调用接口）*：由外层 Spring Security 过滤链（MVC `SecurityFilterChain` / WebFlux `SecurityWebFilterChain`）及路由准入拦截器在进入业务层前统一完成——验证 Bearer JWT（`RS256` 签名、`iss`、`aud`、`exp`、`jti` 撤销表、`tokenVersion` 与会话状态），归一化匹配 `(systemCode, method, pathTemplate)`，并核验目标 `PROTECTED` 接口是否经 `sys_ui_api_mapping` 命中当前会话至少一个有效 UI 节点。**业务 `Service` 与领域层内严禁重复检查当前 API 的入口功能权限码**。
+. *对象范围与前置条件（能否操作具体对象）*：由业务服务或领域对象按目标实体判定——包括部门子树管辖范围（`sys_department.path` 前缀）、根部门共享配置写资格（`/1/`）、目标用户所属部门准入清单（`sys_department_allowed_role`）与当前会话授权委派上界（Privilege Ceiling）。
+. *提交后业务不变量（操作后必须成立的状态规则）*：写事务提交前必须成立的约束——包括全局角色继承无环（DAG）、目标系统已开启的 RBAC2 六类约束、`HMAC-SHA256` 关系完整性签名同步重算、由事务内 AOP 切面仅在缩权/冲突规则启用路径守护的「最后一位有效且可操作后台的 `SUPER_ADMIN`」不变量、同事务提交的 `SUCCESS` 审计，以及 `afterCommit` 细粒度缓存增量失效与 MongoDB 日志落盘。
+
+[[administration-roles]]
+== 使用者与权限边界
+
+=== 外部参与者
+
+在标准 RBAC 中，「管理员」只是用户在权限中心会话中激活了管理角色后的权限表现，不设置硬编码的多类管理员账号，也不把配置功能绑死给超级管理员：
+
+[cols="1,3",options="header"]
+|===
+|外部参与者 |职责与通用权限规则
+
+|已登录用户（通用会话主体）
+|持账号登录已启用业务系统并建立受控会话；获取本人在目标系统的有效角色码与有效权限短码、查看本人资料、修改本人密码、退出当前会话，并在本人可激活直接角色集合内切换当前会话激活角色子集或恢复动态约束冲突会话。
+
+|权限中心管理用户（激活管理角色的用户）
+|在权限中心（`rbac-center`）当前会话中，凡激活角色经有效授权拥有对应后台菜单与按钮（包括系统登记与开关、部门与准入、用户管理、全局角色与继承管理、6 类约束配置、**UI 权限树及 UI ↔ API 映射配置**、鉴权模拟、操作审计与 MongoDB 运行日志检索），即可进入对应界面并执行受控操作。其操作范围由「部门子树管辖规则」与「当前会话授权上界规则」两个独立正交条件共同约束。
+
+|外部接入业务系统（真实联调实例：`course-project-management`）
+|按统一外部接入契约（`/auth/*` 顶层无包裹 JSON 契约）对接权限中心的业务系统。前端直接调用公开组织目录与 UI 权限检查接口（`GET /auth/departments`、`GET /auth/departments/{departmentId}/users`、`GET /auth/permissions/{permission}`），后端 `@HttpExchange` 客户端调用认证、当前身份、API 权限集合/单项校验、用户按 `subject` 查询与集中幂等审计接口（`POST /auth/login`、`GET /auth/me`、`GET /auth/api-permissions`、`GET /auth/api-permissions/{operationId}`、`GET /auth/users/{userId}`、`POST & GET /auth/audit-logs`）；课程组长、任课教师、学生名单等业务对象级归属规则由业务系统自身判定。
+|===
+
+[[privilege-ceiling]]
+=== 角色激活、继承闭包与授权上界精确定义
+
+全系统固定采用以下形式化集合定义：
+
+* *直接指派、会话激活与有效角色的严格区分*：
+** *直接指派启用角色集* $R_{\text{assigned}}(u)$：经 `HMAC` 验签通过的 `sys_user_role` 中指派给非删除用户 $u$ 且当前 `sys_role.status = 'ENABLED'` 的角色集合。
+** *会话激活角色集* $R_{\text{active}}(s)$：`sys_session_active_role` 仅存储用户在会话 $s$ 中主动选择激活的**直接指派角色**，严格要求 $R_{\text{active}}(s) \subseteq R_{\text{assigned}}(u)$。**经继承获得的下级角色自动随上级生效，不需要也不允许单独放入 `activeRoleIds`**（除非该下级角色同时也被直接指派给用户 $u$）。
+** *全局有效角色闭包* $R_{\text{effective}}(s) = \text{Closure}_{\text{ENABLED}}(R_{\text{active}}(s))$：从 $R_{\text{active}}(s)$ 出发，沿两端均为 `ENABLED` 角色的 `senior → junior` 全局继承边展开传递闭包（含起始角色自身，节点去重但保留全部有效继承路径）。处于 `DISABLED` 的角色不贡献自身直接权限，并截断经由它的下游路径；经其他全启用路径可达的角色仍有效。
+** *目标系统可激活直接角色集* $R_{\text{activatable}}(u, S)$：定义为 $R_{\text{assigned}}(u)$ 中，其启用继承闭包 $\text{Closure}_{\text{ENABLED}}(\{r\})$ 在系统 $S$ 下至少拥有一个有效启用 UI 节点（含系统 $S$ 顶层 `LOGIN` 根菜单）的直接角色集合。
+** *目标系统有效 UI 集合与有效 API 集合*：
+*** $\text{EffectiveUI}(s, S)$：$R_{\text{effective}}(s)$ 中各角色在系统 $S$ 经 `HMAC` 验签有效的直接 UI 授权并集，过滤出满足「自身为 `ENABLED`、路径上全部祖先 `DIRECTORY`/`MENU` 均为 `ENABLED`，且路径上全部祖先 `MENU`（含根 `LOGIN`）亦在并集内」的 `MENU` 与 `BUTTON` 节点集合。
+*** $\text{EffectiveAPI}(s, S)$：系统 $S$ 中 `enabled = true`、`access_policy = 'PROTECTED'` 且经 `sys_ui_api_mapping` 至少关联一个 $\text{EffectiveUI}(s, S)$ 节点的 API `operation_id` 集合。
+* *管辖范围与当前会话授权上界（Privilege Ceiling）正交双条件*：
+** *部门子树管辖条件*：部门、成员与角色指派操作的目标对象所属部门（跨部门调动含原部门与新部门）必须位于操作者所属部门子树（`sys_department.path` 前缀，以 `/` 结尾精确前缀匹配）内；业务系统登记、全局角色与继承图、6 类约束、UI 权限树与 API 映射属于跨部门共享配置，操作者除持有对应菜单/按钮权限外须归属根部门（`/1/`）。
+** *当前会话授权上界条件*：对当前权限中心会话 $s_0$ 中未有效拥有内置 `SUPER_ADMIN` 角色的管理用户 $u$，其在任意业务系统 $S$ 的授权委派上界固定按**事务开始前当前会话 $s_0$ 已生效的角色闭包**（而非用户未激活的其他指派角色，防止绕过 `DSD` 间接授出互斥权限）计算：
++
+[stem]
+++++
+\text{Ceiling}_{\text{UI}}(u, s_0, S) = \text{EffectiveUI}(R_{\text{effective}}(s_0), S), \quad
+\text{Ceiling}_{\text{API}}(u, s_0, S) = \text{EffectiveAPI}(R_{\text{effective}}(s_0), S)
+++++
++
+任何管理写操作在任一系统 $S$ 新增或恢复生效的有效 UI 权限集合 $\Delta \text{UI}(S)$ 与受保护 API 集合 $\Delta \text{API}(S)$，均须满足 $\Delta \text{UI}(S) \subseteq \text{Ceiling}_{\text{UI}}(u, s_0, S)$ 且 $\Delta \text{API}(S) \subseteq \text{Ceiling}_{\text{API}}(u, s_0, S)$。
+** *受保护内置角色码与 `SUPER_ADMIN` 豁免边界*：唯一受保护内置角色码为 `SUPER_ADMIN`（仅当前会话有效拥有 `SUPER_ADMIN` 者可指派、编辑、停用该角色或建立通往它的继承边）。当前会话有效拥有 `SUPER_ADMIN` 的根部门用户拥有 `rbac-center` 全量管理菜单与按钮权限，且指派角色或维护部门准入时不受 `sys_department_allowed_role` 限制，但仍须遵守对象状态约束、继承无环、目标系统已启用的 RBAC2 约束及「最后一位有效且可操作后台的 `SUPER_ADMIN`」底线。
+
+== 业务数据、多存储模型与核心领域规则
+
+=== 多存储总体模型（20 张关系表 + 3 个 MongoDB 集合 + Redis 缓存键空间）
+
+为同时满足强一致关系约束、ACID 事务审计、非结构化高吞吐运行/安全日志与高频只读低延迟访问，系统采用清晰职责边界的三存储协同模型（详见 link:database-rbac3-final.adoc[最终数据库设计决议 v2.0]）：
+
+[cols="1,4",options="header"]
+|===
+|存储层与对象清单 |关键属性、职责与权威边界
+
+|权威关系数据库（**20 张最终表、26 条逻辑外键**，Spring Data JPA + FullPower 只读链路 Spring Data R2DBC 共用）
+|1. 系统与开关域（2 表）：`sys_system`、`sys_system_constraint_switch`（每系统 6 条约束类别开关）。 +
+2. 组织与用户域（4 表）：`sys_department`（单根物化路径 `/1/.../`）、`sys_department_allowed_role`、`sys_user`（`BCrypt` 口令哈希，`name`/`phone`/`no` 的 `AES-256-GCM` 密文+nonce+HMAC 盲索引，行级 `integrity_mac`）、`sys_user_role`（带关系 `integrity_mac`、`user_role_version`）。 +
+3. 角色与继承授权域（3 表）：`sys_role`（全局角色，含 `holder_version`）、`sys_role_hierarchy`（无 `system_id` 全局 DAG）、`sys_role_ui_resource`（按 `(system_id, role_id, ui_resource_id)` 隔离并带 `integrity_mac`）。 +
+4. RBAC2 统一约束域（3 表）：`sys_constraint_rule`（`dimension` × `kind` × `scope`）、`sys_constraint_role_member`、`sys_constraint_ui_member`（同系统复合外键）。 +
+5. 会话与令牌撤销域（3 表）：`sys_session`、`sys_session_active_role`、`sys_token_revocation`。 +
+6. UI 树与 API 映射域（3 表）：`sys_ui_resource`（`LOGIN` 为根，`protected_core`）、`sys_api_operation`、`sys_ui_api_mapping`。 +
+7. 协调与权威事务审计域（2 表）：`sys_grant_version`（全局图/系统级规则协调世代）、`sys_audit_log`（含 `request_id` 幂等键、加密操作者姓名快照，以及适配外部业务系统的 `term_id`、`course_id`、`class_id` 索引列）。
+
+|MongoDB 日志数据库（**3 个集合**，`Spring Data MongoDB` 统一读写）
+|1. `rbac_operation_logs`：全链路分层执行日志（`API` / `SERVICE` / `DOMAIN` / `PERSISTENCE` 四层耗时、`traceId`、`backendStrategy`、脱敏摘要、异常类名，30 天 TTL 索引）。 +
+2. `rbac_security_logs`：认证失败锁定、`HMAC` 验签篡改告警、令牌撤销、越权拦截与会话动态冲突事件日志（180 天 TTL 索引）。 +
+3. `rbac_audit_log_views`：关系库事务提交后投递的富文档审计查询视图（支持按嵌套上下文字段、时间区间、操作者与业务对象快速检索，不替代关系库本地事务原子回滚卫兵）。
+
+|Redis 读缓存（`Spring Cache` `RedisCacheManager` + 作用域版本化权限快照）
+|仅缓存可从权威关系库完整重建的只读数据与权限快照（绝不作为唯一权威存储）： +
+1. `Spring Cache` 标准声明式读缓存：组织部门分页（`rbac:dept-page`）、部门成员目录（`rbac:dept-users`）、按 `subject` 用户基础档案（`rbac:user-lookup`）、系统 UI 树与 API 映射元数据（`rbac:system-meta`）。 +
+2. 作用域版本化会话鉴权快照（`rbac:authz:v2:{systemCode}:{sessionId}:{tokenVersion}:{sessionVersion}:{roleClosureVersion}`）：按角色有效闭包与会话作用域精确失效，修改单一角色绝不清空无关角色或无关系统缓存。
+|===
+
+[[rbac3-six-constraints]]
+=== RBAC2 六类约束矩阵（11 种子作用域）与开闭原则（OCP）要求
+
+本系统完整实现 **「用户-角色（`USER_ROLE`）、角色-权限（`ROLE_PERMISSION`）」×「基数（`CARDINALITY`）、互斥（`MUTUAL_EXCLUSION`）、共现/共在（`CO_OCCURRENCE`）」共 6 类约束、11 种具体子作用域（`scope`）**：
+
+[cols="1,1,2,3,2",options="header"]
+|===
+|施加维度 |约束语义 |子作用域 `scope` |形式化判定规则 |触发时机与作用域
+
+|`USER_ROLE`
+|1. 基数 `CARDINALITY`
+|`ROLE_HOLDER_COUNT` +
+`USER_ROLE_COUNT` +
+`SESSION_ROLE_COUNT`
+|* `ROLE_HOLDER_COUNT`：非删除用户静态有效闭包 $\text{Closure}_{\text{ENABLED}}(R_{\text{assigned}}(u))$ 含目标角色 $r$ 的去重用户数 $\in [\text{minCount}, \text{maxCount}]$（`DISABLED` 用户保留计数，`DELETED` 释放名额；目标角色 `DISABLED` 时保留静态名额防恢复超额）。 +
+* `USER_ROLE_COUNT`：单用户在目标系统静态有效角色闭包去重数 $\in [\text{minCount}, \text{maxCount}]$（按有效闭包计，防借继承绕过上限）。 +
+* `SESSION_ROLE_COUNT`：目标系统单会话激活直接角色数 $|R_{\text{active}}(s)| \in [\text{minCount}, \text{maxCount}]$。
+|前两项静态基数在指派/撤角、加减继承边、角色启停、用户删除、规则启用时实时强校验；`SESSION_ROLE_COUNT` 在登录与会话切换角色时校验。
+
+|`USER_ROLE`
+|2. 互斥 `MUTUAL_EXCLUSION`
+|`SSD` +
+`DSD`
+|给定成员角色集 $M$（$|M| \ge 2$）与上限 $1 \le \text{maxCount} < |M|$： +
+* `SSD`（静态职责分离）：任意非删除用户 $| \text{Closure}_{\text{ENABLED}}(R_{\text{assigned}}(u)) \cap M | \le \text{maxCount}$。 +
+* `DSD`（动态职责分离）：允许静态兼任，但目标系统任一活动会话 $| R_{\text{effective}}(s) \cap M | \le \text{maxCount}$。
+|`SSD` 违规实时阻断提交（`409`）；`DSD` 在登录与切换激活角色时阻断，若因后台新增继承边、启用角色或启用/收紧规则导致存量会话违规，**允许后台配置提交**，存量会话下次访问受保护接口返回 `403 SESSION_ROLE_CONFLICT`。
+
+|`USER_ROLE`
+|3. 共现 `CO_OCCURRENCE`
+|`STATIC_CO` +
+`DYNAMIC_CO`
+|给定前提角色 $r_a$ 与非空目标角色集 $B$（$r_a \notin B$）： +
+* `STATIC_CO`（静态持有共现）：若 $r_a \in \text{Closure}_{\text{ENABLED}}(R_{\text{assigned}}(u))$，则须 $B \subseteq \text{Closure}_{\text{ENABLED}}(R_{\text{assigned}}(u))$。 +
+* `DYNAMIC_CO`（会话激活共现）：若 $r_a \in R_{\text{effective}}(s)$，则须 $B \subseteq R_{\text{effective}}(s)$。
+|`STATIC_CO` 在单条或整组指派/撤角、继承变更及规则启用提交前强校验；`DYNAMIC_CO` 在登录与切换激活角色时强校验，后台变更致存量会话失配时转入 `403 SESSION_ROLE_CONFLICT`。
+
+|`ROLE_PERMISSION`
+|4. 基数 `CARDINALITY`
+|`ROLE_PERMISSION_COUNT` +
+`PERMISSION_ROLE_COUNT`
+|针对目标系统 $S$ 的有效 `MENU`/`BUTTON` 权限集 $P_{\text{eff}}(r, S)$： +
+* `ROLE_PERMISSION_COUNT`：任一启用角色 $|P_{\text{eff}}(r, S)| \in [\text{minCount}, \text{maxCount}]$。 +
+* `PERMISSION_ROLE_COUNT`：系统 $S$ 指定目标 UI 节点被启用角色有效拥有的角色总数 $\in [\text{minCount}, \text{maxCount}]$。
+|系统 $S$ 开启 `ROLE_PERMISSION_CARDINALITY` 时，在角色授权替换、继承边增删、角色/UI 节点启停及规则启用时实时复核。
+
+|`ROLE_PERMISSION`
+|5. 互斥 `MUTUAL_EXCLUSION`
+|`UI_MUTUAL_EXCLUSION`
+|给定系统 $S$ 成员 UI 节点集 $P_M$（$|P_M| \ge 2$，均为 `MENU`/`BUTTON`）与 $1 \le \text{maxCount} < |P_M|$：任意启用角色 $| P_{\text{eff}}(r, S) \cap P_M | \le \text{maxCount}$。
+|系统 $S$ 开启 `ROLE_PERMISSION_MUTUAL_EXCLUSION` 时，角色授权替换、加继承边、启用角色/UI 节点或启用规则时实时阻断违规提交。
+
+|`ROLE_PERMISSION`
+|6. 共现 `CO_OCCURRENCE`
+|`UI_CO_OCCURRENCE`
+|给定系统 $S$ 前提 UI 节点 $p_a$ 与绑定目标 UI 节点集 $P_B$（$p_a \notin P_B$）：若 $p_a \in P_{\text{eff}}(r, S)$，则须 $P_B \subseteq P_{\text{eff}}(r, S)$。
+|系统 $S$ 开启 `ROLE_PERMISSION_CO_OCCURRENCE` 时，角色授权替换、删继承边、停用目标 UI 节点或启用规则时实时强校验。
+|===
+
+*约束系统开闭原则（OCP）硬性要求*：
+在 `structured`、`ddd` 与 `fullpower` 三套后端实现中，均严禁在 `Service` 或聚合内编写针对 `dimension` / `kind` / `scope` 的巨型 `switch-case` 或 `if-else` 分支。必须抽象统一的 `ConstraintKey(dimension, kind, scope)`、`ConstraintDefinitionValidator` 与 `ConstraintEvaluator` 策略契约，由 `ConstraintEvaluatorRegistry` 自动收集注册；未来扩展新约束子类型（如时间窗约束或部门角色基数）时，只需新增一个独立策略类并注入容器，既有约束管理服务、角色指派服务与授权服务**零行代码修改**。
+
+=== 最后一位可操作后台的 `SUPER_ADMIN` 与核心资源保护不变量
+
+. *核心自举管理资源防误锁*：`rbac-center` 系统自身、其顶层 `LOGIN` 根菜单，以及维护系统/部门/用户/角色/约束/UI 权限树与 API 映射的核心管理菜单、按钮及其核心契约 API 映射标记为 `protected_core = true`，禁止停用、删除、移入停用目录或清空核心映射；内置 `SUPER_ADMIN` 角色固定保有上述核心管理 UI 节点授权。
+. *最后一位有效 `SUPER_ADMIN` 用户不变量*：任意时刻至少存在一名同时满足以下条件的用户：`sys_user.status = 'ACTIVE'`（且行 `HMAC` 验签有效）、归属根部门 `/1/`、在 `rbac-center` 经启用路径可激活 `SUPER_ADMIN`（关系 `HMAC` 验签有效）且不违反 `rbac-center` 任何已启用的动态会话约束（`DSD` / `DYNAMIC_CO` / `SESSION_ROLE_COUNT`）。该不变量仅在缩权与启用冲突规则路径（`@GrantMutation(checkLastAdmin = true)`）于事务内统一核验，严禁在新建、改名、加边等纯增量路径无脑扫表。
+
+== 功能需求与验收标准
+
+=== A. 业务系统、认证与个人会话
+
+[[ID-01]]
+==== ID-01 登记、编辑接入业务系统与配置系统级六类约束开关
+
+前置条件::
+* *入口鉴权*：已登录权限中心，查询、登记、编辑、切换系统状态、切换系统级约束开关分别命中对应菜单或按钮映射的受保护 API（普通可分配权限，不限于 `SUPER_ADMIN`）。
+* *对象范围*：写操作要求操作者归属根部门（`/1/`）；非 `SUPER_ADMIN` 管理用户恢复启用系统时，该系统恢复生效的角色权限闭包须在本人当前会话上界之内。
+功能描述:: 查询全部已登记业务系统列表（含 6 类约束类别开关状态与 `version`）；登记新接入系统（输入 1–64 位 `code` 与 1–128 位中文 `name`，同事务自动创建该系统唯一顶层 `LOGIN` 根菜单并初始化 6 条 `enabled = true` 的 `sys_system_constraint_switch` 记录）；携带预期 `version` 修改系统名称（仅行级 `@Version` 乐观锁）；独立切换系统 `ENABLED` / `DISABLED` 状态或独立切换某类约束开关。
+业务规则:: `code` 登记后不可修改。关闭某系统的某类约束开关时保留已配置的规则定义但暂停该类拦截；重新开启某类静态约束或角色-权限约束开关前，须复核存量数据无冲突（动态会话类开关开启后允许存量违规会话延迟至下次受保护请求返回 `403 SESSION_ROLE_CONFLICT`，但不得破坏最后有效 `SUPER_ADMIN`）。停用系统暂停该系统新登录、角色切换与受保护请求放行；禁止停用 `rbac-center`。
+异常处理:: 参数越界返回 `400`；`code` 重复返回 `409`；系统不存在返回 `404`；行 `version` 冲突返回 `409 VERSION_CONFLICT`；开启静态约束开关遇存量违规返回 `409 CONSTRAINT_EXISTING_VIOLATION`；非根部门或超上界返回 `403`；停用 `rbac-center` 返回 `409 LAST_SUPER_ADMIN`。
+验收标准:: 登记新系统后自动具备 `LOGIN` 根节点与 6 条默认开启开关；关闭某系统 `USER_ROLE_MUTUAL_EXCLUSION` 开关后暂不拦截互斥指派，存量存在冲突时重新开启该开关返回 `409`。
+
+[[ID-02]]
+==== ID-02 按目标系统登录、BCrypt 校验并签发最小化会话 JWT
+
+前置条件::
+* *入口鉴权*：`POST /auth/login` 访问策略为 `PUBLIC`，允许匿名提交认证凭据。
+* *对象范围*：目标业务系统已登记且为 `ENABLED`；用户存在、`ACTIVE`、行 `HMAC` 验签通过且未处于连续失败锁定期。
+功能描述::
+* *兼容上游与管理端的统一登录入参*：支持 `course-project-management` 标准请求体 `{ "username": "...", "password": "...", "systems": ["course-project-management"] }`（取 `systems[0]` 为目标系统；当管理端或高级客户端登录时，亦兼容传入单值 `"systemCode"` 与可选直接激活角色集合 `"activeRoleIds"`；若 `systems` 为空或包含多个系统编码且未指定唯一目标系统，返回 `400 INVALID_ARGUMENT`）。
+* *顶层无包裹标准响应*：认证与动态会话约束校验通过后，创建 `sys_session`（`ACTIVE`）与 `sys_session_active_role`，直接返回顶层 JSON `{ "accessToken": "...", "tokenType": "Bearer", "expiresIn": 7200 }`（严格对齐 `course-project-mgt` 的 `IdentityLoginResponse(accessToken, tokenType, expiresIn)` record，不包裹外层 `data` 信封）。
+* *最小化 RS256 JWT 载荷*：**JWT 中绝不直接携带角色列表或权限码列表**（对齐 `course-project-mgt` `AuthorityCodes` 规范“JWT 不包含权限”，确保后台撤权或切换角色无需换发令牌即可实时生效）；JWT 仅签名绑定 `sub`（`subject`）、`sessionId`、`aud`（目标 `systemCode`）、`tokenVersion`、`jti`、`iat`、`exp` 与密钥标识 `kid`。
+业务规则::
+* *BCrypt 校验与 72 字节边界防截断*：口令使用 `BCrypt` 单向强哈希校验；入口对输入口令校验 UTF-8 字节长度 `<= 72`（超长直接返回 `401` 或改密时 `400`，绝不发生 BCrypt 72 字节静默截断）。
+* *连续失败原子锁定*：对 `ACTIVE` 且未锁定账号，密码错误通过数据库原子条件更新递增 `failed_login_count` 并重算用户行 `HMAC`；连续第 5 次失败将 `locked_until` 设为当前 UTC 时间加 15 分钟并清零计数；锁定期满前即使密码正确仍拒绝登录；成功登录清零失败计数与锁定时间。
+* *直接角色激活与登录根权限一致性*：若显式传入 `activeRoleIds`，每个角色均须属于 $R_{\text{activatable}}(u, S)$（传入未直接指派的继承子角色返回 `403 ROLE_NOT_ACTIVATABLE`）；若未传入（如 `course-project-management` 默认登录），当 $R_{\text{activatable}}(u, S)$ 全集同时激活满足目标系统全部已开启的动态会话约束（`DSD`、`DYNAMIC_CO`、`SESSION_ROLE_COUNT`）时默认全部激活；若全集存在动态冲突但存在唯一或默认合法可激活子集（或单角色满足 `LOGIN` 根菜单与动态约束），按确定性优先级选定合法子集或返回 `409 SESSION_CONSTRAINT_VIOLATION` 引导指定激活角色。**最终激活集合展开有效闭包后必须包含目标系统启用的顶层 `LOGIN` 根菜单权限**。登录成功与失败均写入审计及 MongoDB `rbac_security_logs`。
+异常处理:: 未知账号、密码错误、停用或已删除账号统一返回 `401`；锁定期内返回 `401` / `423 ACCOUNT_LOCKED`；用户行或用户角色关系 `HMAC` 验签失败返回 `503 DATA_INTEGRITY_UNAVAILABLE`；目标系统不存在或停用返回 `403` / `404`；无目标系统 `LOGIN` 根权限或含非直接指派角色返回 `403`；违反目标系统动态会话约束返回 `409 SESSION_CONSTRAINT_VIOLATION`。
+验收标准:: 验证 `course-project-management` 发送 `{username, password, systems:["course-project-management"]}` 原生登录成功并拿到 `{accessToken, tokenType:"Bearer", expiresIn}`；验证用户仅持有 `R1`（`R1 → R2`）时传入 `[R1]` 成功且自动获得 `R2` 权限，单独传入 `[R2]` 返回 `403 ROLE_NOT_ACTIVATABLE`；验证篡改数据库 `sys_user` 或 `sys_user_role` 字段后登录返回 `503` 并写入 MongoDB 安全告警。
+
+[[ID-03]]
+==== ID-03 查看当前会话身份权限、修改本人密码与退出登录
+
+前置条件::
+* *入口鉴权*：持有当前目标系统有效访问令牌（`AUTHENTICATED` 策略；处于 `SESSION_ROLE_CONFLICT` 或空激活角色的活动会话仍允许调用以查看状态、改密或退出）。
+* *对象范围*：操作对象固定取自已验证令牌的 `sub`（`subject`）与 `sessionId`。
+功能描述::
+* *统一当前身份接口 `GET /auth/me`*：直接返回顶层 JSON `{ "subject": "...", "roles": [...], "permissions": [...] }`（严格匹配 `course-project-mgt` `IdentityCurrentUserResponse`）：
+** `roles`：当前会话有效角色闭包 $R_{\text{effective}}(s)$ 的角色 `code` 列表；
+** `permissions`：**仅属于当前令牌受众 `aud` 系统自身定义**的当前会话有效权限短码并集——包含 $\text{EffectiveUI}(s, S)$ 有效菜单/按钮短码与经 `UI ↔ API` 映射自动推导的 $\text{EffectiveAPI}(s, S)$ `operationId` 短码（满足 `course-project-management` 先由 `BearerAuthenticationFilter` 将 `/auth/me` 的 `permissions` 注入 `GrantedAuthority`、再由 `ApiPermissionInterceptor` 二次调用 `/auth/api-permissions/{operationId}` 的双阶段鉴权机制，同时保持后台只给角色授 UI 节点的单一赋权模型）；若当前会话处于 `SESSION_ROLE_CONFLICT` 或空激活集，仍返回 `200` 与真实 `subject`，此时 `roles` 与 `permissions` 为空数组 `[]`。
+* *权限中心会话详情接口 `GET /api/v1/session/profile`*（供 `rbac-center` 管理前端使用）：在 `{ data, traceId }` 中返回解密脱敏后的本人资料（`username`、`name`、`no`、脱敏 `phone`、`departmentId`、`mustChangePassword`）、`sessionId`、`sessionVersion`、`conflict` 冲突标志及冲突原因、可激活直接角色集 $R_{\text{activatable}}(u, S)$、当前激活直接角色集 $R_{\text{active}}(s)$、有效 UI 短码及服务端 `HMAC-SHA256` 权限断言签名。
+* *修改本人密码 `PUT /auth/me/password`*：输入 `oldPassword` 与 `newPassword`（8–64 字符且 UTF-8 字节数 `<= 72`），校验原密码正确后重新生成 `BCrypt` 哈希、递增 `sys_user.token_version`、清除 `must_change_password`、重算 `sys_user.integrity_mac`，并将该用户名下全部活动会话置为 `REVOKED`（即使用户所属叶部门已 `DISABLED`，只要账号 `ACTIVE` 仍允许改密）。
+* *退出登录 `POST /auth/logout`*：将当前 `sessionId` 置为 `REVOKED` 并把 `jti` 写入 `sys_token_revocation` 保留至原过期时间，返回 `204 No Content`。
+业务规则:: 退出当前会话不影响同一用户在其他浏览器或其他系统的独立会话；改密立即令该用户在所有系统的存量令牌与缓存快照失效。
+异常处理:: 令牌无效、过期、验签失败或会话已撤销返回 `401`；原密码错误返回 `401`；新密码字符长度越出 `[8, 64]`、UTF-8 字节超 `72` 或空白返回 `400`。
+验收标准:: 课程系统调用 `GET /auth/me` 仅获课程系统短码（含有效 UI 短码及映射推导出的 `AuthorityCodes`），绝不混入 `rbac-center` 管理短码；超过 72 UTF-8 字节的新密码（如 25 个汉字）被 `400` 明确拦截；双实例下退出或改密后另一实例立即返回 `401`。
+
+[[ID-04]]
+==== ID-04 分页查询、查看详情、创建、编辑用户（AES 加解密 + HMAC 签名）与管理状态
+
+前置条件::
+* *入口鉴权*：已登录权限中心且分别命中用户列表/详情查看、创建、编辑资料、变更状态或删除用户映射的受保护 API。
+* *对象范围*：目标用户所属部门位于操作者管辖子树内；新建用户目标部门须为 `ENABLED`。
+功能描述::
+* *分页查询 `GET /api/v1/users`*：按 `keyword`（`username`/`subject` 前缀匹配，或 `name`/`no`/`phone` 规范化后经 `HMAC` 盲索引精确匹配）、`departmentId`、`status` 在管辖子树内过滤，`page >= 1`、`1 <= pageSize <= 100`，先统计过滤总数再按 `id` 稳定分页；服务端通过 `AES-256-GCM` 解密 `name`、`no`，`phone` 解密后默认脱敏（如 `138****5678`）返回。
+* *查看单个用户详情 `GET /api/v1/users/{userId}`*：校验用户位于管辖子树并验证用户行 `integrity_mac` 后，返回用户基础资料（`id`、`subject`、`username`、解密 `name`、`no`、脱敏 `phone`、`departmentId`、`departmentName`、`status`、`mustChangePassword`、`lockedUntil`、`version`）及当前直接角色摘要。
+* *创建用户 `POST /api/v1/users`*：输入唯一 `username`（1–128 字符）、`name`（1–128 字符）、启用部门 `departmentId`、初始密码（8–64 字符且 UTF-8 `<= 72` 字节，经 `BCrypt` 哈希存储）及可选 `no`、`phone`；对 `name`、`phone`、`no` 使用 `AES-256-GCM`（独立随机 96-bit nonce + 绑定字段 AAD）加密并生成独立密钥盲索引 `*_lookup_hmac`，计算整行 `HMAC-SHA256`（`integrity_mac`），生成永久不可变 `subject`，初始 `ACTIVE`、`must_change_password = true`。
+* *编辑资料 `PATCH /api/v1/users/{userId}`*：携带用户行 `version` 局部修改 `name`、`no`、`phone`（采用 `CloneFactory` + 显式字段存在性集合区分“未传不改”与“传 `null` 清空可空字段”），同事务重新执行 `AES-256-GCM` 加密、更新盲索引并重算 `integrity_mac`（仅使用用户行 `@Version` 乐观锁，不锁全局行）。
+* *状态切换 `PUT /api/v1/users/{userId}/status` 与逻辑删除 `DELETE /api/v1/users/{userId}`*：独立切换 `ACTIVE` / `DISABLED`（允许将归属已停用叶部门的 `DISABLED` 用户恢复为 `ACTIVE`，恢复前核验其保留角色有效权限不超操作者当前会话上界）；独立逻辑删除置为 `DELETED`。
+业务规则:: 停用账号保留部门归属与直接角色指派（继续占用 `ROLE_HOLDER_COUNT` 上限），递增 `token_version`、重算用户行 `HMAC` 并撤销全部会话；逻辑删除在锁定相关角色/协调版本后复核删除不跌破任何已启用角色最少持有人数下限（`minCount`），清空该用户 `sys_user_role` 指派、撤销全部会话、保留脱敏加密用户行供历史审计追溯且 `username` 永久不可重用。停用与删除均触发最后有效 `SUPER_ADMIN` 保护，并在 `afterCommit` 淘汰 `Spring Cache` 中该用户的 `rbac:user-lookup` 与 `rbac:dept-users` 缓存。
+异常处理:: 参数越界或密码超 72 UTF-8 字节返回 `400`；`username` 与现有或已删除账号重复返回 `409`；新建时目标部门停用返回 `409 DEPARTMENT_DISABLED`；越出子树或恢复账号超上界返回 `403`；目标用户不存在返回 `404`；恢复 `DELETED` 账号返回 `409 USER_DELETED`；逻辑删除跌破角色 `minCount` 返回 `409 CARDINALITY_VIOLATION`；`version` 冲突返回 `409 VERSION_CONFLICT`；破坏最后有效 `SUPER_ADMIN` 返回 `409 LAST_SUPER_ADMIN`；行 `HMAC` 验签失败返回 `503 DATA_INTEGRITY_UNAVAILABLE`。
+验收标准:: 验证数据库直查 `sys_user` 无姓名与手机号明文，接口详情正常解密返回，手工篡改数据库 `name_ciphertext` 或 `status` 后读取返回 `503`；验证 10,000 用户子树分页边界；验证并发停用最后两名 `SUPER_ADMIN` 严格一成一败（`409 LAST_SUPER_ADMIN`）。
+
+[[ID-05]]
+==== ID-05 跨部门调动用户并强制重置旧会话
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中「调动部门」按钮映射的受保护 API。
+* *对象范围*：用户原部门与目标新部门**均须**位于操作者管辖子树内；目标新部门变化时须处于 `ENABLED`；携带预期用户行 `version`。
+功能描述:: 指定用户 `id`、目标 `departmentId` 与预期 `version`。目标部门变化时，在同一短事务内锁定用户行并校验 `version` 与原部门，核验清空指派后不违反已启用基数下限与最后有效 `SUPER_ADMIN`，更新 `department_id`、推进 `version`、清空全部 `sys_user_role` 指派、**递增 `sys_user.token_version`、重算 `sys_user.integrity_mac` 并将该用户全部活动 `sys_session` 置为 `REVOKED`**；提交相同部门幂等保留原状。
+业务规则:: 调动后原各系统旧令牌与旧会话全部立即失效，同时失效新旧两部门成员目录缓存与用户查询缓存；用户须在新部门重新获授角色后再登录对应业务系统。
+异常处理:: 用户或部门不存在返回 `404`；原部门或新部门越界返回 `403`；新部门已停用返回 `409 DEPARTMENT_DISABLED`；`version` 冲突返回 `409 VERSION_CONFLICT`；违反基数下限或破坏最后有效 `SUPER_ADMIN` 返回 `409`。
+验收标准:: 调动用户后核验 `sys_user_role` 清空、`sys_session` 全部为 `REVOKED`、`sys_user` 新 `HMAC` 验签通过，持旧令牌访问 `/auth/me` 与业务接口均立即返回 `401`。
+
+[[ID-06]]
+==== ID-06 为用户单条新增、单条撤销或整组替换直接角色（含关系 HMAC 签名）
+
+前置条件::
+* *入口鉴权*：已登录权限中心且分别命中用户角色指派查看、单条新增、单条撤销或整组替换映射的受保护 API。
+* *对象范围*：目标用户位于操作者管辖子树内。新增或扩充指派要求目标用户 `ACTIVE`、目标用户当前所属部门 `ENABLED`、目标角色 `ENABLED`；未拥有 `SUPER_ADMIN` 的管理用户（含上级部门管理用户管理子部门成员时）直接指派的每个角色，均须位于**目标用户当前所属部门**的 `sys_department_allowed_role` 准入清单内，且角色展开权限不超出操作者当前会话上界。
+功能描述:: 严禁布尔标志控制耦合，拆分为四个职责单一的接口与用例方法：
+* `GET /api/v1/users/{userId}/roles`：查询目标用户直接角色指派列表（先对每条 `sys_user_role` 执行 `HMAC-SHA256` 验签）及用户 `userRoleVersion`；
+* `POST /api/v1/users/{userId}/roles`（`assignDirectRole`）：单条新增直接角色指派并计算写入 `sys_user_role.integrity_mac`；
+* `DELETE /api/v1/users/{userId}/roles/{roleId}`（`revokeDirectRole`）：单条撤销指定直接角色指派；
+* `PUT /api/v1/users/{userId}/roles`（`replaceDirectRoles`）：携带 `userRoleVersion` 单事务整组替换直接角色集合（支持同时指派或同时撤销存在 `STATIC_CO` 静态共现绑定的成套角色），为全部保留/新增关系写入 `integrity_mac`。
+业务规则::
+* *作用域锁与 6 类约束联动*：事务内先按主键锁定目标 `sys_user` 行（串行化同一用户的并发角色变更，消除同一用户并发双指派穿透 `SSD` 的写偏斜，无需为普通单用户赋权阻塞全库无关角色编辑）；当所涉角色受 `ROLE_HOLDER_COUNT` 基数规则约束时按 `role_id` 升序锁定目标 `sys_role` 行（当涉及撤销 `SUPER_ADMIN` 路径时参与最后超管协调）。按变更后用户的全局可激活闭包 $\text{Closure}_{\text{ENABLED}}(R_{\text{assigned}}'(u))$，通过 `ConstraintEvaluatorRegistry` 多态校验所有启用且开启对应开关系统的用户-角色**基数**（`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`）、**静态互斥**（`SSD`）与**静态共现**（`STATIC_CO`）。
+* *会话收敛与增量缓存失效*：移除直接角色指派时同步从该用户活动会话 `sys_session_active_role` 中移除已失去直接指派资格的角色并递增对应 `sys_session.version`；若移除后导致存量活动会话违反动态会话约束（`DYNAMIC_CO` 或 `SESSION_ROLE_COUNT` 下限），该会话下次受保护请求返回 `403 SESSION_ROLE_CONFLICT`；仅增量失效该用户关联会话的权限快照缓存。
+异常处理:: 用户/部门/角色停用或单条重复指派返回 `409`；单条撤销不存在的指派返回 `404`；不在目标用户所属部门准入表或超当前会话上界返回 `403`；违反 `SSD`、`STATIC_CO` 或基数约束返回 `409 CONSTRAINT_VIOLATION`（附规则编码与中文名称）；破坏最后有效 `SUPER_ADMIN` 返回 `409 LAST_SUPER_ADMIN`；存量关系 `HMAC` 验签失败返回 `503 DATA_INTEGRITY_UNAVAILABLE`。
+验收标准:: 上级部门 A 管理员给子部门 B 用户指派角色按 B 准入清单校验；两个并发请求同时给同一用户分别单条指派 `SSD(maxCount=1)` 互斥角色 `R1`、`R2` 严格一成一败（`409`）；配置 `STATIC_CO`「持有审批人必持有项目成员」时，单条 `POST` 审批人返回 `409`，整组 `PUT` 成套指派成功；直接向数据库 `sys_user_role` 伪造插入无合法 `HMAC` 的超管关联后鉴权立即返回 `503` 拒绝。
+
+=== B. 组织架构与部门角色准入
+
+[[ORG-01]]
+==== ORG-01 查询、创建与编辑单根部门树
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中部门查看、新建子部门或编辑部门名称映射的受保护 API。
+* *对象范围*：查询返回操作者所属部门及全部下级子部门；新建子部门 `parentId` 与改名目标部门均须位于管辖子树内，且新建时父部门处于 `ENABLED`。
+功能描述:: 输入非空 `parentId`、唯一 `code`（1–64 字符）与 `name`（1–128 字符）创建子部门并生成以 `/` 结尾的物化路径 `path`（如 `/1/3/8/`）；携带行 `version` 修改部门名称。
+业务规则:: 全系统唯一根部门（`/1/`），禁止创建第二个根部门；改名仅校验并递增目标部门行 `version`，同事务记录审计并在 `afterCommit` 淘汰 `rbac:dept-page` 与 `rbac:dept-users` 读缓存。
+异常处理:: `parentId` 为空返回 `409 ROOT_DEPARTMENT_EXISTS`；`code` 重复或父部门停用返回 `409`；越界返回 `403`；版本冲突返回 `409 VERSION_CONFLICT`。
+验收标准:: 子部门管理用户仅见本子树，修改兄弟部门返回 `403`；停用父部门下新建子部门返回 `409`。
+
+[[ORG-02]]
+==== ORG-02 启用与停用非根叶部门
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中独立「启用/停用部门」按钮映射的受保护 API。
+* *对象范围*：目标部门位于管辖子树内；停用时须为无任何子部门的非根叶部门。
+功能描述:: 独立切换叶部门 `ENABLED` / `DISABLED`，相同状态幂等返回。
+业务规则:: 停用叶部门保留现有成员、角色指派及既有有效权限（既有 `ACTIVE` 成员仍可正常访问业务系统、修改本人密码及退出登录；已停用成员仍允许在原停用叶部门内恢复为 `ACTIVE`），暂停新建子部门、新建或迁入成员及新增角色指派，并在外部启用组织目录（`/auth/departments`）中立即隐藏该部门；符合权限的成员迁出与角色撤销仍可办理。
+异常处理:: 停用根部门返回 `409 ROOT_DEPARTMENT_DISABLE_FORBIDDEN`；停用含子部门节点返回 `409 DEPARTMENT_HAS_CHILDREN`；越界返回 `403`。
+验收标准:: 停用叶部门后验证既有成员访问业务与自助改密正常，向该部门建户、迁入、新指派角色均返回 `409`，外部 `/auth/departments` 缓存刷新并隐藏该部门。
+
+[[ORG-03]]
+==== ORG-03 删除空叶部门
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中独立「删除部门」按钮映射的受保护 API。
+* *对象范围*：目标部门位于管辖子树内，且为非根部门、无子部门、无任何状态关联用户记录（含 `DISABLED` 与 `DELETED` 历史用户）。
+功能描述:: 删除空叶部门并在同事务中清理其 `sys_department_allowed_role` 记录。
+业务规则:: 部门删除、准入清理与审计同事务提交，提交后淘汰部门目录读缓存。
+异常处理:: 根部门、含子部门或含任何状态用户记录返回 `409 DEPARTMENT_NOT_EMPTY`；越界返回 `403`。
+验收标准:: 空叶部门删除成功；含 1 名 `DELETED` 历史用户的叶部门删除返回 `409`。
+
+[[ORG-04]]
+==== ORG-04 维护部门可指派角色准入清单
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中部门准入查看或保存映射的受保护 API。
+* *对象范围*：目标部门位于管辖子树内；拥有 `SUPER_ADMIN` 者或管辖该下级子部门的上级部门管理用户可在本人当前会话上界内维护下级部门准入清单，本部门普通管理用户不得自行修改本部门准入清单。
+功能描述:: 查询目标部门准入角色集合及当前部门 `version`；携带预期部门 `version` 整组替换目标部门允许直接指派的角色 ID 集合 `roleIds`。
+业务规则:: 在目标部门 `version` 乐观锁保护下执行整组替换；当移除某角色准入导致回收该部门成员直接指派时，同事务锁定受影响用户行完成回收、核验不违反已启用用户-角色静态共现/基数下限与最后有效 `SUPER_ADMIN` 不变量，写入审计并仅失效受影响用户会话缓存。
+异常处理:: 角色不存在返回 `404`；越界、本部门自扩准入或超当前会话上界返回 `403`；部门 `version` 冲突返回 `409 VERSION_CONFLICT`；回收导致违反静态共现/基数下限或破坏最后有效 `SUPER_ADMIN` 返回 `409`。
+验收标准:: 并发持旧部门 `version` 替换准入清单返回 `409 VERSION_CONFLICT`；移除子部门某角色准入后该子部门成员对应直接指派自动回收且会话权限即时收敛。
+
+=== C. 全局角色、跨系统授权（含关系 HMAC）与角色继承
+
+[[ROLE-01]]
+==== ROLE-01 创建、编辑与独立启停全局角色
+
+前置条件::
+* *入口鉴权*：已登录权限中心且分别命中角色查看、新建/编辑资料或独立角色启停映射的受保护 API。
+* *对象范围*：写操作要求操作者归属根部门；修改或停用内置 `SUPER_ADMIN` 仅限当前会话有效拥有 `SUPER_ADMIN` 者；非 `SUPER_ADMIN` 启用已停用角色时，恢复生效的权限闭包须在本人当前会话上界之内。
+功能描述:: 分页查询全局角色；新建全局角色（唯一 `code` 1–64 字符、`name` 1–128 字符、可选 `description <= 500` 字符，初始 `ENABLED`、`version = 0`）；携带行 `version` 编辑 `name` 与 `description`（仅角色行 `@Version` 乐观锁）；通过独立状态接口切换 `ENABLED` / `DISABLED`。
+业务规则::
+* 停用角色在 `sys_grant_version` 协调短事务下停止其直接权限生效并截断经由它的继承路径，复核停用后不违反已启用的静态共现/基数下限、角色-权限共现/基数下限及最后有效 `SUPER_ADMIN` 不变量；停用角色已有的静态持有人仍保留在 `ROLE_HOLDER_COUNT` 计数内。
+* 重新启用角色前，复核启用后全图有效闭包是否满足所有已开启的静态用户-角色约束与角色-权限约束；若启用角色恢复继承路径导致部分存量活动会话违反动态会话约束（`DSD` / `DYNAMIC_CO`），**允许角色启用提交成功**，受影响存量会话下次访问受保护接口返回 `403 SESSION_ROLE_CONFLICT`。仅增量失效该角色及其启用祖先角色闭包关联的缓存。
+异常处理:: `code` 重复或违反静态/角色-权限约束返回 `409`；参数越界返回 `400`；`version` 冲突返回 `409 VERSION_CONFLICT`；超当前会话上界或无启停权返回 `403`；破坏最后有效 `SUPER_ADMIN` 返回 `409 LAST_SUPER_ADMIN`。
+验收标准:: 停用中间角色后下游继承截断，恢复该中间角色若使存量会话触发 `DSD` 则启用成功且该会话下次业务请求返回 `403 SESSION_ROLE_CONFLICT`；恢复触发静态 `SSD` 则返回 `409` 拒绝启用。
+
+[[ROLE-02]]
+==== ROLE-02 为角色分配多系统菜单与按钮权限（含关系 HMAC 签名）
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中角色 UI 授权查看或整组替换映射的受保护 API。
+* *对象范围*：写操作要求操作者归属根部门且可管理目标角色；非 `SUPER_ADMIN` 保存后新增生效的 UI 与 API 权限须在本人当前会话对应系统上界之内；禁止缩减内置 `SUPER_ADMIN` 在 `rbac-center` 的受保护核心管理 UI 节点。
+功能描述:: 查询角色在指定系统的直接菜单与按钮集合（逐行校验 `sys_role_ui_resource.integrity_mac`）、经全局启用继承展开的有效 UI 节点及每条来源路径，返回强 `ETag`；携带 `If-Match` 整组替换目标角色在指定系统的直接授权集合（仅接受 `MENU` 与 `BUTTON`，包括系统顶层 `LOGIN` 根菜单，拒绝 `DIRECTORY`），并为每条写入的 `sys_role_ui_resource` 记录同步计算 `HMAC-SHA256`（`integrity_mac` + `mac_key_version`）。
+业务规则:: 先核对目标角色状态与 `If-Match`（不匹配返回 `412 Precondition Failed`），锁定目标 `sys_role`（当目标系统开启跨角色 `PERMISSION_ROLE_COUNT` 基数或涉及 `SUPER_ADMIN` 缩权时协同 `sys_grant_version`），计算替换后该角色及其所有启用祖先角色在目标系统的有效 UI 权限集，经 `ConstraintEvaluatorRegistry` 校验目标系统已开启的**角色-权限基数、角色-权限互斥与角色-权限共现约束**，校验最后有效 `SUPER_ADMIN` 保护后推进角色 `version` 与受影响角色闭包版本，**仅增量失效该角色及其祖先角色关联缓存（绝不清空无关角色 `R2` 的缓存）**，并写入同事务审计。
+异常处理:: 缺失或不匹配 `If-Match` 返回 `412`；含 `DIRECTORY` 或不存在/跨系统节点返回 `400` / `409`；违反角色-权限基数/互斥/共现约束返回 `409 ROLE_PERMISSION_CONSTRAINT_VIOLATION`；超上界或移除 `SUPER_ADMIN` 核心自举节点返回 `403` / `409`；存量授权关系 `HMAC` 验签失败返回 `503 DATA_INTEGRITY_UNAVAILABLE`。
+验收标准:: 为同一角色分别授予权限中心与课程系统的菜单按钮并带 `If-Match` 并发保护；开启角色-权限互斥时同授两互斥按钮返回 `409`；开启角色-权限共现时漏勾前置菜单返回 `409`；直接在数据库篡改或私插 `sys_role_ui_resource` 记录后读取与鉴权立即以 `503` 拒绝并写 MongoDB 安全告警。
+
+[[ROLE-03]]
+==== ROLE-03 添加与移除跨系统角色继承关系
+
+前置条件::
+* *入口鉴权*：已登录权限中心且分别命中继承图查看、添加继承边或移除继承边映射的受保护 API。
+* *对象范围*：写操作要求操作者归属根部门；涉及 `SUPER_ADMIN` 须当前会话有效拥有 `SUPER_ADMIN`；普通根部门管理用户添加继承边使 `senior` 及祖先角色在各系统新增的有效 UI/API 权限不得超出本人当前会话上界。
+功能描述:: 查询全局角色节点及 `seniorRoleId → juniorRoleId` 继承边；「添加继承边」（`POST /api/v1/role-hierarchy/edges`）与「移除继承边」（`DELETE /api/v1/role-hierarchy/edges/{seniorRoleId}/{juniorRoleId}`）拆分为两个独立接口与用例方法（严禁布尔开关控制耦合）。
+业务规则::
+* *首行零 I/O 自环校验与防写偏斜无环判据*：方法首行立即拦截自环（添加返回 `409 ROLE_CYCLE`，移除返回 `404 ROLE_EDGE_NOT_FOUND`）；随后在同一短事务内锁定 `sys_grant_version(id = 1)`（严格串行化并发全局图结构变更，杜绝 `T1: A→B` 与 `T2: B→A` 并发提交成环的写偏斜），重读完整继承图完成多重继承可达性判环。
+* *6 类约束联动与会话冲突统一策略*：添加继承边前复核：① 持有 `senior` 及祖先角色的用户闭包是否违反任何已开启系统的静态用户-角色约束（`SSD`、`STATIC_CO`、`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`）；② `senior` 及祖先角色合并继承后的有效 UI 权限是否违反已开启系统的**角色-权限基数/互斥/共现约束**。若加边使部分存量活动会话的有效角色闭包违反目标系统动态会话约束（`DSD` / `DYNAMIC_CO`），**允许加边提交成功**，受影响存量会话下次访问受保护接口返回 `403 SESSION_ROLE_CONFLICT`。移除继承边时复核静态/角色-权限共现、基数下限与最后有效 `SUPER_ADMIN` 保护，仅增量失效 `senior` 及全部启用祖先角色闭包缓存。
+异常处理:: 自环或间接成环（含并发双向加边）返回 `409 ROLE_CYCLE`；边已存在返回 `409 ROLE_EDGE_EXISTS`；移除不存在边返回 `404 ROLE_EDGE_NOT_FOUND`；违反静态用户-角色或角色-权限约束返回 `409`；超上界返回 `403`；删边破坏最后有效 `SUPER_ADMIN` 返回 `409 LAST_SUPER_ADMIN`。
+验收标准:: 两个并发线程同时提交 `A→B` 与 `B→A` 时严格一成一败（`409 ROLE_CYCLE`）；若 `R2` 含「制单按钮」、`R3` 含互斥「终审按钮」，使 `R1` 同时继承 `R2` 与 `R3` 返回 `409`；若 `R2`、`R3` 为 `DSD` 互斥且某存量会话已激活 `R1`，为 `R1` 添加继承 `R2`、`R3` 成功后该会话下次访问业务 API 返回 `403 SESSION_ROLE_CONFLICT`，但仍可调用 `SES-01` 在线恢复。
+
+[[ROLE-04]]
+==== ROLE-04 删除全局角色
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中「删除角色」按钮映射的受保护 API。
+* *对象范围*：操作者归属根部门；内置角色禁止删除。
+功能描述:: 在 `sys_grant_version` 短事务协调下删除自定义全局角色，同步清理其关联的 `sys_user_role`、`sys_role_ui_resource`、双向 `sys_role_hierarchy`、`sys_department_allowed_role`、`sys_session_active_role` 及**已停用约束**中的成员引用，保留 `sys_audit_log` 历史快照。
+业务规则:: 若目标角色仍被任意**启用态**约束引用（无论是互斥成员、共现前提/目标还是基数目标角色），拒绝删除并要求先停用或调整对应约束；清理指派与继承边前复核不违反其他启用约束下限及最后有效 `SUPER_ADMIN` 底线，提交后增量失效受影响角色与会话缓存。
+异常处理:: 角色不存在返回 `404`；内置角色或被启用态约束引用返回 `409 CONSTRAINT_MEMBER_IN_USE`；违反其他启用约束或破坏最后有效 `SUPER_ADMIN` 返回 `409`。
+验收标准:: 被启用态约束引用的角色删除返回 `409`，停用该约束后可成功删除角色或先删除停用约束。
+
+[[ROLE-05]]
+==== ROLE-05 查询用户在指定系统的静态最大有效权限或特定会话有效权限
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中用户权限详情查看映射的受保护 API。
+* *对象范围*：目标 `systemCode` 已登记，目标用户位于操作者管辖子树内。
+功能描述:: 明确区分两种查询口径：默认返回目标用户在指定 `systemCode` 下的**静态可激活最大权限视图**（直接指派角色、可激活角色集、全可激活闭包展开的有效菜单按钮、推导 API、继承来源路径及适用约束提示）；当传入可选参数 `sessionId`（须属于该用户与该系统）时，返回该**具体会话当前激活角色展开的实时有效权限视图**及是否存在动态约束冲突。
+业务规则:: 先校验 `systemCode` 存在性，再校验用户、行/关系 `HMAC` 完整性与管辖范围；用户或系统停用时返回空有效权限集合并说明原因。
+异常处理:: 未知系统返回 `404 SYSTEM_NOT_FOUND`；未知用户或不属于该用户的 `sessionId` 返回 `404`；越出子树返回 `403`；`HMAC` 验签失败返回 `503`。
+验收标准:: 对持有 `DSD` 双角色 `A`、`B` 但当前会话仅激活 `A` 的用户，默认查询展示 `A ∪ B` 的可激活能力及 `DSD` 提示，带 `sessionId` 查询仅展示 `A` 的当前生效权限。
+
+=== D. RBAC2 六类约束配置（达成 OCP）与会话角色切换
+
+[[CON-01]]
+==== CON-01 创建、维护、启停与删除「用户-角色」三类约束（基数 / 互斥 / 共现）
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中约束规则查询、新建、编辑、启停或删除映射的受保护 API（普通可分配管理权限，不绑死 `SUPER_ADMIN`）。
+* *对象范围*：操作者归属根部门，非 `SUPER_ADMIN` 对所涉角色具备目标系统当前会话上界资格。
+功能描述:: 在指定业务系统下通过统一约束接口（`/api/v1/systems/{systemCode}/constraints` 与 `/api/v1/constraints/{constraintId}`）维护 `dimension = 'USER_ROLE'` 的三类共 7 种 `scope` 规则：
+* *基数（`CARDINALITY`）*：`ROLE_HOLDER_COUNT`（单角色持有人数 `[minCount, maxCount]`，1 个 `TARGET` 角色成员）、`USER_ROLE_COUNT`（单用户有效角色数 `[minCount, maxCount]`）、`SESSION_ROLE_COUNT`（单会话激活直接角色数 `[minCount, maxCount]`），满足 `0 <= minCount` 且若设 `maxCount` 则 `maxCount >= max(1, minCount)`。
+* *互斥（`MUTUAL_EXCLUSION`）*：`SSD`（静态职责分离）或 `DSD`（动态职责分离），成员角色集 `|roleIds| >= 2` 且 `1 <= maxCount < |roleIds|`。
+* *共现（`CO_OCCURRENCE`）*：`STATIC_CO`（静态持有共现）或 `DYNAMIC_CO`（会话激活共现），指定前提角色 `antecedentRoleId` 与非空目标角色集 `consequentRoleIds`（不含前提自身）。
+* *全生命周期操作*：支持新建、携带 `version` 编辑定义与成员、独立切换 `ENABLED` / `DISABLED`，以及**删除处于 `DISABLED` 状态的约束**（同事务清理成员表记录，删除后同系统允许复用原 `code`）。
+业务规则:: 结构合法性与存量合规评估均通过 `ConstraintEvaluatorRegistry` 按 `(dimension, kind, scope)` 多态分派（满足开闭原则 OCP）。在 `sys_grant_version` 短事务协调下变更规则并推进规则行 `version`：若所属系统对应约束开关开启，新建启用、恢复启用或收紧**静态约束**（`SSD`、`STATIC_CO`、`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`）时立即复核存量非删除用户数据，违规整次拒绝回滚；新建启用、恢复启用或收紧**动态会话约束**（`DSD`、`DYNAMIC_CO`、`SESSION_ROLE_COUNT`）时核验不破坏最后有效 `SUPER_ADMIN` 在权限中心的合法可激活组合后直接提交，存量违规会话延迟至下次访问受保护接口返回 `403 SESSION_ROLE_CONFLICT`。尝试直接删除 `ENABLED` 约束时拒绝，要求先停用再删除。
+异常处理:: 阈值或成员结构非法返回 `400 INVALID_CONSTRAINT_DEFINITION`；同系统规则 `code` 重复或 `version` 冲突返回 `409`；删除启用态规则返回 `409 CONSTRAINT_ACTIVE_DELETE_FORBIDDEN`；存量静态违规返回 `409 CONSTRAINT_EXISTING_VIOLATION`；破坏最后有效 `SUPER_ADMIN` 返回 `409 LAST_SUPER_ADMIN`。
+验收标准:: 完整验证 `USER_ROLE` 下 7 种 `scope` 的新建、编辑、停用、重启用与停用后删除复用编码流程；白盒与架构测试验证新增自定义 `ConstraintEvaluator` Bean 时无需修改 `ConstraintService` 代码即可生效。
+
+[[CON-02]]
+==== CON-02 创建、维护、启停与删除「角色-权限」三类约束（基数 / 互斥 / 共现）
+
+前置条件::
+* *入口鉴权*：同 <<CON-01>>。
+* *对象范围*：操作者归属根部门，所涉 UI 权限节点均属于目标业务系统的 `MENU` 或 `BUTTON`（不含 `DIRECTORY`），且非 `SUPER_ADMIN` 在目标系统具备对应当前会话上界。
+功能描述:: 在指定业务系统下通过统一约束接口维护 `dimension = 'ROLE_PERMISSION'` 的三类共 4 种 `scope` 规则：
+* *基数（`CARDINALITY`）*：`ROLE_PERMISSION_COUNT`（单角色在目标系统有效 UI 权限数 `[minCount, maxCount]`）或 `PERMISSION_ROLE_COUNT`（指定 `TARGET` UI 节点在目标系统被启用角色有效拥有的角色数 `[minCount, maxCount]`）。
+* *互斥（`MUTUAL_EXCLUSION` / `UI_MUTUAL_EXCLUSION`）*：配置成员 UI 节点集 `|uiResourceIds| >= 2` 与 `1 <= maxCount < |uiResourceIds|`，禁止任意启用角色在目标系统直接或经继承同时拥有超过 `maxCount` 个互斥权限。
+* *共现（`CO_OCCURRENCE` / `UI_CO_OCCURRENCE`）*：指定目标系统前提 UI 节点 `antecedentUiResourceId` 与非空目标绑定 UI 节点集 `consequentUiResourceIds`（不含前提自身），要求拥有前提权限的任意启用角色必须同时有效拥有全部绑定权限。
+* *全生命周期操作*：支持新建、携带 `version` 编辑、独立切换 `ENABLED` / `DISABLED` 及删除 `DISABLED` 约束（清理 `sys_constraint_ui_member` 记录并允许复用 `code`）。
+业务规则:: 同样经 `ConstraintEvaluatorRegistry` 多态分派（满足开闭原则 OCP）。在 `sys_grant_version` 短事务协调下校验并推进规则 `version`；当所属系统开启对应规则类别开关时，启用或收紧规则前对全部启用角色在目标系统展开的有效 UI 权限集合执行存量合规核验（同时确保不锁死内置 `SUPER_ADMIN` 的自举管理权限），存在任一角色违规时返回违规角色编码并整次拒绝；删除启用态约束须先停用。
+异常处理:: 混入跨系统或 `DIRECTORY` 节点、阈值非法返回 `400 INVALID_CONSTRAINT_DEFINITION`；`code` 重复或 `version` 冲突返回 `409`；删除启用态规则返回 `409 CONSTRAINT_ACTIVE_DELETE_FORBIDDEN`；存量角色有效权限违反规则返回 `409 ROLE_PERMISSION_EXISTING_VIOLATION`。
+验收标准:: 验证在界面上定义并启停角色-权限基数、互斥与共现共 4 种 `scope` 规则；某角色已同时拥有两个互斥按钮时新建启用互斥规则返回 `409`；停用该规则后可正常删除并复用编码。
+
+[[SES-01]]
+==== SES-01 查询与切换当前会话激活直接角色（含满血 WebFlux 只读查询）
+
+前置条件::
+* *入口鉴权*：持有当前目标系统有效登录令牌（`AUTHENTICATED` 策略，**明确放行处于 `SESSION_ROLE_CONFLICT` 冲突状态或空激活集状态的活动会话访问本接口及 `/auth/me`、`/auth/logout`、`/auth/me/password` 完成自助恢复**）。
+* *对象范围*：关联 `sys_session` 为 `ACTIVE` 且未过期，用户 `ACTIVE`，目标系统 `ENABLED`。
+功能描述::
+* `GET /auth/session/active-roles`（在 `fullpower` 模式下纳入 WebFlux + R2DBC 高频只读端点）：返回当前 `sessionId`、会话 `version`、是否处于冲突状态及冲突规则列表、目标系统可激活直接角色集 $R_{\text{activatable}}(u, S)$、当前已激活直接角色集 $R_{\text{active}}(s)$、目标系统已开启的动态会话约束说明（`DSD`、`DYNAMIC_CO`、`SESSION_ROLE_COUNT`）及当前生效 UI 短码。
+* `PUT /auth/session/active-roles`（MVC 写事务端点）：携带预期会话 `version` 提交新的直接角色集合 `roleIds`（若目标系统未启用强制 `minCount >= 1` 会话基数，允许提交空集 `[]`）。
+业务规则:: 切换时锁定目标 `sys_session` 行并校验 `sys_session.version`，读取最新全局继承图与目标系统启用动态约束；核验每个所选角色均属于 $R_{\text{activatable}}(u, S)$（拒绝未直接指派的继承子角色），且展开有效角色闭包 $R_{\text{effective}}(s)$ 后经 `ConstraintEvaluatorRegistry` 满足目标系统全部已开启的 `DSD`、`DYNAMIC_CO` 与 `SESSION_ROLE_COUNT` 约束；非空激活集合须包含目标系统 `LOGIN` 根菜单权限（若提交空集 `[]`，会话保持 `ACTIVE` 但仅可访问 `AUTHENTICATED` 自助接口，访问任何 `PROTECTED` 接口返回 `403`）。原子替换 `sys_session_active_role`、递增 `sys_session.version`、精准失效当前 `sessionId` 缓存快照并写入同事务审计。
+异常处理:: 会话已撤销或过期返回 `401`；传入非直接可激活角色或非空集合不含 `LOGIN` 根权限返回 `403`；违反 `DSD`、`DYNAMIC_CO` 或会话激活基数返回 `409 SESSION_CONSTRAINT_VIOLATION`；会话 `version` 冲突返回 `409 VERSION_CONFLICT`。
+验收标准:: 后台新增继承边使存量会话陷入 `SESSION_ROLE_CONFLICT` 后，验证业务 API 返回 `403`，但查询与调用 `SES-01` 切换为合法子集返回 `200` 并立即恢复业务访问；验证切换为空集 `[]` 后仅 `AUTHENTICATED` 接口可用，再次调用 `SES-01` 重新激活角色即可恢复。
+
+=== E. UI 权限树与受控 API 映射界面维护
+
+[[RES-01]]
+==== RES-01 在管理界面维护以 `LOGIN` 为根的系统 UI 权限树
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中 UI 权限树查询、新建、编辑、移动、启停或删除映射的受保护 API（普通可分配权限，不绑死 `SUPER_ADMIN`）。
+* *对象范围*：写操作要求操作者归属根部门；启用或移动节点导致角色新增生效权限时须在操作者当前会话上界之内。
+功能描述:: 按目标业务系统维护 `sys_ui_resource` 树节点，包含 `parentId`、`type`（`DIRECTORY` / `MENU` / `BUTTON`）、系统内唯一短码 `code`、`frontend_name`、中文名 `label_zh`、`frontend_path`、`description_zh`、状态 `ENABLED` / `DISABLED` 与行 `version`。
+业务规则::
+* *根节点与层级类型规则*：每系统有且仅有一个 `parent_id = NULL` 的内置根菜单 `LOGIN`（`type = 'MENU'`，可直接授予角色控制登录准入，不在常规业务导航菜单重复展示）；`DIRECTORY` 与其他 `MENU` 挂载在 `LOGIN` 根或上级目录/菜单下；`BUTTON` 必须直属 `MENU` 且为叶子；节点 `code` 与 `type` 创建后不可修改。
+* *目录与菜单启停及移动语义*：**路径上任意祖先节点（无论是 `DIRECTORY` 还是 `MENU`，含顶层 `LOGIN`）处于 `DISABLED` 时，其整棵下属子树的菜单与按钮均立即停止生效**；`MENU` 与 `BUTTON` 成为有效 UI 节点还要求自身及路径上全部祖先 `MENU`（含 `LOGIN`）已被当前会话有效角色授权（`DIRECTORY` 本身不授予角色）。停用节点**保留**既有 `sys_role_ui_resource` 授权与 `sys_ui_api_mapping` 映射记录，重新启用时经角色-权限约束复核后自动恢复生效。编辑节点纯文本标签仅用行级 `@Version`；移动/启停节点复核角色-权限约束与最后有效 `SUPER_ADMIN` 保护，并在 `afterCommit` 淘汰该系统 `rbac:system-meta` 缓存及受影响角色闭包缓存。
+* *删除与核心保护*：仅当节点无子节点、无角色直接授权、无 API 映射且未被任何启用态角色-权限约束引用时允许删除；`rbac-center` 的 `LOGIN` 根与核心管理节点受 `protected_core` 保护禁止停用或删除。
+异常处理:: 同系统 `code` 重复、移动成环（`409 UI_RESOURCE_CYCLE`）或仍被引用（`409 RESOURCE_IN_USE`）返回 `409`；`BUTTON` 挂在目录下或下挂子节点、尝试修改 `code` 返回 `400`；违反角色-权限约束或触碰核心受保护节点返回 `409`；超上界返回 `403`。
+验收标准:: 验证停用某 `DIRECTORY` 分组后其下子菜单与按钮映射的受保护 API 同步返回 `403`，重新启用该 `DIRECTORY` 后原角色无需重配立即恢复访问；尝试停用 `rbac-center` 核心管理菜单返回 `409`。
+
+[[RES-02]]
+==== RES-02 在前端界面登记受控 API、配置 UI 映射与清单原子同步
+
+前置条件::
+* *入口鉴权*：已登录权限中心且命中 API 与映射查询、登记编辑、删除或清单同步映射的受保护 API（**作为普通可分配权限可授给任意负责系统接入维护的管理角色，与 `SUPER_ADMIN` 无关**）。
+* *对象范围*：操作者归属根部门；非 `SUPER_ADMIN` 为启用态 `PROTECTED` API 绑定或变更映射时，所涉 API 与关联 UI 节点须在本人当前会话目标系统上界之内。
+功能描述:: 在前端提供完整的受控 API 与 `UI ↔ API` 映射可视化管理能力（绝不写死在数据库）：
+* *界面登记编辑与映射勾选*：新增、编辑、启停或删除 `sys_api_operation`（`operationId`、`method`、归一化 `pathTemplate`、`accessPolicy`、`enabled`、`version`），并在同一表单内勾选关联的同系统 `MENU` / `BUTTON` 节点集合（维护 `sys_ui_api_mapping`），同时提供「未绑定 UI 映射的受保护 API」筛选排查视图。针对 `course-project-management`，`operationId` 直接登记其 `AuthorityCodes`（`TC`、`TE`、`TD`、`TCM`、`CV`、`CR`、`CRS`、`CE`、`CD`、`CC`、`CTM`、`TV`、`TEC`、`TEE`、`TED`、`AV`、`UL`）并关联对应课程管理菜单/按钮（如 `MCO`、`MCOR`、`MTR`、`MTRC`、`MTE`、`MLG` 等）。
+* *结构化清单原子同步*：在新增系统或系统升级时，支持上传结构化清单执行**单系统单事务原子 Upsert**——按 `(systemCode, code)` 同步 UI 节点、按 `(systemCode, operationId)` 同步 API 并更新清单内声明的 `UI ↔ API` 映射；**清单未出现的存量节点、API 与映射默认保留不自动删除**；任一条目校验失败整批回滚，相同清单重复提交完全幂等。
+业务规则:: 启用态 `PROTECTED` API 至少关联一个同系统 `MENU` 或 `BUTTON`；将某 API 置为 `enabled = false` 时保留原映射记录但立即停止放行该接口；路由模板统一归一化（去除非根路径末尾斜杠，查询参数不参与模板匹配，严格区分 HTTP 方法）；`rbac-center` 核心自举管理 API 映射受 `protected_core` 防误锁保护；变更后淘汰该系统 `rbac:system-meta` 缓存及关联角色权限快照缓存。
+异常处理:: 同系统 `operationId` 或归一化 `(method, pathTemplate)` 重复返回 `409`；启用态 `PROTECTED` API 映射为空、关联了 `DIRECTORY` 或跨系统节点、清单单项格式非法返回 `400`（整批回滚）；删除核心受保护 API 映射返回 `409`；超上界返回 `403`。
+验收标准:: 将「UI-API 映射管理」权限单独授予非 `SUPER_ADMIN` 的系统维护角色，验证其在前端完成「新建页面菜单与按钮 → 登记 API 并勾选映射 → 重复幂等导入升级清单」全流程；验证清单含 1 条非法项时整批零落库回滚。
+
+=== F. 鉴权模拟、操作审计与 MongoDB 日志中心
+
+[[AUTHZ-01]]
+==== AUTHZ-01 鉴权模拟检查与决策路径解释
+
+前置条件::
+* *入口鉴权*：已登录权限中心且分别命中「鉴权检查」或「鉴权解释」映射的受保护 API。
+* *对象范围*：被查用户为操作者本人或位于管辖子树内。
+功能描述:: 将「鉴权检查」（`POST /api/v1/authorization/evaluations`，在 `fullpower` 模式下支持响应式只读评估）与「鉴权解释」（`POST /api/v1/authorization/explanations`）拆为两个独立业务方法：检查返回 `allowed`、`reason` 与 `traceId`；解释额外返回完整判定链（系统与用户状态 + `HMAC` 完整性 → 可激活角色与模拟激活集合 → 系统已开启的 `USER_ROLE` 与 `ROLE_PERMISSION` 约束校验结果 → 顶层 `LOGIN` 根菜单与祖先目录/菜单启用授权链 → `UI ↔ API` 映射命中详情）。
+业务规则:: 单次评估绑定一致的权威版本快照（并发变更重试最多 3 次，仍不稳定返回 `503`）；用户或系统停用按正常 `allowed = false` 结论返回。
+异常处理:: 越出子树代查返回 `403`；未知系统或用户返回 `404`；参数非法返回 `400`；`HMAC` 篡改返回 `503`。
+验收标准:: 验证因祖先 `DIRECTORY` 停用、缺少 `LOGIN` 根权限、触发 `DSD` 或 `DYNAMIC_CO`、缺少 API 映射四类拒绝原因链准确，且 `structured`、`ddd`、`fullpower` 三套实现结果完全一致。
+
+[[AUD-01]]
+==== AUD-01 查询操作审计日志与敏感变更同事务留痕
+
+前置条件:: 已登录权限中心且命中「操作审计」查看菜单映射的受保护 API。
+功能描述:: 按时间闭区间（`from`、`to`）、来源系统编码（`sourceSystemCode`）、操作者姓名/ID、事件类型、业务范围标识（`termId`、`courseId`、`classId`）与目标对象稳定分页查询审计记录（含解密操作者姓名快照、当时有效角色码、当前是否已逻辑删除标记、脱敏前后值摘要与结果）。
+业务规则:: 中心本地敏感写操作由事务内 AOP 切面（`GrantMutationAspect`）统一写入关系库 `sys_audit_log`（**审计写入失败则业务事务原子回滚**），事务提交后（`afterCommit`）经 `Spring Data MongoDB` 同步投递至 `rbac_audit_log_views` 文档集合；登录锁定、越权及约束拒绝等 `DENIED` 事件经独立事务（`REQUIRES_NEW`）持久化并同步写入 MongoDB。
+异常处理:: `from > to` 或分页越界返回 `400`；无查看权返回 `403`。
+验收标准:: 注入关系库审计写入故障时角色与约束修改完整回滚；越权拒绝留下 `DENIED` 记录；逻辑删除操作者后历史快照仍显示真实姓名且 `deleted = true`。
+
+[[LOG-01]]
+==== LOG-01 基于 Spring Data MongoDB 的分层运行日志与安全完整性日志中心
+
+前置条件::
+* *入口鉴权*：后台检索接口 `GET /api/v1/system-logs` 要求已登录权限中心且命中「系统运行与安全日志」查看菜单映射的受保护 API。
+* *对象范围*：根部门运维/安全管理角色可查询全中心日志；子部门管理角色仅可检索本人或管辖范围触发的安全事件日志。
+功能描述::
+* *MongoDB 自动采集与存储*：在 `structured`、`ddd` 与 `fullpower`（含 MVC 与 WebFlux 链路）中统一采用 **`Spring Data MongoDB`**（`MongoTemplate` / `ReactiveMongoTemplate`）持久化两类核心日志集合：
+  1. `rbac_operation_logs`：由最外层日志切面与响应式 WebFilter 采集每个请求的 `traceId`、执行范式 `backendStrategy`、分层标识（`API` / `SERVICE` / `DOMAIN` / `PERSISTENCE`）、目标系统、HTTP 方法与归一化路径、类名、方法名、耗时毫秒数、结果状态（`OK` / `CLIENT_ERROR` / `SERVER_ERROR`）、业务错误码与异常简单类名；
+  2. `rbac_security_logs`：采集登录成功/失败、连续 5 次失败锁定、`sys_user` / `sys_user_role` / `sys_role_ui_resource` 的 **`HMAC-SHA256` 篡改检测告警**、跨系统 `aud` 越权、令牌撤销拦截与动态会话冲突事件。
+* *多维分页检索 `GET /api/v1/system-logs`*：支持按日志集合类型（`OPERATION` / `SECURITY`）、`traceId`、`systemCode`、`eventType`、`outcome`、耗时阈值 `minDurationMs` 与时间区间 `[from, to]` 从 MongoDB 分页检索。
+业务规则:: 写入 MongoDB 前强制执行敏感字段清洗（严禁落盘密码、密码哈希、完整 JWT、`AES`/`HMAC` 密钥、手机明文或原始大请求体）；建立 `(traceId, occurredAt)`、`(systemCode, outcome, occurredAt)` 复合索引与 TTL 自动过期索引；当运行日志写入遇瞬时抖动时采用有界异步缓冲与本地结构化日志兜底，不拖垮正常业务请求，但 `HMAC` 篡改安全告警必须在拒绝放行的同时确保告警留痕。
+异常处理:: `from > to` 或分页参数非法返回 `400`；无权限返回 `403`；查询时 MongoDB 不可用返回 `503 LOG_STORE_UNAVAILABLE`。
+验收标准:: 在 `structured`、`ddd`、`fullpower` 三种模式下分别发起一次登录、一次角色赋权与一次伪造 `HMAC` 篡改测试，按返回的 `traceId` 调用 `GET /api/v1/system-logs` 均能从 MongoDB 精确查出完整分层调用记录与 `HMAC_TAMPER_DETECTED` 安全日志，且全文扫描零明文密码与密钥。
+
+=== G. 外部业务系统接入契约（字节级对齐 `course-project-management`）
+
+[IMPORTANT]
+====
+**外部 `/auth/*` 与内部 `/api/v1/*` 响应格式显式分层规则**：
+`course-project-management` 的 Java `@HttpExchange` 客户端（`IdentityLoginResponse`、`IdentityCurrentUserResponse`、`IdentityApiPermissionResponse`、`IdentityApiPermissionListResponse` 等 record，未标注忽略未知属性）与前端 TypeScript 客户端直接反序列化顶层 JSON。因此，**所有 `/auth/*` 外部接入接口成功响应一律直接返回顶层契约 JSON 对象（分页统一 `page >= 1`），严禁包裹 `{ "data": ..., "traceId": ... }` 外层信封**；`traceId` 通过响应头 `X-Trace-Id` 传递。内部管理接口 `/api/v1/*` 统一使用 `{ "data": ..., "traceId": ... }` 标准管理契约。
+====
+
+[[EXT-01]]
+==== EXT-01 外部系统认证、当前用户权限查询与高频 API/UI 鉴权（Redis 缓存 + 满血 WebFlux/R2DBC）
+
+前置条件:: 目标接入系统（如 `course-project-management`）已在 `sys_system` 登记且为 `ENABLED`。
+功能描述:: 提供以下顶层 JSON 外部认证与高频鉴权接口：
+* `POST /auth/login`：入参 `{ "username": String, "password": String, "systems": List<String> }` → 响应 `{ "accessToken": String, "tokenType": "Bearer", "expiresIn": long }`。
+* `POST /auth/logout`：撤销当前会话与令牌，响应 `204 No Content`。
+* `GET /.well-known/jwks.json`：公开 RS256 验签公钥集合。
+* `GET /auth/me`：响应 `{ "subject": String, "roles": List<String>, "permissions": List<String> }`（`permissions` 返回当前 `aud` 系统有效 UI 短码与有效 `operationId` 并集）。
+* `GET /auth/api-permissions`：响应 `{ "operationIds": List<String> }`（返回当前会话在 `aud` 系统经 `UI ↔ API` 映射推导出的全部有效后端 `operationId` 列表，支撑 `course-project-mgt` `DddLoginService#loginTeacher` 登录初始化）。
+* `GET /auth/api-permissions/{operationId}`：**必须回显 `operationId`**，响应 `{ "operationId": "<operationId>", "allowed": true|false }`（精确匹配 `HttpExchangeUnifiedIdentityGateway` 中 `Objects.equals(response.operationId(), operationId)` 的强校验逻辑！）。
+* `GET /auth/permissions/{permission}`：响应 `{ "permission": "<permission>", "allowed": true|false }`（精确兼容前端 `IdentityPermissionCheck { allowed: boolean }`）。
+业务规则::
+* *系统隔离与冲突语义*：严格按令牌 `aud` 隔离各系统短码，绝不向课程系统返回 `rbac-center` 管理短码；当会话处于 `SESSION_ROLE_CONFLICT` 或空激活集时，`/auth/permissions/*` 与 `/auth/api-permissions/*` 返回 `200` 且 `allowed = false`（`/auth/api-permissions` 返回 `{"operationIds": []}`），避免下游客户端将权限不足误译为 `503` 服务故障。
+* *Redis 读缓存与满血 WebFlux + R2DBC 承载*：`GET /auth/me`、`GET /auth/api-permissions`、`GET /auth/api-permissions/{operationId}`、`GET /auth/permissions/{permission}` 作为第一优先级高频访问接口，在 `structured`、`ddd`、`fullpower` 中均启用 Redis 作用域版本化权限快照读缓存；在 **`fullpower` 满血模型**下全部由 **Spring WebFlux 函数式路由（`RouterFunction` / `HandlerFunction`）+ `Spring Data R2DBC` + Reactive Redis** 非阻塞实现。
+异常处理:: 令牌缺失、无效、过期、已撤销或签名校验失败返回 `401`；跨系统混用受众令牌返回 `403`；权威状态或 `HMAC` 完整性不可确认返回 `503`。
+验收标准:: 不修改 `course-project-mgt` 一行生产代码，关闭其 `mock` Profile 直连 `rbac-center`，完整跑通教师登录（含 `login` → `currentUser` → `apiPermissions`）、学生登录、`BearerAuthenticationFilter` + `ApiPermissionInterceptor` 双阶段鉴权及后台撤权即时 `allowed: false` 拦截。
+
+[[EXT-02]]
+==== EXT-02 启用组织目录查询与按 `subject` 用户身份解析（Spring Cache + 满血 WebFlux/R2DBC）
+
+前置条件::
+* *公开组织与用户查询接口*（`GET /auth/departments`、`GET /auth/departments/{departmentId}/users`、`GET /auth/users/{userId}`）：持有目标接入系统有效用户令牌，且当前会话具备该系统用户/目录查询权限（在 `course-project-management` 中对应 `UL` `AuthorityCodes.USER_LOOKUP` 或教师管理菜单/按钮映射，**无需额外私有服务密钥头**，确保课程系统前端 `IdentityDepartmentPicker.vue` 与后端 `UnifiedIdentityClient#lookupUser` 直接携 Bearer Token 调用即通）。
+* *内网私有批量/内部解析接口*（`GET /identity/users/{userId}`）：仅限内网携带 `X-Internal-Service-Key` 调用，公网网关直接阻断。
+功能描述::
+* `GET /auth/departments?parentId={optional}&keyword={optional}&page=1&pageSize=100`：当未传 `parentId` 且无 `keyword` 时默认返回根部门列表（供 `IdentityDepartmentPicker.vue` 根节点加载并按 `hasChildren` 逐层懒加载直接子部门），返回顶层 JSON `{ "page": int, "pageSize": int, "total": long, "items": [{ "id": long, "code": String, "name": String, "parentId": Long|null, "hasChildren": boolean }] }`（仅含 `ENABLED` 部门，`hasChildren` 仅统计 `ENABLED` 直接子部门）。
+* `GET /auth/departments/{departmentId}/users?keyword={optional}&page=1&pageSize=8`：检索指定 `ENABLED` 部门下的 `ACTIVE` 用户（`keyword` 支持解密后姓名/学工号匹配或盲索引检索），返回顶层 JSON `{ "page": int, "pageSize": int, "total": long, "items": [{ "userId": "<subject>", "no": String, "name": String, "departmentId": long, "departmentName": String }] }`。
+* `GET /auth/users/{userId}`：按永久不可变 `subject`（路径参数名 `userId`）查询单个用户姓名与学工号，返回顶层 JSON `{ "userId": "<subject>", "no": String, "name": String }`（匹配 `IdentityUserResponse`）。
+业务规则:: 停用部门、停用或逻辑删除用户在目录选人接口中隐藏；上述三个高频只读接口在 `structured` / `ddd` 中通过 **`Spring Cache`（`@Cacheable` + Redis）** 缓存并在用户/部门变更 `afterCommit` 精确 `@CacheEvict`，在 **`fullpower` 满血模型**中同步由 **Spring WebFlux + Spring Data R2DBC + Reactive Redis** 实现。
+异常处理:: 未登录返回 `401`；缺少 `UL`/目录读取权限返回 `403`；目标部门不存在/已停用或用户不存在返回 `404`；用户行 `HMAC` 验签失败返回 `503`。
+验收标准:: 在 `course-project-management` 管理员添加教师弹窗中实测 `IdentityDepartmentPicker.vue` 逐层展开部门、关键词搜人、选中创建教师及后端 `lookupUser` 回填姓名工号全链路畅通；停用叶部门后目录即时隐藏。
+
+[[EXT-03]]
+==== EXT-03 外部业务同步幂等审计写入与带业务作用域标识的分页查询
+
+前置条件::
+* `POST /auth/audit-logs`：持有目标接入系统有效活动用户 Bearer Token（`AUTHENTICATED` 策略——因 `course-project-management` 在业务事务 `afterCommit()` 中直接转发当前操作师生本人的 `Authorization` 头调用 `UnifiedAuditClient#writeLog`，不附加额外服务密钥头，且学生提交作业、教师录入成绩均会触发审计写入，故写入按有效用户令牌认证并自动绑定令牌 `aud` 为 `source_system_code`、令牌主体为 `actor`；可选兼容内部服务附带 `X-Audit-Service-Key`）。
+* `GET /auth/audit-logs`：持有目标接入系统有效 Bearer Token 且当前会话具备该系统审计查看 API 权限（在 `course-project-management` 中对应 `AV` `AuthorityCodes.AUDIT_VIEW`）。
+功能描述::
+* *幂等写入 `POST /auth/audit-logs`*：接收 `IdentityAuditWriteRequest` `{ "requestId": String, "type": String, "objectType": String, "objectId": String, "target": String, "before": Map, "after": Map }`；从当前认证用户提取操作者快照（内部数值 `id`、加密姓名快照、当前会话角色码列表 `roles`、逻辑删除状态 `deleted`），并自动从 `(objectType, objectId)` 及 `before`/`after` 上下文中提取持久化 `termId`、`courseId`、`classId`（如 `objectType="term"` 时 `termId=objectId`，`objectType="course"` 时 `courseId=objectId`，`objectType="class"` 时 `classId=objectId`，同时提取 `before`/`after` 中显式携带的 `termId`/`courseId`/`classId` 关联前缀标识）；落库 `sys_audit_log` 并投递 MongoDB `rbac_audit_log_views`，返回 `201 Created`（或幂等命中 `200 OK`）及顶层 `IdentityAuditLogResponse` JSON。
+* *分页查询 `GET /auth/audit-logs`*：支持 `actor`（操作者姓名模糊/包含匹配）、`actorId`（数值主键）、`target`（目标包含匹配）、`from`（ISO-8601 `OffsetDateTime`）、`to`（ISO-8601 `OffsetDateTime`）、可选 `termId`/`courseId`/`classId`/`type`、**`page`（从 `1` 开始）**、`pageSize`（`1..100`），仅返回当前令牌 `aud` 所属 `source_system_code` 的审计记录，顶层 JSON 严格对齐 `IdentityAuditLogPageResponse`：`{ "page": int, "pageSize": int, "total": long, "items": [{ "id": Long, "at": OffsetDateTime, "actor": { "id": Long, "name": String, "roles": List<String>, "deleted": boolean }, "type": String, "target": String, "before": Map, "after": Map, "termId": String|null, "courseId": String|null, "classId": String|null }] }`。
+业务规则:: 按全局唯一 `requestId` 绑定 `source_system_code`、操作者 `subject` 与规范化载荷 SHA-256 哈希实现幂等：同 `requestId` 同主体同载荷重复提交直接返回原记录；`before` / `after` 拒绝包含密码、令牌、密钥等敏感键并限制单条 JSON 体积（`<= 64KB`）。当操作者日后被逻辑删除（`sys_user.status = 'DELETED'`）时，查询返回 `actor.deleted = true` 且仍保留当时姓名快照。
+异常处理:: 同 `requestId` 篡改载荷或主体返回 `400 AUDIT_DUPLICATE_CONFLICT`；快照含敏感键或超限返回 `400`；未登录返回 `401`；查询缺 `AV` 权限返回 `403`；服务不可用返回 `503`。
+验收标准:: 10 并发同 `requestId` 仅落库 1 条，改内容重放返回 `400`；与 `course-project-management` 实测名单变更、成绩评定后，管理员与课程组长/任课教师在课程日志页可按学期、课程、教学班、操作人正常筛选展示审计记录。
+
+=== H. 管理前端交互与权限拦截
+
+[[UI-01]]
+==== UI-01 基础管理工作台、首次改密强拦截与动态导航
+
+前置条件:: 用户已登录权限中心会话。
+功能描述::
+* 登录页默认登录权限中心（从接入系统跳转认证时携带目标系统编码）；若用户 `must_change_password = true`，全局路由守卫强制锁定在修改密码页，完成改密重登前禁止访问其他页面。
+* 根据当前会话有效菜单权限动态渲染侧边导航（系统与规则开关、部门与准入、用户管理、全局角色与跨系统赋权、角色继承图、6 类约束管理、UI 权限树与 API 映射、鉴权解释、操作审计、MongoDB 运行与安全日志、本人资料；顶层 `LOGIN` 根菜单不渲染为普通导航项）。
+* 工作台首页固定展示管辖范围内 4 项基础管理计数：**启用业务系统数、管辖启用部门数、管辖活动用户数、全局启用角色数**；缺少工作台查看权限的用户登录后默认进入首个获准菜单页或「本人资料」页。
+业务规则:: 前端导航与按钮控制仅服务于交互体验，后端对所有请求独立强制执行安全鉴权。
+异常处理:: 区分 `403` 无访问权限、`404` 页面不存在与 `503` 服务暂不可用状态页。
+验收标准:: 首次登录新账号被强制引导完成改密；具备工作台权限展示 4 项准确计数，普通账号自动落入「本人资料」无报错。
+
+[[UI-02]]
+==== UI-02 UI 权限树、UI ↔ API 映射界面与 6 类约束可视化配置台
+
+前置条件:: 当前会话拥有对应管理模块的菜单与按钮权限（可分配给任意相应管理员角色）。
+功能描述::
+* *系统与 UI 权限树配置*：支持新增系统后在前端可视化配置目录、菜单、按钮树（展示中文名 `label_zh` 与短码 `code`）；角色赋权页仅展示菜单与按钮树供勾选并携带 `If-Match` 保存。
+* *UI ↔ API 映射管理界面*：支持在前端新增/编辑受保护 API、在同一表单直接勾选关联的同系统菜单或按钮、筛选排查未映射受保护 API，以及上传结构化清单执行单系统原子 Upsert。
+* *6 类约束与系统开关配置界面*：支持按业务系统开关 6 类约束类别，并提供「用户-角色（基数 / 互斥 `SSD` & `DSD` / 共现）」与「角色-权限（基数 / 互斥 / 共现）」全部 6 类 11 种 `scope` 规则的创建、编辑、启停与停用后删除界面。
+业务规则:: 所有表单标签、约束提示与错误反馈统一采用直观中文名称。
+异常处理:: 并发编辑触发 `412` 或 `409` 时提示数据已变更并提供一键刷新重做入口。
+验收标准:: 非 `SUPER_ADMIN` 的普通配置管理员角色被授予「UI 权限树与 API 映射」权限后，可在前端完整配通新页面、新按钮、API 映射及角色赋权；在前端完整配置并启停全部 6 类约束规则。
+
+[[UI-03]]
+==== UI-03 角色继承图可视化与双口径有效权限溯源
+
+前置条件:: 当前会话拥有角色继承或有效权限查看权限。
+功能描述:: 可视化展示跨系统角色继承有向无环图（含停用角色截断标识），在角色详情与用户详情页支持切换查看「静态可激活最大权限」与「指定活动会话当前有效权限」，逐项展示有效菜单按钮、推导出的 API 及全部继承来源路径。
+业务规则:: 菱形继承同一节点合并展示一项并列出全部有效路径；编辑角色权限时仅修改当前角色的直接菜单和按钮。
+异常处理:: 添加成环边或触发 6 类约束被拒时展示具体规则中文原因并保持原图状态。
+验收标准:: 菱形继承展示双路径，停用其一中间角色后实时刷新为单路径。
+
+[[UI-04]]
+==== UI-04 会话角色切换、冲突恢复弹窗与按钮禁用中文提示
+
+前置条件:: 前端连接真实后端权限接口。
+功能描述::
+* *会话激活角色切换与失权跳转*：顶部会话栏展示当前系统可激活直接角色及适用 `DSD` / `DYNAMIC_CO` / 会话基数提示；切换激活角色后立即刷新导航树与权限状态，**若当前所在路由失去菜单权限则自动跳转至首个获准页面或「本人资料」页**。
+* *动态冲突恢复引导*：运行中因后台新增继承边或启用动态约束导致接口返回 `403 SESSION_ROLE_CONFLICT` 时，全局拦截器自动弹出「当前会话角色组合发生冲突，请重新选择激活角色」对话框，直接调用 `SES-01` 完成在线恢复。
+* *路由守卫与按钮统一禁用策略*：`beforeEach` 守卫实时核验菜单短码（无权限菜单在侧栏隐藏，地址栏直连深链拦截至中文「暂无访问权限」页）；**页面内受控操作按钮在当前会话缺少对应按钮权限时统一保留显示但置为 `disabled` 禁用态，鼠标悬浮提示直观中文按钮名称**（如「缺少『删除角色』权限」）。
+业务规则:: 权限刷新失败时阻断进入受保护页并展示「重试」按钮，绝不使用过期本地缓存放行。
+异常处理:: 兼容尾斜杠与动态路径参数路由守卫匹配。
+验收标准:: Playwright E2E 验证：无删除按钮权时按钮置灰禁用且悬浮显示「缺少『删除角色』权限」；后台启用 `DSD` 触发冲突后前端弹出角色重选框并在线恢复；切换角色失去当前页权限后自动平滑跳转至「本人资料」页。
+
+== 非功能需求
+
+[[NFR-01]]
+=== NFR-01 可信路由归一化、默认拒绝与内外分层错误语义
+
+质量要求:: 所有受保护接口须在契约与路由注册表中唯一登记；运行时服务端对请求路径执行统一归一化（去除非根路径末尾斜杠，忽略查询字符串，严格区分 HTTP 方法，`OPTIONS` 预检不混同业务放行），仅按真实匹配的 `(systemCode, method, pathTemplate)` 判定权限，忽略客户端自报操作头。明确区分 `400`（参数/清单/密码字节越界/幂等冲突）、`401`（未认证/令牌撤销/过期/验签失败）、`403`（无权限/跨系统 `aud` 不符/超上界/`SESSION_ROLE_CONFLICT`）、`404`（不存在）、`409`（唯一键/行版本/继承成环/6 类约束/最后超管冲突）、`412`（`If-Match` 失配）、`423`（登录锁定期）与 `503`（权威库/日志库不可用或 `HMAC` 完整性篡改检测拦截），不泄露内部异常堆栈。
+验收标准:: 构造尾斜杠变体、伪造操作头、未登记路径及各类冲突请求，验证拦截状态码与错误码在三套后端范式下 100% 一致。
+
+[[NFR-02]]
+=== NFR-02 按作用域分级并发控制、消除写偏斜与跨数据库可移植性
+
+质量要求:: 严禁对全量写接口一刀切排他锁全局单行，亦严禁放任跨行写偏斜，固定采用三级并发协调策略：
+1. *单行独立资料修改*（改系统名、部门名、角色描述、用户加密名片、UI 节点中文名）：**仅使用实体标准 JPA `@Version` 行级乐观锁**（`409 VERSION_CONFLICT`），零跨行锁竞争；
+2. *单实体/单角色作用域关系修改*：角色指定系统 UI 整组赋权采用**强 `ETag` + `If-Match`（`412`）+ 目标 `sys_role` 行锁/乐观锁**；单用户直接角色新增/撤销/替换按主键锁定**目标 `sys_user` 行**（消除同一用户并发双指派破 `SSD` 的写偏斜），当命中 `ROLE_HOLDER_COUNT` 时按主键升序加锁对应目标 `sys_role` 行（消除并发抢占角色最后名额超限），互不干扰其他用户与角色的并发管理；
+3. *全局跨实体图与底线不变量修改*：仅在① `sys_role_hierarchy` 全局继承边增删（防 `A→B` 与 `B→A` 并发成环）、② 系统级静态/角色权限约束规则启用或收紧、③ 标注 `checkLastAdmin = true` 的超管缩权路径上，于标准 SQL 短事务内按固定锁顺序锁定并推进 `sys_grant_version(id = 1)`。
+严禁依赖 MySQL 专属非标准隔离行为，保证在 PostgreSQL、MySQL、Oracle 标准 SQL 上一致可移植；退出与改密导致的令牌失效跨实例与重启持续生效。
+验收标准:: 并发双指派同一用户互斥角色、并发双向添加继承边、并发停用最后两名超级管理员、并发持旧 `ETag` 改授权与并发抢占角色人数上限最后名额时，均严格保持业务不变量且无死锁；同时验证不同部门管理员并发修改各自普通用户角色时不发生全局单行串行阻塞。
+
+[[NFR-03]]
+=== NFR-03 Spring Cache + Redis 高频读缓存、细粒度增量失效与万级稳定分页
+
+质量要求::
+1. *`Spring Cache` 标准集成*：在 `structured`、`ddd`（及 `fullpower` MVC 侧）统一使用 `Spring Cache`（`RedisCacheManager`、JSON 序列化、按缓存名独立 TTL）缓存高频目录与元数据查询（`rbac:user-lookup`、`rbac:dept-page`、`rbac:dept-users`、`rbac:system-meta`），并在写事务 `afterCommit` 阶段精确触发 `@CacheEvict`。
+2. *作用域版本化权限快照与增量失效*：高频鉴权接口（`/auth/me`、`/auth/permissions/*`、`/auth/api-permissions*`）采用作用域版本键 `rbac:authz:v2:{systemCode}:{sessionId}:{tokenVersion}:{sessionVersion}:{roleClosureVersion}` 缓存会话权限快照；修改单个角色 `R1` 权限或单条继承边时，**仅增量推进并失效 `R1` 及其启用祖先角色闭包与关联会话缓存，绝不令无关角色 `R2` 或其他业务系统的缓存全量失效**。
+3. *安全降级与稳定分页*：Redis 故障时自动降级回源权威关系库计算，权威关系库不可确认最新状态时默认拒绝（`503`）；所有可增长列表统一先按管辖子树与筛选条件统计总数，再按主键稳定分页。
+验收标准:: 双实例预热互不关联角色 `R1`、`R2` 的会话缓存后修改 `R1` 权限，验证 `R1` 会话下一次请求立即按新权限判定，而 `R2` 会话缓存保持命中（零全库缓存雪崩）；模拟 Redis 停机验证鉴权平稳回源不报错；万级用户分页无漏重。
+
+[[NFR-04]]
+=== NFR-04 单一工程三范式（Structured / DDD / FullPower）、满血 WebFlux+R2DBC 与质量门禁
+
+质量要求::
+1. *技术栈与三范式边界*：严格限定在 `Spring MVC`、`Spring WebFlux`、`Spring Data JPA`、`Spring Data MongoDB`、`Spring Data R2DBC`、`Spring Cache` 技术栈内。单一 Maven 工程通过 `app.backend-strategy` 切换 `structured`（事务脚本）、`ddd`（应用服务编排聚合与领域策略）与 **`fullpower`（满血模型：薄 Service 仅保留事务与转发，`FullPowerCatalogService` 处理集合级创建查询，满血领域对象直接持有专属 `Repository`/`Gateway`/`Adapter`/`Provider` 端口自主编排业务协作，缓存反序列化后重附加 transient 协作端口）**。
+2. *满血模型专属 WebFlux + R2DBC 高频链路*：上述 RBAC2（满足 OCP）、BCrypt+AES+HMAC、MongoDB 日志、Redis 读缓存在 `structured`、`ddd`、`fullpower` 中同步实现；**唯独在 `fullpower` 满血模型下**，第一优先级外部高频只读接口（`GET /auth/me`、`GET /auth/permissions/{permission}`、`GET /auth/api-permissions`、`GET /auth/api-permissions/{operationId}`、`GET /auth/users/{userId}`、`GET /auth/departments`、`GET /auth/departments/{departmentId}/users`）与第二优先级高频会话/鉴权只读接口（`GET /auth/session/active-roles`、`POST /api/v1/authorization/evaluations`）采用 **`Spring WebFlux` 函数式端点（`RouterFunction` / `HandlerFunction`）+ `Spring Data R2DBC` + Reactive Redis + `ReactiveSecurityContextHolder`** 非阻塞实现，严禁在响应式链路调用 `block()`、JPA 或 Servlet `ThreadLocal`。
+3. *质量与覆盖率门禁*：ArchUnit 强制校验无布尔控制耦合、业务层无重复入口鉴权、非持久化层无 JPQL/SQL 拼接、约束评估无类型 `switch` 分支、三种范式实现互不依赖；后端整体行覆盖率 `>= 70%`、分支 `>= 60%`，核心业务/领域层行覆盖率 `>= 85%`；前端核心逻辑行覆盖率 `>= 85%`、分支 `>= 80%`。
+验收标准:: 三套策略运行同一套功能黑盒测试与 Playwright E2E 全部通过；在 2 核 2G / 2 核 4G Docker Swarm 环境完成 `structured`、`ddd`、`fullpower`（含 WebFlux+R2DBC 高频接口）的 Prometheus + JMeter P80/P90 对比报告。
+
+[[NFR-05]]
+=== NFR-05 BCrypt 口令加密、AES 姓名电话加解密、三表 HMAC 防篡改与密钥隔离
+
+质量要求::
+1. *口令加密*：用户密码统一采用 `BCrypt` 强哈希存储（严格校验 UTF-8 `<= 72` 字节）。
+2. *敏感个人信息加解密*：用户姓名（`name`）、电话号码（`phone`）及学工号（`no`）统一采用 `AES-256-GCM` 认证加密存储（唯一随机 96-bit nonce + 绑定表名/主键/列名/密钥版本的 AAD），配合独立密钥生成的 `HMAC-SHA256` 盲索引支持精确检索。
+3. *三类核心数据 `HMAC-SHA256` 防篡改签名*：**用户信息（`sys_user`）、用户与角色关系（`sys_user_role`）、角色与权限关系（`sys_role_ui_resource`）** 均持久化规范化字段序列的 `HMAC-SHA256` 签名（`integrity_mac` + `mac_key_version`）；任何受保护字段或关系写入同事务重算签名，读取构建业务对象或计算权限快照前强制验签，验签失败立即 Fail-closed（`503 DATA_INTEGRITY_UNAVAILABLE`）并写 MongoDB 安全告警。
+4. *密钥用途隔离与零泄漏*：`AES` 加密密钥、盲索引密钥、行完整性 `HMAC` 密钥与 JWT `RS256` 私钥物理分离，仅从环境变量/Swarm Secret 注入，严禁出现在代码、镜像、数据库、响应、审计快照或 MongoDB 日志中。
+验收标准:: 分别对数据库 `sys_user`、`sys_user_role`、`sys_role_ui_resource` 进行手工越权改值或伪造插行测试，验证读取与鉴权 100% 触发 `HMAC` 失败阻断（`503`）并生成 MongoDB 安全告警；全量日志与响应扫描零敏感明文泄露。
+
+[[NFR-06]]
+=== NFR-06 基于 Spring Data MongoDB 的全链路脱敏分层日志与 `traceId` 追踪
+
+质量要求:: 请求入口统一生成或透传 `traceId`（Servlet 链路绑定 MDC，WebFlux 链路写入 Reactor Context 并通过 `X-Trace-Id` 响应头回传）；通过最外层日志切面与响应式过滤器记录入口层、业务/应用层、领域层与持久化层的 `traceId`、`backendStrategy`、层次、类名、方法名、耗时毫秒数、状态与异常简单类名，经 `Spring Data MongoDB` 脱敏持久化至 `rbac_operation_logs` 集合。
+验收标准:: 任一请求在 Servlet MVC 与 FullPower WebFlux 链路下均能按 `traceId` 在 MongoDB 中串联完整分层调用链且零敏感字段。
+
+== 版本演进与跨文档消歧对照表（v2.1 / v3.0 → v4.0 冻结基线）
+
+[cols="2,2,3,1",options="header"]
+|===
+|议题 / 评审发现点 |旧版本差异（v2.1 / v3.0 / 概要设计 v1.0） |现定稿冻结口径（v4.0） |对应位置
+
+|课程成绩办法 V8 新增 MongoDB 日志与限定技术栈
+|v3.0 与概要设计 v1.0 未包含 MongoDB 日志，也未显式限定 `Spring Cache`
+|新增 <<LOG-01>> 与三集合 MongoDB 日志方案，在 `structured`/`ddd`/`fullpower` 同步基于 `Spring Data MongoDB` 实现；高频读缓存显式采用 `Spring Cache` + 作用域版本快照；严格锁定 V8 7 项技术栈
+|<<course-delivery>>、<<LOG-01>>、<<NFR-03>>～<<NFR-06>>
+
+|第三种范式命名与满血模型（FullPower）职责边界
+|旧稿称 `rich` / `Rich Domain Model`（领域对象不持端口），与课件 `7.1`/`7.6` FullPower 定义不一致
+|全套文档与配置统一命名为 **`fullpower`（满血模型）**：薄 Service 仅管事务与转发，`FullPowerCatalogService` 管集合创建查询，满血领域对象注入专属 `Repository`/`Gateway`/`Adapter`/`Provider` 端口自主编排协作（缓存恢复重附加），且**仅在 `fullpower` 中采用 WebFlux + R2DBC 实现高频只读 API**
+|<<course-delivery>>、<<SES-01>>、<<EXT-01>>、<<EXT-02>>、<<NFR-04>>
+
+|`course-project-mgt` 外部接入契约字段级对齐（评审 P0）
+|旧稿登录用单值 `systemCode`、`/auth/api-permissions/{operationId}` 漏回显 `operationId`、缺 `GET /auth/api-permissions`、外部审计强绑 `X-Audit-Service-Key` 且漏 `termId`/`courseId`/`classId`、响应误套 `data` 信封
+|100% 对齐 `course-project-mgt` Java 源码：`/auth/*` 统一返回顶层无包裹 JSON；登录兼容 `systems` 数组并返回 `{accessToken,tokenType,expiresIn}`；`/auth/me` 返回有效 UI 短码与推导 `operationId` 并集；补齐 `GET /auth/api-permissions` 并强制 `{operationId, allowed}` 回显；外部目录与审计直接认用户 Bearer Token 并补齐 `termId`/`courseId`/`classId`
+|<<ID-02>>、<<ID-03>>、<<EXT-01>>～<<EXT-03>>
+
+|约束需求编号、OCP 开闭原则与用户角色接口粒度（评审 P1）
+|v2.1 为 `CON-01..08`（仅 3 类），v3.0 为 `CON-01..02`（6 类 11 种 `scope`）；缺用户详情 `GET /api/v1/users/{userId}`；用户角色仅写整组 `PUT`
+|统一冻结为 `CON-01`（`USER_ROLE` 3 类 7 种 `scope`）与 `CON-02`（`ROLE_PERMISSION` 3 类 4 种 `scope`），强制 `ConstraintEvaluatorRegistry` 多态策略达成 **OCP 开闭原则**；补齐 `GET /api/v1/users/{userId}`，用户角色同时提供无控制耦合的单条 `POST`、单条 `DELETE` 与成套 `PUT`
+|<<ID-04>>、<<ID-06>>、<<CON-01>>、<<CON-02>>
+
+|并发锁粒度与缓存失效粒度矛盾（评审 P1 #7 / #8）
+|概要设计 v1.0 所有授权写均排他锁 `sys_grant_version(id=1)` 且缓存键拼全局 `grantVersion`，与 `NFR-02`/`NFR-03` 细粒度要求冲突
+|按作用域分级：单行资料仅 `@Version`；单用户赋权锁目标 `sys_user`（及基数角色行）；角色赋权用 `If-Match` + 目标角色锁；仅全局 DAG 加减边、系统级静态约束启用与 `checkLastAdmin=true` 缩权协调 `sys_grant_version`；缓存改用 `roleClosureVersion` 增量失效受影响角色闭包
+|<<ID-06>>、<<ROLE-02>>、<<NFR-02>>、<<NFR-03>>
+
+|数据库表数与 BCrypt 72 字节边界
+|v3.0 仍写“18 表基线”且密码上限写 256 字符易触发 BCrypt 72 字节静默截断
+|全套文档统一冻结为 **20 张关系表 + 3 个 MongoDB 集合 + Redis 键空间**；密码统一校验 `8..64` 字符且 `UTF-8 <= 72` 字节
+|多存储总体模型、<<ID-02>>～<<ID-04>>、<<NFR-05>>
+|===

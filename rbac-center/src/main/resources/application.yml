@@ -1,0 +1,55 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: rbac-center
+  main:
+    web-application-type: servlet
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.r2dbc.R2dbcDataAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.r2dbc.R2dbcRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.r2dbc.R2dbcTransactionManagerAutoConfiguration
+      - org.springframework.boot.autoconfigure.mongo.MongoReactiveAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.mongo.MongoReactiveDataAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.mongo.MongoReactiveRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfiguration
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:mem:rbac3_shared;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  sql:
+    init:
+      mode: always
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://127.0.0.1:27017/rbac_logs}
+      auto-index-creation: true
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 2s
+  cache:
+    type: redis
+
+app:
+  backend-strategy: ${APP_BACKEND_STRATEGY:structured}
+  bootstrap:
+    enabled: ${APP_BOOTSTRAP_ENABLED:true}
+  crypto:
+    bcrypt-strength: 10
+    pii-key-version: aes-v1
+    aes-key-base64: ${RBAC_AES_KEY_BASE64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    blind-index-key-base64: ${RBAC_BLIND_KEY_BASE64:YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk=}
+    mac-key-version: hmac-v1
+    row-hmac-key-base64: ${RBAC_ROW_HMAC_KEY_BASE64:OTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE=}
+  jwt:
+    issuer: ${RBAC_JWT_ISSUER:https://identity.rbac3.xmu.edu.cn}
+    kid: ${RBAC_JWT_KID:rbac3-rs256-v1}
+    ttl-seconds: ${RBAC_JWT_TTL_SECONDS:7200}

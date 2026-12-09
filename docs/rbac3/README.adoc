@@ -1,0 +1,51 @@
+= 第三阶段（RBAC3）文档索引与架构冻结基线（对齐成绩办法 V8 与 course-project-mgt）
+:lang: zh-CN
+:toc:
+:toc-title: 目录
+:toclevels: 2
+:sectnums:
+
+更新日期：2026-12-08（对齐 `OOAD_Grading_2026(8).pdf` 七项硬指标、`course-project-mgt` 真实源码契约与评审决议冻结版） · 厦门大学面向对象分析与设计课程设计（3-1 组）
+
+== 冻结版核心文档套件（五件套）
+
+[cols="1,1,3",options="header"]
+|===
+|文档 |当前冻结版本 |定位与核心内容
+
+|link:requirements.adoc[requirements.adoc]
+|v4.0（2026-12-08）
+|权威需求规格基线：26 项外部可观测功能需求（新增 `LOG-01` MongoDB 日志中心）+ 6 项非功能需求（共 32 项稳定需求 ID），完整对齐成绩办法 V8 七项强制要求与 `course-project-mgt` 外部契约。
+
+|link:overview-design.adoc[overview-design.adoc]
+|v2.0（2026-12-08）
+|权威概要设计基线：统一 `structured` / `ddd` / `fullpower`（满血模型）三套后端与 `fullpower` 专属 9 个 WebFlux+R2DBC 高频只读端点、四维范式对比、OCP `ConstraintEvaluatorRegistry`、三级作用域并发锁、Spring Cache + 角色闭包增量失效、Spring Data MongoDB 日志架构与 A01–A12 冻结清单。
+
+|link:database-rbac3-final.adoc[database-rbac3-final.adoc]
+|v2.0（2026-12-08）
+|多存储最终物理与逻辑决议：**20 张权威关系表（26 条逻辑外键）** + **3 个 MongoDB 日志集合** + **Redis（Spring Cache + 作用域快照）键空间**，含 `sys_audit_log` 外部 `term_id`/`course_id`/`class_id` 扩展与三表 `HMAC-SHA256` 规范。
+
+|link:design-examples.adoc[design-examples.adoc]
+|v2.0（2026-12-08）
+|编码与审查一页核对正反例集（10 组）：覆盖外部无包裹契约、OCP 策略注册表、BCrypt 72 字节 + AES-GCM + 三表 HMAC、消除控制耦合、AOP `@Order`、三级并发锁、Spring Cache 增量失效、MongoDB 脱敏日志、FullPower 端口注入与 `reattachCollaborators`、满血专属 WebFlux+R2DBC。
+
+|link:openapi-rbac3.yaml[openapi-rbac3.yaml]
+|v2.0.0（OpenAPI 3.1.0）
+|可直接驱动前后端与契约测试开发的权威接口定义（54 条路径、73 个 HTTP 操作、29 个 Schema），外部 `/auth/*` 与 `course-project-mgt` `@HttpExchange` record 字节级对齐。
+
+|link:showcase-review-guide.adoc[showcase-review-guide.adoc]
+|v2.0（2026-12-09）
+|两条非 MVP 代表全栈链路（前端 `rbac-web` -> `CloneFactory` API -> `structured` / `ddd` / `fullpower` / `WebFlux+R2DBC` -> `Spring Cache` + 作用域 Redis -> 20 表关系库 + 3 集合 MongoDB）的人工代码审查走查指南与一键验证命令。
+|===
+
+== 固定需求编号清单（共 32 项：26 项外部功能需求 + 6 项非功能需求）
+
+* *A. 业务系统、认证与个人会话（6 项）*：`ID-01` ～ `ID-06`
+* *B. 组织架构与部门角色准入（4 项）*：`ORG-01` ～ `ORG-04`
+* *C. 全局角色、跨系统授权与角色继承（5 项）*：`ROLE-01` ～ `ROLE-05`
+* *D. RBAC2 六类约束配置（OCP）与会话角色切换（3 项）*：`CON-01`（`USER_ROLE` 三类 7 种 `scope`）、`CON-02`（`ROLE_PERMISSION` 三类 4 种 `scope`）、`SES-01`
+* *E. UI 权限树与受控 API 映射界面维护（2 项）*：`RES-01` ～ `RES-02`
+* *F. 鉴权模拟、操作审计与 MongoDB 日志中心（3 项）*：`AUTHZ-01`、`AUD-01`、`LOG-01`
+* *G. 外部业务系统接入契约（3 项）*：`EXT-01` ～ `EXT-03`
+* *H. 管理前端交互与权限拦截（4 项）*：`UI-01` ～ `UI-04`
+* *非功能需求（6 项）*：`NFR-01` ～ `NFR-06`

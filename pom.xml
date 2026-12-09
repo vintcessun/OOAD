@@ -25,6 +25,7 @@
         <module>rbac-structured</module>
         <module>rbac-ddd</module>
         <module>rbac-gateway</module>
+        <module>rbac-center</module>
     </modules>
 
     <properties>

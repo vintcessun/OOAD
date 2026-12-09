@@ -1,0 +1,21 @@
+server:
+  port: ${REACTIVE_SERVER_PORT:8082}
+
+spring:
+  main:
+    web-application-type: reactive
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.sql.init.SqlInitializationAutoConfiguration
+  r2dbc:
+    url: ${SPRING_R2DBC_URL:r2dbc:h2:mem:///rbac3_shared}
+    username: ${SPRING_R2DBC_USERNAME:sa}
+    password: ${SPRING_R2DBC_PASSWORD:}
+
+app:
+  backend-strategy: fullpower
+  bootstrap:
+    enabled: false

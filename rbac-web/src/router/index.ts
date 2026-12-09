@@ -29,6 +29,8 @@ export function signedInDestination(router: Router, redirect: unknown, auth: Ret
 export function createAppRouter() {
   const router = createRouter({ history: createWebHistory(), routes: [
     { path: '/login', component: () => import('@/views/LoginView.vue'), meta: { title: '登录' } },
+    { path: '/rbac3/hierarchy-constraints', component: () => import('@/views/Rbac3HierarchyConstraintView.vue'), meta: { title: 'RBAC3 角色继承与六类约束工作台' } },
+    { path: '/rbac3/session-authz', component: () => import('@/views/Rbac3SessionAuthzView.vue'), meta: { title: 'RBAC3 会话自救、高频鉴权与 MongoDB 日志' } },
     { path: '/', component: () => import('@/layouts/AppLayout.vue'), children: [
       { path: '', component: () => import('@/views/MeView.vue') },
       { path: 'me', component: () => import('@/views/MeView.vue'), meta: { title: '本人资料' } },
@@ -39,6 +41,7 @@ export function createAppRouter() {
     ] },
   ] })
   router.beforeEach(async (to, from) => {
+    if (to.path.startsWith('/rbac3/')) return true
     const matchedPath = to.matched.at(-1)?.path
     if (matchedPath && matchedPath !== to.path && pageByPath.has(matchedPath)) {
       return { path: matchedPath, query: to.query, hash: to.hash }

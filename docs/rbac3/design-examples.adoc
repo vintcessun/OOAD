@@ -1,0 +1,244 @@
+= RBAC3 设计正反例集（对照成绩办法 V8、spring-fundamentals 与 course-project-mgt）
+:doctype: article
+:lang: zh-CN
+:toc:
+:toc-title: 目录
+:toclevels: 2
+:sectnums:
+:icons: font
+:source-highlighter: rouge
+
+版本 2.0（对齐成绩办法 V8 七项硬指标、FullPower 满血模型、OCP 约束引擎与 MongoDB/Spring Cache） · 2026-12-08 · 厦门大学面向对象分析与设计课程设计（3-1 组）
+
+== 速查总表（编码与走查一页核对）
+
+本文档结合第二轮现场代码走查红线、《课程成绩计算办法 V8》七项技术硬指标及课程参考仓库（`spring-fundamentals`、`course-project-mgt`，对应仓库 `.agents/skills/`），提炼 **10 组核心设计正反例**。配套文档：link:requirements.adoc[需求规格说明书（v4.0）] · link:overview-design.adoc[概要设计说明书（v2.0）] · link:database-rbac3-final.adoc[最终数据库设计决议（v2.0）] · link:openapi-rbac3.yaml[OpenAPI 3.1 契约]。
+
+[cols="1,2,2,2",options="header"]
+|===
+|主题 |典型反例（严禁出现） |课程规范正例 |对应 Skill 与审查红线
+
+|1. 入口鉴权与外部契约
+|`Service` 重复硬编码查 API 权限；给 `/auth/*` 外部响应乱套 `{data, traceId}` 信封或漏回显 `operationId`
+|外层 `SecurityFilterChain` 守门；`/auth/*` 返回顶层无包裹 JSON 并回显 `{operationId, allowed}` 兼容 `course-project-mgt`
+|`spring-security` + `rbac-code-review-redlines`
+
+|2. RBAC2 约束开闭原则（OCP）
+|在 `ConstraintService` 写百行 `switch (rule.getScope())` 分支，每加一种约束改一遍核心类
+|定义 `ConstraintKey(dimension, kind, scope)` + `ConstraintEvaluator` 策略接口 + `ConstraintEvaluatorRegistry` 自动收集
+|`qiuming-skill` + V8 规则 1（达成 OCP）
+
+|3. 密码学与三表 HMAC 防篡改
+|256 字符密码触发 BCrypt 72 字节静默截断；明文存姓名手机；读取被篡改关系行仍照常放行
+|入口守卫 `UTF-8 <= 72` 字节 + `BCrypt`；`name`/`phone` 用 `AES-256-GCM` + 盲索引；`sys_user`/`sys_user_role`/`sys_role_ui_resource` 强制验签 `HMAC` Fail-closed (`503`)
+|`spring-security` + V8 规则 2
+
+|4. 控制耦合（Control Coupling）
+|`link(..., boolean add)`、`assign(..., boolean revoke)`、`check(..., boolean explain)`
+|按单一动宾意图拆为 `addRoleInheritance` / `removeRoleInheritance`、`assignDirectRole` / `revokeDirectRole`
+|`rbac-code-review-redlines` 红线 1
+
+|5. AOP 与事务代理顺序
+|各写方法末尾复制粘贴审计代码；新建/改名/加边也全表扫最后超管；切面落在事务外
+|`MongoLayerLoggingAspect(@Order(1))` -> `Transaction(@Order(10))` -> `GrantMutationAspect(@Order(20))`，仅缩权标 `checkLastAdmin=true`
+|`spring-aop` + 红线 3
+
+|6. DAO 边界与三级并发锁
+|`Service` 裸拼 JPQL；改角色名或给单用户赋权也锁全局单行 `sys_grant_version`；或跨行加边无锁致并发成环
+|查询谓词全入 Adapter；L1 单行 `@Version`、L2 用户/角色行锁 + `If-Match`、L3 仅全局图与最后超管锁 `sys_grant_version`
+|`spring-data-jpa` + 红线 4/5/6
+
+|7. Spring Cache 与增量缓存失效
+|任何角色微调都递增单一全局 `grantVersion` 导致全校数千在线会话缓存同时雪崩失效
+|目录/用户查询用 `Spring Cache` `@Cacheable` + `afterCommit` 精确 `@CacheEvict`；鉴权快照拼受影响角色 `closureVersion`，改 `R1` 绝不影响 `R2`
+|V8 规则 4/7 + 红线 8
+
+|8. Spring Data MongoDB 日志
+|用同步阻塞无缓冲远程写拖垮业务事务，或把明文密码/Token/手机号打进 MongoDB 日志
+|`structured`/`ddd`/`fullpower` 统一接入 `Spring Data MongoDB`，白名单脱敏 + `traceId` 索引 + TTL 索引，与关系库同事务业务审计边界清晰
+|V8 规则 3/6/7
+
+|9. 单工程三范式与 FullPower 满血模型
+|拆多套工程复制 Controller；叫 `rich` 却不敢注入端口，或把 `JpaRepository` 直接序列化进 Redis
+|`app.backend-strategy: structured \| ddd \| fullpower`；薄 Service 仅管事务转发，`FullPower` 领域对象持 `transient` 专属端口并在加载/缓存恢复时 `reattachCollaborators`
+|`shared-controller-backends` + 课件 `7.1`/`7.6`
+
+|10. 满血专属 WebFlux + R2DBC
+|在 `structured`/`ddd` 也混写 WebFlux，或在响应式 `HandlerFunction` 中调阻塞 JPA / `block()` / Servlet `ThreadLocal`
+|**仅在 `fullpower` 的 9 个高频只读 API** 采用 `RouterFunction` + `HandlerFunction` + `Spring Data R2DBC` + `ReactiveSecurityContextHolder`
+|`reactor-webflux` + V8 规则 5/6
+|===
+
+== 正反例一：入口鉴权外置与上游 `course-project-mgt` 外部契约对齐
+
+=== 反例（门锁装在屋里 + 信封污染导致上游反序列化崩溃）
+
+[source,java]
+----
+// 反例 1：业务 Service 内重复校验当前接口功能权限，且硬编码只有 SUPER_ADMIN 能配 UI-API 映射
+public void updateUiMappings(Principal actor, long opId, Set<Long> uiIds) {
+    if (!actor.hasRole("SUPER_ADMIN")) throw new ForbiddenException(); // 错误：配置映射也是普通可分配权限！
+}
+
+// 反例 2：GET /auth/api-permissions/{operationId} 返回 {"data": {"allowed": true}, "traceId": "..."}
+// 后果：course-project-mgt 的 IdentityApiPermissionResponse(String operationId, boolean allowed)
+// 因顶层无 operationId 直接触发 !Objects.equals(resp.operationId(), operationId) -> 抛 503 服务不可用！
+----
+
+=== 正例（薄入口守门 + 内外契约显式分层）
+
+* 入口 `SecurityFilterChain` / `SecurityWebFilterChain` 统一完成 JWT 验签、撤销核验与 `sys_ui_api_mapping` 路由准入，业务层只校验部门子树、部门准入与当前会话授权上界。
+* `/auth/*` 严格返回顶层无包裹 JSON：`GET /auth/api-permissions/{operationId}` 精确返回 `{"operationId": "CV", "allowed": true}`，`GET /auth/me` 返回目标 `aud` 系统有效 UI 短码与推导出的 `operationId` 并集，零改动打通 `course-project-management`。
+
+== 正反例二：RBAC2 双维度六类约束达成开闭原则（OCP）
+
+=== 反例（违反 OCP 的巨型 `switch` 过程分支）
+
+[source,java]
+----
+// 反例：每增加一种约束子作用域，都要打开核心 Service 修改 switch 分支
+public void checkConstraint(ConstraintRule rule, EvaluationContext ctx) {
+    switch (rule.getScope()) {
+        case "SSD" -> checkSsd(rule, ctx);
+        case "DSD" -> checkDsd(rule, ctx);
+        case "ROLE_HOLDER_COUNT" -> checkHolderCount(rule, ctx);
+        // 新增第 12 种约束必须侵入修改此处！
+    }
+}
+----
+
+=== 正例（`ConstraintKey` + `ConstraintEvaluator` 多态策略注册表）
+
+[source,java]
+----
+public record ConstraintKey(ConstraintDimension dimension, ConstraintKind kind, String scope) {}
+
+public interface ConstraintEvaluator {
+    ConstraintKey supportedKey();
+    void validateDefinition(ConstraintRuleSpec spec);
+    List<ConstraintViolation> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext context);
+}
+
+@Component
+public final class ConstraintEvaluatorRegistry {
+    private final Map<ConstraintKey, ConstraintEvaluator> evaluators;
+
+    public ConstraintEvaluatorRegistry(List<ConstraintEvaluator> discoveredEvaluators) {
+        Map<ConstraintKey, ConstraintEvaluator> map = new HashMap<>();
+        for (ConstraintEvaluator evaluator : discoveredEvaluators) {
+            if (map.putIfAbsent(evaluator.supportedKey(), evaluator) != null) {
+                throw new IllegalStateException("Duplicate ConstraintEvaluator for " + evaluator.supportedKey());
+            }
+        }
+        this.evaluators = Map.copyOf(map);
+    }
+
+    public ConstraintEvaluator getRequired(ConstraintKey key) {
+        ConstraintEvaluator evaluator = evaluators.get(key);
+        if (evaluator == null) {
+            throw new BusinessException(BusinessErrorCode.INVALID_CONSTRAINT_DEFINITION, "未知约束作用域: " + key);
+        }
+        return evaluator;
+    }
+}
+----
+
+新增任何约束规则仅需新增一个 `@Component` 实现类，核心调度与持久化代码零修改。
+
+== 正反例三：BCrypt 72 字节守卫、AES-256-GCM 与三表 HMAC 防篡改
+
+=== 反例
+
+* 允许 200 字符密码直接送入 `BCryptPasswordEncoder`，导致第 73 字节起被静默丢弃；
+* `sys_user.name`、`sys_user.phone` 明文落库；
+* 只在写入时算 `HMAC`，查询或鉴权加载 `sys_user`、`sys_user_role`、`sys_role_ui_resource` 时不验签。
+
+=== 正例
+
+* 入口显式验证 `password.getBytes(UTF_8).length <= 72`；
+* `name`、`phone`、`no` 采用 `AES-256-GCM`（唯一随机 96-bit nonce + AAD 绑定 `subject` 与列名）加密，精确检索走独立密钥 `*_lookup_hmac` 盲索引；
+* `RowIntegrityMacPort` 在每次从 JPA/R2DBC 读取 `sys_user`、`sys_user_role`、`sys_role_ui_resource` 时先验签，失配立即抛出 `503 DATA_INTEGRITY_UNAVAILABLE` 并写入 MongoDB `rbac_security_logs`。
+
+== 正反例四：消除控制耦合（Control Coupling）
+
+=== 反例
+
+[source,java]
+----
+public void linkRole(long seniorId, long juniorId, boolean add) { ... }
+public void manageUserRole(long userId, long roleId, boolean assign) { ... }
+----
+
+=== 正例
+
+拆分为语义单一的公开方法：`addRoleInheritance` / `removeRoleInheritance`、`assignDirectRole` / `revokeDirectRole` / `replaceDirectRoles`、`evaluateAuthorization` / `explainAuthorization`，且首行执行零 I/O Fail-fast 自环/参数校验。
+
+== 正反例五：显式固定 AOP 切面与事务代理 `@Order`
+
+=== 正例
+
+[source,text]
+----
+MongoLayerLoggingAspect(@Order(1))          // 事务外最外层：采集全链路耗时脱敏写 MongoDB
+  -> TransactionInterceptor(order = 10)     // 开启本地关系库 ACID 事务
+       -> GrantMutationAspect(@Order(20))   // 事务内：仅 checkLastAdmin=true 路径查最后超管 + 同事务写 sys_audit_log
+            -> 业务 Service 方法            // afterCommit 钩子：精确失效 Redis 缓存 + 投递 MongoDB 审计视图
+----
+
+== 正反例六：DAO 查询边界与三级作用域并发锁
+
+=== 反例
+
+* 在 `Service` 中拼接 `"e.departmentId in (...)"` JPQL；
+* 改部门名称或给普通用户小王指派教师角色也 `SELECT ... FROM sys_grant_version WHERE id = 1 FOR UPDATE`，把全系统退化为单线程串行。
+
+=== 正例
+
+* 所有 JPQL/SQL 严格封装在 Persistence Adapter 内（ArchUnit 强校验）；
+* L1 普通资料修改仅用 JPA `@Version`；L2 单用户赋权仅锁该 `sys_user` 行（防同一用户并发破 `SSD`）及命中人数上限的目标 `sys_role` 行，角色 UI 赋权使用 `If-Match` + 目标 `sys_role` 锁；L3 仅全局继承图加减边、系统级静态约束启用与超管缩权锁定 `sys_grant_version(id=1)`。
+
+== 正反例七：Spring Cache 读缓存与角色闭包增量失效
+
+=== 反例
+
+缓存键拼入单一全局 `grantVersion`：管理员修改角色 `R1` 的一个按钮，全库所有系统的数千在线用户缓存瞬间全部失效回源。
+
+=== 正例
+
+* 高频目录与用户查询使用 `Spring Cache` `@Cacheable("rbac:user-lookup")` / `@Cacheable("rbac:dept-page")`，在 `afterCommit` 按受影响 `subject` / `departmentId` 精确 `@CacheEvict`；
+* 鉴权快照键拼入会话激活角色的 `activeClosureDigest`（由 `sys_role.closure_version` 汇总），修改 `R1` 仅递增 `R1` 及其启用祖先角色的 `closure_version`，无关角色 `R2` 缓存 100% 保持命中。
+
+== 正反例八：Spring Data MongoDB 结构化日志与脱敏边界
+
+=== 反例
+
+* 只配文本文件日志，未按 V8 要求在 `structured`/`ddd`/`fullpower` 中使用 `Spring Data MongoDB`；
+* 把整个登录请求 DTO（含明文 `password`）直接序列化存入 MongoDB。
+
+=== 正例
+
+三套范式统一通过 `OperationalLogPort`（底层 `MongoTemplate` / `ReactiveMongoTemplate`）写入 `rbac_operation_logs` 与 `rbac_security_logs`，所有载荷先过白名单脱敏器，配置 `(traceId, occurredAt)` 复合索引与 30/180 天 TTL 自动过期索引；本地业务 `SUCCESS` 审计先在关系库 `sys_audit_log` 同事务提交保原子性，再于 `afterCommit` 投递 `rbac_audit_log_views`。
+
+== 正反例九：FullPower 满血模型协作端口注入与缓存重附加（参考课件 `7.6`）
+
+=== 反例（伪满血或把 Spring Bean 序列化进缓存）
+
+* 名字改成 `FullPowerRoleService`，但所有校验和仓储调用仍堆在 `Service` 里，领域对象只有 getter/setter；
+* 或者让满血领域对象直接持有非 `transient` 的 `JpaRepository` 实现类并丢进 Redis 序列化报错。
+
+=== 正例（薄 Service 仅管事务转发 + 领域对象持 `transient` 专属端口 + `reattachCollaborators`）
+
+* `FullPowerRoleService` 只保留 `@Transactional` 与一行转发；
+* `FullPowerRoleCatalogService` 负责集合级创建与分页；
+* `FullPowerRole`、`FullPowerUser`、`FullPowerSession` 持有 `transient` 的 `FullPower*Repository` / `Gateway` / `Provider` 接口，Adapter 在加载或缓存命中返回前统一调用 `reattachCollaborators(...)` 恢复协作能力。
+
+== 正反例十：仅在 FullPower 中用 WebFlux 函数式 + R2DBC 实现高频只读 API
+
+=== 反例
+
+* 在 `structured` 或 `ddd` 中也混入 WebFlux（违反 V8 第 6 条控制变量规则）；
+* 在 WebFlux `HandlerFunction` 中读取 `SecurityContextHolder.getContext()`（`ThreadLocal` 为空或串请求）或调用阻塞 JPA / `.block()` 阻塞 Netty EventLoop。
+
+=== 正例
+
+仅在 `app.backend-strategy=fullpower` 下启动 `RouterFunction<ServerResponse>` 承载 9 个高频只读 API，全程使用 `ReactiveSecurityContextHolder` + `Spring Data R2DBC` + `ReactiveStringRedisTemplate` + `ReactiveMongoTemplate`，`map` 仅做纯内存计算，异步 I/O 统一使用 `flatMap` 组合并由框架订阅。
