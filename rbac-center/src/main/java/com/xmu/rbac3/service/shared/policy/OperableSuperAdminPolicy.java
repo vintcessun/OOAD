@@ -1,48 +1,44 @@
-package com.xmu.rbac3.service.port.policy;
+package com.xmu.rbac3.service.shared.policy;
 
-import com.xmu.rbac3.service.port.constraint.ConstraintEvaluatorRegistry;
+import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintEvaluationContext;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.OperableSuperAdminSnapshot;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.RootAdminCandidateSnapshot;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms.UiNodeSpec;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.OperableSuperAdminSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.RootAdminCandidateSnapshot;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
-import org.springframework.stereotype.Component;
 
 /**
- * 守护系统至少保留一名根部门可正常激活登录的超级管理员（{@code SUPER_ADMIN}）的纯业务底线策略。
- *
- * <p>设计迁移说明：从持久化底座抽离至纯策略层，只对已验签的 {@link OperableSuperAdminSnapshot} 做判定，
- * 供专职 {@code @PreserveOperableSuperAdmin} 切面在缩权或启用冲突约束的事务提交前调用。
+ * 守护系统至少保留一名根部门可正常激活登录的超级管理员（{@code SUPER_ADMIN}）的纯领域底线策略（零 Spring 注解耦合）。
  */
-@Component
-public class OperableSuperAdminPolicy {
+public final class OperableSuperAdminPolicy {
 
-    private final ConstraintEvaluatorRegistry constraintEvaluatorRegistry;
+    private final ConstraintRuleEngine constraintRuleEngine;
 
     /**
-     * 装配动态会话约束评估注册表以验证候选超级管理员能否合法激活登录。
+     * 注入纯契约约束评估引擎以验证候选超级管理员能否合法激活登录。
      *
-     * <p>职责：注入约束评估器注册表，用于验证候选超管的激活角色组合不违反权限中心已启用的动态会话约束。
-     * <p>GRASP：多态（Polymorphism）。通过注册表评估动态约束（DSD / DYNAMIC_CO / SESSION_ROLE_COUNT），保持规则与引擎解耦。
+     * <p>职责：持有约束评估引擎接口，用于验证候选超管的激活角色组合不违反权限中心已启用的动态会话约束。
+     * <p>GRASP：多态（Polymorphism）。通过契约接口评估动态约束（DSD / DYNAMIC_CO / SESSION_ROLE_COUNT），保持策略与具体注册表解耦。
      *
-     * @param constraintEvaluatorRegistry 约束评估器注册表
+     * @param constraintRuleEngine 约束评估引擎契约
      */
-    public OperableSuperAdminPolicy(ConstraintEvaluatorRegistry constraintEvaluatorRegistry) {
-        this.constraintEvaluatorRegistry = constraintEvaluatorRegistry;
+    public OperableSuperAdminPolicy(ConstraintRuleEngine constraintRuleEngine) {
+        this.constraintRuleEngine = Objects.requireNonNull(constraintRuleEngine, "constraintRuleEngine must not be null");
     }
 
     /**
      * 裁决快照中是否至少仍有一名根部门活动用户可在 {@code rbac-center} 合法激活 {@code SUPER_ADMIN} 并通过 {@code LOGIN} 根菜单与动态约束校验。
      *
      * <p>职责：核验 {@code rbac-center} 系统与 {@code SUPER_ADMIN} 角色启用态、顶层 {@code LOGIN} 根菜单有效性，
-     * 以及是否存在至少一名根部门活动用户能通过某个直接角色激活出 {@code SUPER_ADMIN}；否则抛出 {@code 409 LAST_SUPER_ADMIN} 回滚事务。
+     * 以及是否存在至少一名根部门活动用户能通过某个直接角色激活出 {@code SUPER_ADMIN}；否则抛出 {@code LAST_SUPER_ADMIN} 回滚事务。
      * <p>GRASP：信息专家（Information Expert）与高内聚（High Cohesion）。将“可操作超管”的四项充要条件集中在一处纯业务策略内，
      * 不混入 SQL 查询或审计副作用。
      *
@@ -81,7 +77,7 @@ public class OperableSuperAdminPolicy {
                 }
                 ConstraintEvaluationContext dynCtx = new ConstraintEvaluationContext(
                         "rbac-center", snapshot.enabledRoleIds(), Map.of(), Map.of(), Map.of(), Set.of(directRole), closure);
-                if (constraintEvaluatorRegistry.evaluateRules(
+                if (constraintRuleEngine.evaluateRules(
                         snapshot.centerEnabledSwitches(), snapshot.centerRules(), EnforcementPhase.DYNAMIC_SESSION, dynCtx).isEmpty()) {
                     return;
                 }

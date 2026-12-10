@@ -1,13 +1,47 @@
 package com.xmu.rbac3.service.ddd.domain;
 
-import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.SessionActiveRolesResult;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 
 /**
- * DDD 专属用户活动会话与权限快照投影领域仓储接口（按聚合边界独立于账号与外部组织目录仓储）。
+ * DDD 专属用户活动会话与权限快照投影领域仓储接口（零 {@code *UseCase} 应用层 DTO 依赖）。
  */
 public interface DddUserSessionRepository {
+
+    /**
+     * DDD 领域可激活直接角色条目。
+     */
+    record DomainActivatableRole(long id, String code, String name) {
+    }
+
+    /**
+     * DDD 领域动态会话约束提示。
+     */
+    record DomainDynamicConstraintHint(
+            String code,
+            String name,
+            String scope,
+            Integer minCount,
+            Integer maxCount,
+            List<Long> relatedRoleIds
+    ) {
+    }
+
+    /**
+     * DDD 领域会话激活角色与动态约束状态快照。
+     */
+    record DomainSessionActiveRolesSnapshot(
+            long sessionId,
+            long version,
+            boolean conflict,
+            List<String> conflictReasons,
+            List<DomainActivatableRole> activatableRoles,
+            List<Long> activeRoleIds,
+            List<DomainDynamicConstraintHint> dynamicConstraints,
+            List<String> effectivePermissions
+    ) {
+    }
 
     /**
      * 加载目标业务系统的会话激活策略上下文。
@@ -45,13 +79,13 @@ public interface DddUserSessionRepository {
     SessionIdentityProjection loadSessionIdentityProjection(long sessionId, String expectedSystemCode);
 
     /**
-     * 加载当前会话的可激活角色、已激活角色与动态约束提示视图。
+     * 加载当前会话的可激活角色、已激活角色与动态约束提示领域快照。
      *
      * @param sessionId          会话主键 ID
      * @param expectedSystemCode 令牌受众系统编码
-     * @return 会话激活角色与动态约束状态结果
+     * @return 会话激活角色领域快照
      */
-    SessionActiveRolesResult loadSessionActiveRolesView(long sessionId, String expectedSystemCode);
+    DomainSessionActiveRolesSnapshot loadSessionActiveRolesSnapshot(long sessionId, String expectedSystemCode);
 
     /**
      * 加悲观行锁按会话主键加载会话聚合根供激活角色切换使用。
@@ -70,10 +104,10 @@ public interface DddUserSessionRepository {
     Set<Long> loadVerifiedUserDirectRoleIds(long userId);
 
     /**
-     * 持久化会话切换后的直接激活角色集合、推进会话乐观锁版本并返回刷新后的激活角色视图。
+     * 持久化会话切换后的直接激活角色集合、推进会话乐观锁版本并返回刷新后的激活角色领域快照。
      *
      * @param session 已完成激活角色切换校验的会话聚合根
-     * @return 更新后的会话激活角色与有效权限结果
+     * @return 更新后的会话激活角色领域快照
      */
-    SessionActiveRolesResult saveSessionActiveRoles(UserSessionAggregate session);
+    DomainSessionActiveRolesSnapshot saveSessionActiveRoles(UserSessionAggregate session);
 }

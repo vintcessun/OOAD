@@ -1,6 +1,6 @@
 package com.xmu.rbac3.api.log;
 
-import com.xmu.rbac3.api.common.ApiResponsesAndExceptionAdvice.AdminEnvelope;
+import com.xmu.rbac3.api.common.AdminEnvelope;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.log.OperationalLogPort;

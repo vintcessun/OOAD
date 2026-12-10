@@ -1,22 +1,47 @@
 package com.xmu.rbac3.service.ddd.domain;
 
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
-import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.RoleSystemGrantViewResult;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
 import java.util.List;
 import java.util.Set;
 
 /**
- * DDD 专属全局角色继承图与角色跨系统赋权领域仓储接口。
- *
- * <p>设计边界（落实审查项 #1 与 #2）：
- * <ul>
- *   <li>与约束规则仓储按聚合边界拆分，避免宽泛仓储接口；</li>
- *   <li>只提供聚合加载/保存及供领域/策略层使用的不可变快照（{@link SystemUiGrantSnapshot}、{@link GlobalStaticComplianceSnapshot}），
- *       仓储适配器绝不直接裁决授权上界或静态约束违规。</li>
- * </ul>
+ * DDD 专属全局角色继承图与角色跨系统赋权领域仓储接口（零 {@code *UseCase} 应用层 DTO 依赖）。
  */
 public interface DddRoleHierarchyRepository {
+
+    /**
+     * DDD 领域角色系统赋权树节点溯源快照。
+     */
+    record DomainUiGrantNode(
+            long id,
+            Long parentId,
+            String type,
+            String code,
+            String labelZh,
+            String status,
+            boolean protectedCore,
+            boolean directGranted,
+            boolean effective,
+            List<List<String>> provenancePaths
+    ) {
+    }
+
+    /**
+     * DDD 领域角色系统完整赋权与溯源快照（由应用服务映射为公共用例结果）。
+     */
+    record DomainRoleSystemGrantSnapshot(
+            long roleId,
+            String roleCode,
+            String roleName,
+            String systemCode,
+            String strongVersionTag,
+            Set<Long> directUiResourceIds,
+            Set<Long> effectiveUiResourceIds,
+            Set<String> derivedApiOperationIds,
+            List<DomainUiGrantNode> uiTree
+    ) {
+    }
 
     /**
      * 获取 L3 全局角色继承图事务协调悲观锁（串行化并发双向加边，阻断成环 Write Skew）。
@@ -31,14 +56,14 @@ public interface DddRoleHierarchyRepository {
     RoleHierarchyGraph loadGlobalGraph();
 
     /**
-     * 加载全部启用业务系统的 UI 树与角色直接授权快照列表，供应用层委托上界策略做纯内存增量核对。
+     * 加载全部启用业务系统的 UI 树与角色直接授权快照列表。
      *
      * @return 启用业务系统的 UI 赋权快照列表
      */
     List<SystemUiGrantSnapshot> loadEnabledSystemUiGrantSnapshots();
 
     /**
-     * 加载全局静态用户-角色约束与各启用系统角色-权限约束的评估快照，供纯业务合规策略裁决。
+     * 加载全局静态用户-角色约束与各启用系统角色-权限约束的评估快照。
      *
      * @return 经三表 HMAC 验签的全局静态合规快照
      */
@@ -72,22 +97,22 @@ public interface DddRoleHierarchyRepository {
     RoleSystemGrantAggregate loadRoleSystemGrantForUpdate(long roleId, String systemCode);
 
     /**
-     * 加载指定角色在目标业务系统的完整赋权、有效推导与菱形多路径溯源只读视图。
+     * 加载指定角色在目标业务系统的完整赋权、有效推导与菱形多路径溯源领域快照。
      *
      * @param roleId     角色主键 ID
      * @param systemCode 目标业务系统编码
-     * @return 角色系统赋权与溯源视图
+     * @return 角色系统赋权与溯源领域快照
      */
-    RoleSystemGrantViewResult loadRoleSystemGrantView(long roleId, String systemCode);
+    DomainRoleSystemGrantSnapshot loadRoleSystemGrantSnapshot(long roleId, String systemCode);
 
     /**
      * 持久化替换后的角色系统直接 UI 授权集合（逐行生成关系 HMAC-SHA256 签名）并递增受影响祖先角色的 {@code closure_version}。
      *
      * @param aggregate           已完成领域不变量校验的授权聚合根
      * @param affectedAncestorIds 受影响需推进闭包版本的自身及祖先角色 ID 集合
-     * @return 保存后的最新角色系统赋权与新 {@code ETag} 视图
+     * @return 保存后的最新角色系统赋权领域快照
      */
-    RoleSystemGrantViewResult saveReplacedRoleSystemGrants(
+    DomainRoleSystemGrantSnapshot saveReplacedRoleSystemGrants(
             RoleSystemGrantAggregate aggregate,
             Set<Long> affectedAncestorIds);
 }

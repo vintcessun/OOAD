@@ -1,15 +1,15 @@
-package com.xmu.rbac3.service.port.policy;
+package com.xmu.rbac3.service.shared.policy;
 
-import com.xmu.rbac3.service.port.constraint.ConstraintEvaluatorRegistry;
+import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintEvaluationContext;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintViolationDetail;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.SystemStaticConstraintSnapshot;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.UserDirectRoleSnapshot;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SystemStaticConstraintSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.UserDirectRoleSnapshot;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -17,37 +17,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.springframework.stereotype.Component;
 
 /**
- * RBAC2 全局静态用户-角色约束与多系统角色-权限约束的纯业务合规裁决策略。
- *
- * <p>设计迁移说明：原实现将快照读取与业务抛错混合在持久化底座中；现拆分为“持久化加载器读取 {@link GlobalStaticComplianceSnapshot}
- * + 本策略类做纯内存规则裁决”，使规则演进不再牵动数据访问层。
+ * RBAC2 全局静态用户-角色约束与多系统角色-权限约束的纯领域合规裁决策略（仅依赖 {@link ConstraintRuleEngine} 契约，零 Spring 注解耦合）。
  */
-@Component
-public class StaticConstraintCompliancePolicy {
+public final class StaticConstraintCompliancePolicy {
 
-    private final ConstraintEvaluatorRegistry constraintEvaluatorRegistry;
+    private final ConstraintRuleEngine constraintRuleEngine;
 
     /**
-     * 装配多态约束评估器注册表。
+     * 注入纯契约约束评估引擎接口。
      *
-     * <p>职责：持有开放扩展的 RBAC2 约束评估器分派中心，供静态变更阶段执行规则核验。
-     * <p>GRASP：多态（Polymorphism）与保护变化（Protected Variations）。策略自身不按 {@code scope} 硬编码分支，
-     * 新增第 12 种约束子作用域时本类无需改动。
+     * <p>职责：持有开放扩展的 RBAC2 约束评估契约，供静态变更阶段执行规则核验。
+     * <p>GRASP：多态（Polymorphism）与保护变化（Protected Variations）。策略自身不按 {@code scope} 硬编码分支，亦不耦合具体注册表类。
      *
-     * @param constraintEvaluatorRegistry 约束评估器注册表
+     * @param constraintRuleEngine 约束评估引擎契约
      */
-    public StaticConstraintCompliancePolicy(ConstraintEvaluatorRegistry constraintEvaluatorRegistry) {
-        this.constraintEvaluatorRegistry = constraintEvaluatorRegistry;
+    public StaticConstraintCompliancePolicy(ConstraintRuleEngine constraintRuleEngine) {
+        this.constraintRuleEngine = Objects.requireNonNull(constraintRuleEngine, "constraintRuleEngine must not be null");
     }
 
     /**
      * 基于候选角色继承邻接表与可选的单角色直接 UI 授权覆写，裁决全部启用系统是否满足静态约束与角色-权限约束。
      *
      * <p>职责：在纯内存快照上计算各用户的有效角色闭包、各角色的静态持有人集合及各系统角色有效 UI 集合，
-     * 委托 {@link ConstraintEvaluatorRegistry} 执行 {@link EnforcementPhase#STATIC_MUTATION} 校验；一旦违规立即抛出指定业务错误码。
+     * 委托 {@link ConstraintRuleEngine} 执行 {@link EnforcementPhase#STATIC_MUTATION} 校验；一旦违规立即抛出指定业务错误码。
      * <p>GRASP：信息专家（Information Expert）与高内聚（High Cohesion）。围绕不可变快照一次性完成闭包推导与合规判定，
      * 不掺杂任何数据库查询、行锁或缓存失效副作用。
      *
@@ -106,7 +100,7 @@ public class StaticConstraintCompliancePolicy {
                     roleEffectiveUi,
                     Set.of(),
                     Set.of());
-            List<ConstraintViolationDetail> violations = constraintEvaluatorRegistry.evaluateRules(
+            List<ConstraintViolationDetail> violations = constraintRuleEngine.evaluateRules(
                     system.enabledSwitchCategories(), system.rules(), EnforcementPhase.STATIC_MUTATION, evalCtx);
             if (!violations.isEmpty()) {
                 ConstraintViolationDetail first = violations.get(0);

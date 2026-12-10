@@ -2,6 +2,7 @@ package com.xmu.rbac3.infrastructure.aop;
 
 import com.xmu.rbac3.infrastructure.aop.TransactionScopedMutationAuditRecorder.MutationAuditPayload;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.TransactionalAuditPersistenceSupport;
+import com.xmu.rbac3.service.port.log.GrantMutation;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -12,12 +13,8 @@ import org.springframework.stereotype.Component;
 /**
  * 事务内（{@code @Order(20)}，严格运行在 {@code TransactionInterceptor(order = 10)} 内部）的业务写操作本地审计切面。
  *
- * <p>设计整改说明（落实审查红线 3 及审查项 C04、H01、H03）：
- * <ol>
- *   <li>切面职责严格收敛为“同事务写 {@code sys_audit_log} {@code SUCCESS} 审计并注册提交后 MongoDB 视图投影”，不再通过布尔开关混入超管检查；</li>
- *   <li>通过受生命周期托管的 {@link TransactionScopedMutationAuditRecorder} 读取显式登记的必填审计载荷，杜绝残缺 {@code null} 目标 ID 审计；</li>
- *   <li>写审计不再附带无条件清空系统元数据缓存的副作用。</li>
- * </ol>
+ * <p>依赖方向说明：切面（{@code infrastructure.aop}）单向依赖契约层注解 {@link GrantMutation}（{@code service.port.log}），
+ * 业务层与领域层零反向依赖基础设施切面包。
  */
 @Aspect
 @Component

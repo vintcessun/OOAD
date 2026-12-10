@@ -1,5 +1,6 @@
 package com.xmu.rbac3.service.fullpower.reactive;
 
+import com.xmu.rbac3.service.fullpower.application.FullPowerIdentitySessionService;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerUserSession;
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.ApiPermissionCheckResult;
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.ApiPermissionListResult;
@@ -15,45 +16,39 @@ import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.reactive.ReactiveHighFrequencyQueryUseCase;
 import com.xmu.rbac3.service.port.security.OperatorContext;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
-import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 /**
- * {@code fullpower} 专属响应式高频查询服务（全程非阻塞 {@link Mono} 流水线，复用满血 {@link FullPowerUserSession} 的纯快照读领域行为）。
- *
- * <p>设计整改说明（消除审查项 #2 与 H02）：
- * 按消费者隔离满血账号与会话的窄端口后，{@link FullPowerUserSession} 的高频只读判定方法直接基于自身已验签快照完成信息专家计算，
- * 本服务仅依赖真实所需的 {@link FullPowerReactiveReadPort}，彻底消除了原 {@code ReadOnlyReactivePersistenceGuard} 全部方法抛
- * {@code UnsupportedOperationException} 的里氏替换违例。
+ * {@code fullpower} 专属响应式高频查询服务（全程非阻塞 {@link Mono} 流水线，零基础设施依赖，复用满血 {@link FullPowerUserSession} 的纯领域行为）。
  */
-@Service
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
-@ConditionalOnProperty(name = "app.backend-strategy", havingValue = "fullpower")
 public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQueryUseCase {
 
     private final FullPowerReactiveReadPort reactiveReadPort;
+    private final FullPowerReactiveSessionPort reactiveSessionPort;
 
     /**
-     * 装配响应式 R2DBC + Reactive Redis 窄只读网关。
+     * 装配响应式 R2DBC 只读数据端口与满血会话恢复端口。
      *
-     * <p>职责：仅注入响应式读平面真实调用的只读协作接口，零阻塞写端口、零占位异常假桩。
-     * <p>GRASP：低耦合（Low Coupling）与保护变化（Protected Variations）。保持非阻塞查询链干净遵守 LSP 与接口隔离原则。
+     * <p>职责：仅注入响应式读平面真实调用的只读协作契约，零阻塞写端口、零基础设施实现反向依赖。
+     * <p>GRASP：低耦合（Low Coupling）与保护变化（Protected Variations）。
      *
-     * @param reactiveReadPort 响应式窄只读协作端口
+     * @param reactiveReadPort    响应式 R2DBC 窄只读数据端口
+     * @param reactiveSessionPort 响应式满血会话加载与策略推导端口
      */
-    public FullPowerReactiveQueryService(FullPowerReactiveReadPort reactiveReadPort) {
+    public FullPowerReactiveQueryService(
+            FullPowerReactiveReadPort reactiveReadPort,
+            FullPowerReactiveSessionPort reactiveSessionPort) {
         this.reactiveReadPort = reactiveReadPort;
+        this.reactiveSessionPort = reactiveSessionPort;
     }
 
     /**
-     * 响应式读取当前满血会话对象并调用 {@link FullPowerUserSession#toCurrentIdentity()} 产出 {@code GET /auth/me} 合并权限视图。
+     * 响应式读取当前满血会话对象并调用 {@link FullPowerUserSession#mergedEffectivePermissions()} 产出 {@code GET /auth/me} 合并权限视图。
      *
-     * <p>职责：构建非阻塞单元素 {@link Mono} 流，缺失认证上下文时经 {@code switchIfEmpty} 发出 401。
+     * <p>职责：构建非阻塞单元素 {@link Mono} 流，在应用边界将纯领域会话映射为公共结果。
      * <p>GRASP：信息专家（Information Expert）。与 MVC 平面共用同一满血会话领域方法计算权限并集。
      *
      * @return 当前身份与有效权限并集单元素流
@@ -61,22 +56,31 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
     @Override
     public Mono<CurrentIdentityResult> getCurrentIdentityReactive() {
         return loadCurrentSessionReactive()
-                .map(FullPowerUserSession::toCurrentIdentity);
+                .map(s -> new CurrentIdentityResult(
+                        s.subject(),
+                        s.effectiveRoleCodes(),
+                        s.mergedEffectivePermissions()));
     }
 
     /**
      * 响应式返回当前满血会话在受众业务系统获准调用的全部后端 API {@code operationId}。
+     *
+     * <p>职责：将满血会话有效 API 列表包装为 {@link ApiPermissionListResult}。
+     * <p>GRASP：间接（Indirection）。
      *
      * @return 当前有效 API 操作列表单元素流
      */
     @Override
     public Mono<ApiPermissionListResult> listCurrentApiPermissionsReactive() {
         return loadCurrentSessionReactive()
-                .map(FullPowerUserSession::toApiPermissionList);
+                .map(s -> new ApiPermissionListResult(s.effectiveApiOperationIds()));
     }
 
     /**
      * 响应式判定当前满血会话能否调用指定后端 API {@code operationId}，并原样回显该标识。
+     *
+     * <p>职责：委托满血会话对象 {@link FullPowerUserSession#isApiOperationAllowed} 执行零 I/O Fail-closed 判定。
+     * <p>GRASP：信息专家（Information Expert）。
      *
      * @param operationId 待校验的后端 API 操作唯一标识
      * @return API 权限判定结果单元素流
@@ -87,11 +91,15 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
             return Mono.error(new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "operationId 不能为空"));
         }
         return loadCurrentSessionReactive()
-                .map(session -> session.evaluateApiPermission(operationId));
+                .map(session -> new ApiPermissionCheckResult(
+                        operationId, session.isApiOperationAllowed(operationId)));
     }
 
     /**
      * 响应式判定当前满血会话是否拥有受众业务系统指定的有效 UI 权限短码。
+     *
+     * <p>职责：委托满血会话对象 {@link FullPowerUserSession#isUiPermissionAllowed} 执行零 I/O UI 权限判定。
+     * <p>GRASP：信息专家（Information Expert）。
      *
      * @param permissionCode 待核验的 UI 权限短码
      * @return UI 权限判定结果单元素流
@@ -102,18 +110,23 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
             return Mono.error(new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "permission 不能为空"));
         }
         return loadCurrentSessionReactive()
-                .map(session -> session.evaluateUiPermission(permissionCode));
+                .map(session -> new UiPermissionCheckResult(
+                        permissionCode, session.isUiPermissionAllowed(permissionCode)));
     }
 
     /**
      * 响应式读取当前满血会话的可激活直接角色、已激活角色与动态约束状态（{@code SES-01}）。
+     *
+     * <p>职责：经 R2DBC 补齐角色与约束提示快照并在应用边界转换为 {@link SessionActiveRolesResult}。
+     * <p>GRASP：保护变化（Protected Variations）。
      *
      * @return 会话激活角色与动态约束状态单元素流
      */
     @Override
     public Mono<SessionActiveRolesResult> getSessionActiveRolesReactive() {
         return loadCurrentSessionReactive()
-                .flatMap(reactiveReadPort::buildSessionActiveRolesViewReactive);
+                .flatMap(reactiveReadPort::buildSessionActiveRolesSnapshotReactive)
+                .map(FullPowerIdentitySessionService::toActiveRolesResult);
     }
 
     /**
@@ -159,18 +172,18 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
     }
 
     /**
-     * 从当前响应式安全上下文提取操作者，并经只读网关恢复满血会话对象。
+     * 从当前响应式安全上下文提取操作者，并经响应式会话端口恢复满血会话对象。
      *
      * @return 当前满血会话对象单元素流
      */
     private Mono<FullPowerUserSession> loadCurrentSessionReactive() {
         return requireCurrentReactiveOperator()
-                .flatMap(actor -> reactiveReadPort.loadFullPowerSessionReactive(
+                .flatMap(actor -> reactiveSessionPort.loadFullPowerSessionReactive(
                         actor.sessionId(), actor.audienceSystemCode()));
     }
 
     /**
-     * 从 {@link ReactiveSecurityContextHolder} 非阻塞提取当前已认证操作者上下文，未登录时发出 {@code 401 UNAUTHENTICATED}。
+     * 从 {@link ReactiveSecurityContextHolder} 非阻塞提取当前已认证操作者上下文，未登录时发出 {@code UNAUTHENTICATED}。
      *
      * @return 当前操作者上下文单元素流
      */

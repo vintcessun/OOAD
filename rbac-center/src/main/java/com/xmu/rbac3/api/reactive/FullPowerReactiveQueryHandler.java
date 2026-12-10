@@ -7,27 +7,18 @@ import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.reactive.ReactiveHighFrequencyQueryUseCase;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
-import org.springframework.web.reactive.function.server.RouterFunction;
-import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 
 /**
- * {@code fullpower} 范式专属的 {@code Spring WebFlux} 函数式路由（{@link RouterFunction}）与高频只读处理器集合。
+ * {@code fullpower} 范式专属的 {@code Spring WebFlux} 高频只读请求处理器（与路由声明 {@link FullPowerReactiveRouterConfig} 职责分离）。
  *
  * <p>严格遵守包依赖边界：仅依赖 {@code service.port.*} 公共入站契约与令牌公钥端口，零基础设施耦合；
  * 所有响应与 Servlet MVC 平面保持字节级 JSON 契约一致。
  */
-@Configuration
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
-@ConditionalOnProperty(name = "app.backend-strategy", havingValue = "fullpower")
-public class FullPowerReactiveRouterAndHandlers {
+public class FullPowerReactiveQueryHandler {
 
     private final ReactiveHighFrequencyQueryUseCase reactiveQueryUseCase;
     private final JwtTokenPort jwtTokenPort;
@@ -35,39 +26,17 @@ public class FullPowerReactiveRouterAndHandlers {
     /**
      * 注入响应式高频查询入站用例与 JWKS 公钥端口。
      *
-     * <p>职责：持有非阻塞查询契约与公钥输出端口。
-     * <p>GRASP：控制器（Controller）与低耦合（Low Coupling）。通过函数式路由将 HTTP 请求无阻塞映射至响应式数据流。
+     * <p>职责：持有非阻塞查询契约与公钥输出端口，负责参数提取与 {@link ServerResponse} 序列化封装。
+     * <p>GRASP：控制器（Controller）与高内聚（High Cohesion）。专职承担 WebFlux 请求参数解析与响应编组，不混杂路由表注册配置。
      *
      * @param reactiveQueryUseCase 响应式高频只读入站用例
      * @param jwtTokenPort         RS256 JWT 公钥集端口
      */
-    public FullPowerReactiveRouterAndHandlers(
+    public FullPowerReactiveQueryHandler(
             ReactiveHighFrequencyQueryUseCase reactiveQueryUseCase,
             JwtTokenPort jwtTokenPort) {
         this.reactiveQueryUseCase = reactiveQueryUseCase;
         this.jwtTokenPort = jwtTokenPort;
-    }
-
-    /**
-     * 声明 {@code fullpower} 响应式平面全部高频只读端点的函数式路由表。
-     *
-     * <p>职责：统一绑定 JWKS 公钥、当前身份、API/UI 权限判定、会话激活角色与组织目录查询端点。
-     *
-     * @return WebFlux 函数式路由表 Bean
-     */
-    @Bean
-    public RouterFunction<ServerResponse> fullPowerHighFrequencyReadRouter() {
-        return RouterFunctions.route()
-                .GET("/.well-known/jwks.json", this::handleJwks)
-                .GET("/auth/me", this::handleCurrentIdentity)
-                .GET("/auth/api-permissions", this::handleListApiPermissions)
-                .GET("/auth/api-permissions/{operationId}", this::handleCheckApiPermission)
-                .GET("/auth/permissions/{permission}", this::handleCheckUiPermission)
-                .GET("/auth/session/active-roles", this::handleGetSessionActiveRoles)
-                .GET("/auth/departments", this::handleListDepartments)
-                .GET("/auth/departments/{departmentId}/users", this::handleListDepartmentUsers)
-                .GET("/auth/users/{userId}", this::handleLookupUserBySubject)
-                .build();
     }
 
     /**
@@ -76,7 +45,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleJwks(ServerRequest request) {
+    public Mono<ServerResponse> handleJwks(ServerRequest request) {
         return ServerResponse.ok()
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(jwtTokenPort.publicJwks());
@@ -88,7 +57,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleCurrentIdentity(ServerRequest request) {
+    public Mono<ServerResponse> handleCurrentIdentity(ServerRequest request) {
         return reactiveQueryUseCase.getCurrentIdentityReactive()
                 .flatMap(res -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(res));
     }
@@ -99,7 +68,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleListApiPermissions(ServerRequest request) {
+    public Mono<ServerResponse> handleListApiPermissions(ServerRequest request) {
         return reactiveQueryUseCase.listCurrentApiPermissionsReactive()
                 .flatMap(res -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(res));
     }
@@ -110,7 +79,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleCheckApiPermission(ServerRequest request) {
+    public Mono<ServerResponse> handleCheckApiPermission(ServerRequest request) {
         String operationId = request.pathVariable("operationId");
         return reactiveQueryUseCase.checkCurrentApiPermissionReactive(operationId)
                 .flatMap(res -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(res));
@@ -122,7 +91,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleCheckUiPermission(ServerRequest request) {
+    public Mono<ServerResponse> handleCheckUiPermission(ServerRequest request) {
         String permission = request.pathVariable("permission");
         return reactiveQueryUseCase.checkCurrentUiPermissionReactive(permission)
                 .flatMap(res -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(res));
@@ -134,7 +103,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleGetSessionActiveRoles(ServerRequest request) {
+    public Mono<ServerResponse> handleGetSessionActiveRoles(ServerRequest request) {
         return reactiveQueryUseCase.getSessionActiveRolesReactive()
                 .flatMap(res -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(res));
     }
@@ -145,7 +114,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleListDepartments(ServerRequest request) {
+    public Mono<ServerResponse> handleListDepartments(ServerRequest request) {
         Long parentId = parseOptionalLong(request.queryParam("parentId"), "parentId");
         String keyword = request.queryParam("keyword").orElse(null);
         int page = parseIntOrDefault(request.queryParam("page"), 1, "page");
@@ -161,7 +130,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleListDepartmentUsers(ServerRequest request) {
+    public Mono<ServerResponse> handleListDepartmentUsers(ServerRequest request) {
         long departmentId = parseRequiredLong(request.pathVariable("departmentId"), "departmentId");
         String keyword = request.queryParam("keyword").orElse(null);
         int page = parseIntOrDefault(request.queryParam("page"), 1, "page");
@@ -177,7 +146,7 @@ public class FullPowerReactiveRouterAndHandlers {
      * @param request WebFlux 请求对象
      * @return 200 JSON 响应流
      */
-    private Mono<ServerResponse> handleLookupUserBySubject(ServerRequest request) {
+    public Mono<ServerResponse> handleLookupUserBySubject(ServerRequest request) {
         String subject = request.pathVariable("userId");
         return reactiveQueryUseCase.lookupUserBySubjectReactive(subject)
                 .flatMap(res -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(res));

@@ -80,7 +80,7 @@ public final class Rbac2ConstraintContracts {
         /**
          * 提取本规则对应的多态分派复合键 {@link ConstraintKey}。
          *
-         * <p>职责：供 {@link ConstraintEvaluatorRegistry} 按键查找匹配的策略评估器。
+         * <p>职责：供 {@link ConstraintRuleEngine} 按键查找匹配的策略评估器。
          * <p>GRASP：信息专家（Information Expert）。
          *
          * @return 三元约束分派键
@@ -117,7 +117,7 @@ public final class Rbac2ConstraintContracts {
     /**
      * 满足开闭原则（OCP）的 RBAC2 约束多态策略接口。
      *
-     * <p>新增任意约束子类型只需新增一个实现本接口的 Spring Bean，{@link ConstraintEvaluatorRegistry} 自动完成发现与分派。
+     * <p>新增任意约束子类型只需新增一个实现本接口的策略对象，{@link ConstraintRuleEngine} 自动完成发现与分派。
      */
     public interface ConstraintEvaluator {
 

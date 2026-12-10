@@ -1,4 +1,4 @@
-package com.xmu.rbac3.infrastructure.aop;
+package com.xmu.rbac3.service.port.log;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -6,10 +6,10 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 声明式写事务本地审计收尾注解（落实审查红线 3 与 C04 整改：专职负责同事务写 {@code sys_audit_log}，不含任何布尔流程控制开关）。
+ * 声明式写事务本地审计收尾契约注解（位于 {@code service.port.log} 契约层，消除业务层向 {@code infrastructure.aop} 的反向依赖）。
  *
- * <p>涉及缩权、删继承边或启用冲突约束而需要守护最后一位有效 {@code SUPER_ADMIN} 的写用例，
- * 应显式叠加独立注解 {@link PreserveOperableSuperAdmin}，不再通过本注解的布尔属性切换切面分支。
+ * <p>专职声明当前写用例需在同事务提交前落盘 {@code sys_audit_log}，不含任何布尔流程控制开关；
+ * 涉及缩权、删继承边或启用冲突约束而需要守护最后一位有效 {@code SUPER_ADMIN} 的写用例，应显式叠加 {@link PreserveOperableSuperAdmin}。
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

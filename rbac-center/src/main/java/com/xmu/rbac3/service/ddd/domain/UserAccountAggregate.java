@@ -3,14 +3,16 @@ package com.xmu.rbac3.service.ddd.domain;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.PasswordCryptoPort;
+import com.xmu.rbac3.service.shared.model.AccountStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 
 /**
  * DDD 领域聚合根：用户账号聚合（{@code UserAccountAggregate}）。
  *
- * <p>封装登录状态准入、锁定截止期校验、BCrypt 口令核验及本人改密同步推进 {@code tokenVersion} 的业务不变量，零框架依赖。
+ * <p>封装强类型 {@link AccountStatus} 登录状态准入、锁定截止期校验、BCrypt 口令核验及本人改密同步推进 {@code tokenVersion} 的业务不变量，零框架与零用例 DTO 依赖。
  */
 public final class UserAccountAggregate {
 
@@ -18,7 +20,7 @@ public final class UserAccountAggregate {
     private final String subject;
     private final String username;
     private String passwordHash;
-    private final String status;
+    private final AccountStatus status;
     private long tokenVersion;
     private final int failedLoginCount;
     private final Instant lockedUntil;
@@ -27,14 +29,14 @@ public final class UserAccountAggregate {
     /**
      * 重建用户账号聚合根及其经 HMAC 验签后的直接指派角色集合。
      *
-     * <p>职责：汇聚口令哈希、令牌世代、连续失败锁定状态与直接角色边界。
+     * <p>职责：汇聚口令哈希、令牌世代、强类型状态、连续失败锁定状态与直接角色边界。
      * <p>GRASP：信息专家（Information Expert）。账号状态与令牌世代集中保存在聚合根内，由聚合方法统一维护。
      *
      * @param id                    用户主键 ID
      * @param subject               永久不可变主体标识
      * @param username              登录用户名
      * @param passwordHash          BCrypt 口令哈希
-     * @param status                账号状态（{@code ACTIVE} / {@code SUSPENDED} / {@code DELETED}）
+     * @param status                强类型账号状态枚举
      * @param tokenVersion          当前令牌世代版本号
      * @param failedLoginCount      当前连续登录失败次数
      * @param lockedUntil           锁定截止时间（未锁定为 {@code null}）
@@ -45,7 +47,7 @@ public final class UserAccountAggregate {
             String subject,
             String username,
             String passwordHash,
-            String status,
+            AccountStatus status,
             long tokenVersion,
             int failedLoginCount,
             Instant lockedUntil,
@@ -54,7 +56,7 @@ public final class UserAccountAggregate {
         this.subject = subject;
         this.username = username;
         this.passwordHash = passwordHash;
-        this.status = status;
+        this.status = Objects.requireNonNull(status, "status must not be null");
         this.tokenVersion = tokenVersion;
         this.failedLoginCount = failedLoginCount;
         this.lockedUntil = lockedUntil;
@@ -62,15 +64,15 @@ public final class UserAccountAggregate {
     }
 
     /**
-     * 校验账号处于 {@code ACTIVE} 活动态且未处于连续密码错误锁定期。
+     * 校验账号处于 {@link AccountStatus#ACTIVE} 活动态且未处于连续密码错误锁定期。
      *
-     * <p>职责：在执行高开销 BCrypt 比对前快速拦截停用账号（401）与锁定期账号（423）。
+     * <p>职责：在执行高开销 BCrypt 比对前快速拦截停用账号与锁定期账号。
      * <p>GRASP：信息专家（Information Expert）。账号自身拥有 {@code status} 与 {@code lockedUntil}，是最适合判定准入资格的对象。
      *
      * @param now 当前参考时间戳
      */
     public void assertEligibleForLogin(Instant now) {
-        if (!"ACTIVE".equals(status)) {
+        if (!status.isActive()) {
             throw new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "账号已停用或已注销");
         }
         if (lockedUntil != null && lockedUntil.isAfter(now)) {
@@ -96,7 +98,7 @@ public final class UserAccountAggregate {
      * 执行本人改密领域规则：校验新密码 8–64 字符且 UTF-8 {@code <= 72} 字节、验证旧密码、更新哈希并原子递增 {@code tokenVersion}。
      *
      * <p>职责：把改密规则与令牌世代演进绑定在同一领域方法内，从根源上防止改密后遗漏推进 {@code tokenVersion}。
-     * <p>GRASP：信息专家（Information Expert）与高内聚（High Cohesion）。由持有密码哈希与令牌世代的账号聚合统一完成状态跃迁。
+     * <p>GRASP：信息专家（Information Expert）与高内聚（High Cohesion）。
      *
      * @param oldRawPassword 原口令明文
      * @param newRawPassword 新口令明文
@@ -123,74 +125,47 @@ public final class UserAccountAggregate {
         this.tokenVersion = this.tokenVersion + 1;
     }
 
-    /**
-     * 读取用户主键 ID（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 用户主键 ID
-     */
+    /** 读取用户主键 ID（只读访问器）。 */
     public long id() {
         return id;
     }
 
-    /**
-     * 读取用户永久不可变主体标识（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 主体标识 {@code subject}
-     */
+    /** 读取用户永久不可变主体标识（只读访问器）。 */
     public String subject() {
         return subject;
     }
 
-    /**
-     * 读取登录用户名（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 登录用户名
-     */
+    /** 读取登录用户名（只读访问器）。 */
     public String username() {
         return username;
     }
 
-    /**
-     * 读取当前 BCrypt 口令哈希（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 口令哈希字符串
-     */
+    /** 读取当前 BCrypt 口令哈希（只读访问器）。 */
     public String passwordHash() {
         return passwordHash;
     }
 
-    /**
-     * 读取当前令牌世代版本号（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 令牌世代号
-     */
+    /** 读取强类型账号状态枚举（只读访问器）。 */
+    public AccountStatus status() {
+        return status;
+    }
+
+    /** 读取当前令牌世代版本号（只读访问器）。 */
     public long tokenVersion() {
         return tokenVersion;
     }
 
-    /**
-     * 读取当前连续失败登录次数（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 连续失败次数
-     */
+    /** 读取当前连续失败登录次数（只读访问器）。 */
     public int failedLoginCount() {
         return failedLoginCount;
     }
 
-    /**
-     * 读取当前锁定截止时间（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 锁定截止时间戳；未锁定为 {@code null}
-     */
+    /** 读取当前锁定截止时间（只读访问器）。 */
     public Instant lockedUntil() {
         return lockedUntil;
     }
 
-    /**
-     * 读取经验签的直接指派角色 ID 不可变集合（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 直接指派角色 ID 集合
-     */
+    /** 读取经验签的直接指派角色 ID 不可变集合（只读访问器）。 */
     public Set<Long> directAssignedRoleIds() {
         return directAssignedRoleIds;
     }

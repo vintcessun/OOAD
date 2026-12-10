@@ -5,8 +5,8 @@
 :sectnums:
 :icons: font
 :source-highlighter: highlight.js
-:revnumber: v2.1
-:revdate: 2026-12-09
+:revnumber: v2.2
+:revdate: 2026-12-10
 
 == 交付定位与审查范围总览
 
@@ -63,35 +63,40 @@
 |===
 |模块职责 |源码路径 |核心审查要点
 
-|角色与约束共享 MVC Controller
+|角色与约束共享 MVC Controller 与协议异常映射
 |`com.xmu.rbac3.api.role.RoleHierarchyGrantController` +
-`com.xmu.rbac3.api.constraint.ConstraintRuleController`
-|仅依赖 `service.port.*` 入站接口；使用课程编译期 `@CopyTo` + `CloneFactory.copy(baseCommand, dto)` 完成字段复制，路径身份参数（`systemCode`、`roleId`、`constraintId`）强制由 `@PathVariable` 注入，防止请求体越权覆盖。
+`com.xmu.rbac3.api.constraint.ConstraintRuleController` +
+`com.xmu.rbac3.api.common.AdminApiExceptionAdvice` +
+`com.xmu.rbac3.api.common.HttpErrorStatusMapper`
+|仅依赖 `service.port.*` 入站接口；请求 DTO 采用强类型枚举 `ConstraintTargetStatus` 与编译期 `@CopyTo` + `CloneFactory.copy`；管理端异常处理器按 `assignableTypes` 独立输出 `AdminEnvelope`，通过穷尽 `switch` 将无传输耦合的 `BusinessErrorCode` 映射为 HTTP 状态码。
 
 |认证目录与日志共享 MVC Controller
 |`com.xmu.rbac3.api.auth.ExternalAuthAndDirectoryController` +
+`com.xmu.rbac3.api.common.ExternalAuthExceptionAdvice` +
 `com.xmu.rbac3.api.log.SystemAndAuditLogController`
-|`/auth/*` 与 `/.well-known/jwks.json` 直接返回顶层无包裹 JSON，字节级兼容 `course-project-management`；`/api/v1/system-logs` 包装为 `AdminEnvelope` 分页查询 `Spring Data MongoDB`。
+|`/auth/*` 与 `/.well-known/jwks.json` 由独立的 `ExternalAuthExceptionAdvice` 守护顶层无包裹扁平契约，字节级兼容 `course-project-management`；`/api/v1/system-logs` 包装为 `AdminEnvelope` 分页查询 `Spring Data MongoDB`。
 
-|`FullPower` 专属 WebFlux 函数式路由
-|`com.xmu.rbac3.api.reactive.FullPowerReactiveRouterAndHandlers`
-|仅在 `spring.profiles.active=reactive` 且 `app.backend-strategy=fullpower` 时激活；声明 9 个高频只读 `RouterFunction<ServerResponse>` 端点，仅依赖 `ReactiveHighFrequencyQueryUseCase` 与 `JwtTokenPort`，保持与 MVC 字节级一致的 JSON 响应。
+|`FullPower` 专属 WebFlux 函数式路由与处理器
+|`com.xmu.rbac3.api.reactive.FullPowerReactiveRouterConfig` +
+`com.xmu.rbac3.api.reactive.FullPowerReactiveQueryHandler`
+|仅在 `spring.profiles.active=reactive` 且 `app.backend-strategy=fullpower` 时激活；路由表配置与 9 个高频只读 `Handler` 方法物理分离，仅依赖 `ReactiveHighFrequencyQueryUseCase` 与 `JwtTokenPort`。
 
-|稳定入站用例接口与满足 OCP 的 RBAC2 策略引擎
+|100% 纯契约入站/出站端口（`service.port`）
 |`com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase` +
-`com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase` +
-`com.xmu.rbac3.service.port.auth.IdentitySessionUseCase` +
-`com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase` +
-`com.xmu.rbac3.service.port.constraint.ConstraintEvaluatorRegistry` +
-`UserRoleConstraintEvaluators` / `RolePermissionConstraintEvaluators`
-|① 全部公开用例与内部协作端口严禁 `boolean` 标志参数控制耦合（红线 1）；② 6 大类 × 11 种 `scope` 约束分别实现统一的 `ConstraintEvaluator` 策略接口并自动注册到 `ConstraintEvaluatorRegistry`，三套范式的 Service 与领域模型内**零 `switch-case` 分支**，新增第 12 种约束无需修改任何既有代码（达成开闭原则 OCP）。
+`ConstraintManagementUseCase` / `ConstraintRuleEngine` +
+`IdentitySessionUseCase` / `ExternalDirectoryUseCase` +
+`AuthzSnapshotCachePort` / `SessionAuthzSnapshotPort` +
+`service.port.log.GrantMutation` / `PreserveOperableSuperAdmin` / `MutationAuditRecorder`
+|① `service.port..` 100% 纯接口、纯记录与声明式业务注解（零 Spring 组件注解、零 HTTP 状态码）；② 全部公开用例、内部窄端口与切面注解零 `boolean` 控制耦合（红线 1）；③ 业务写服务仅依赖 `service.port.log.*`，零 `infrastructure.aop` 反向耦合。
 
-|纯业务合规策略与显式变更审计端口
-|`com.xmu.rbac3.service.port.policy.OperatorPrivilegeCeilingPolicy` +
-`StaticConstraintCompliancePolicy` +
-`OperableSuperAdminPolicy` +
-`com.xmu.rbac3.service.port.log.MutationAuditRecorder`
-|① 授权上界核验、存量静态约束批量复核、最后一位可操作超管底线全部内聚于业务层纯策略类，持久化层绝不越界做业务裁决；② 业务写方法通过显式注入的 `MutationAuditRecorder` 登记被变更聚合主键与摘要，彻底消除对 AOP 内部静态 `ThreadLocal` 上下文的隐式耦合。
+|100% 纯 JDK 共享领域算法、多态约束引擎与策略（`service.shared`）
+|`com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms` +
+`RoleGrantVersionTagCalculator` +
+`service.shared.constraint.ConstraintEvaluatorRegistry` +
+`UserRoleConstraintEvaluators` / `RolePermissionConstraintEvaluators` +
+`service.shared.policy.OperatorPrivilegeCeilingPolicy` / `StaticConstraintCompliancePolicy` / `OperableSuperAdminPolicy` / `SessionAuthorizationPolicy` +
+`service.shared.model.AccountStatus` / `SessionStatus` / `RoleStatus`
+|① 6 大类 × 11 种 `scope` 约束分别实现 `ConstraintEvaluator` 并由顶层 `SharedDomainPolicyConfig` 注入 `ConstraintEvaluatorRegistry`（达成 OCP）；② 单会话动态冲突与有效权限推导统一收敛至 `SessionAuthorizationPolicy`，持久化层绝不耦合约束引擎或抛策略裁决异常。
 |===
 
 === 3. 三套后端设计范式（`structured` / `ddd` / `fullpower`）对照走查
@@ -108,36 +113,39 @@
 |角色继承与约束模块实现
 |`service.structured.StructuredRoleHierarchyGrantService` +
 `StructuredConstraintManagementService`
-|纯领域层 `service.ddd.domain`：`RoleHierarchyGraph`、`RoleSystemGrantAggregate`、`ConstraintRuleAggregate`、`DddRoleHierarchyRepository`、`DddConstraintRuleRepository` +
+|纯领域层 `service.ddd.domain`（零 `*UseCase` DTO 依赖）：`RoleHierarchyGraph`（含 `DomainRoleNode`）、`RoleSystemGrantAggregate`、`ConstraintRuleAggregate`、`DddRoleHierarchyRepository`、`DddConstraintRuleRepository` +
 应用层 `service.ddd.application`：`DddRoleHierarchyService`、`DddConstraintManagementService` +
-持久化适配：`JpaDddRoleAndConstraintAdapter`
-|满血领域层 `service.fullpower.domain`：`FullPowerRoleHierarchy`、`FullPowerRole`、`FullPowerConstraintRule`、`FullPowerRoleCollaborators`、`FullPowerRoleCatalogLoader`、`FullPowerRolePersistencePort`、`FullPowerComplianceGateway` +
+单一职责持久化适配：`JpaDddRoleConstraintAdapter`
+|满血领域层 `service.fullpower.domain`（零 `*UseCase` DTO 依赖、显式接收 `OperatorContext`）：`FullPowerRoleHierarchy`、`FullPowerRole`、`FullPowerConstraintRule`、`FullPowerRoleCollaborators`、`FullPowerRoleCatalogLoader`、`FullPowerRolePersistencePort`、`FullPowerComplianceGateway` +
 薄应用层 `service.fullpower.application`：`FullPowerRoleCatalogService`、`FullPowerRoleHierarchyService`、`FullPowerConstraintManagementService`、`FullPowerComplianceService` +
-持久化适配：`JpaFullPowerRoleConstraintAdapter`
+单一职责持久化适配：`JpaFullPowerRoleConstraintAdapter`
 
 |身份会话与外部目录模块实现
 |`service.structured.StructuredIdentitySessionService` +
 `StructuredExternalDirectoryService`
 |纯领域层 `service.ddd.domain`：`UserAccountAggregate`、`UserSessionAggregate`、`SystemSessionPolicyContext`、`SessionIdentityProjection`、`DddUserAccountRepository`、`DddUserSessionRepository`、`DddExternalDirectoryRepository` +
 应用层 `service.ddd.application`：`DddIdentitySessionService`、`DddExternalDirectoryService` +
-持久化适配：`JpaDddIdentityDirectoryAdapter`
-|满血领域层 `service.fullpower.domain`：`FullPowerUserAccount`、`FullPowerUserSession`、`FullPowerSystemAuthContext`、`FullPowerAccountCollaborators`、`FullPowerSessionCollaborators`、`FullPowerAccountPersistencePort`、`FullPowerSessionPersistencePort`、`FullPowerDirectoryQueryPort` +
+单一端口持久化适配：`JpaDddAccountAdapter`、`JpaDddSessionAdapter`、`JpaDddDirectoryAdapter`
+|满血领域层 `service.fullpower.domain`：`FullPowerUserAccount`（聚焦账号鉴别与改密）、`FullPowerUserSession`、`FullPowerSystemAuthContext`、`FullPowerAccountCollaborators`、`FullPowerSessionCollaborators`、`FullPowerAccountPersistencePort`、`FullPowerSessionPersistencePort`、`FullPowerDirectoryQueryPort` +
 薄应用层 `service.fullpower.application`：`FullPowerIdentityCatalogService`、`FullPowerIdentitySessionService`、`FullPowerExternalDirectoryService` +
-持久化适配：`JpaFullPowerIdentityDirectoryAdapter` +
-**响应式专属**：`FullPowerReactiveQueryService` + `R2dbcFullPowerSnapshotAndDirectoryAdapter`
+单一端口持久化适配：`JpaFullPowerAccountAdapter`、`JpaFullPowerSessionAdapter`、`JpaFullPowerDirectoryAdapter` +
+**响应式专属**：`FullPowerReactiveQueryService` + `FullPowerReactiveReadPort` / `FullPowerReactiveSessionPort` + `R2dbcFullPowerSnapshotAndDirectoryAdapter` + `ReactiveSessionAuthzResolver`
 
 |职责分配与架构红线核对
-|在事务方法内按 Fail-fast 顺序（先零 I/O 参数快检、再加锁与读写快照）直接编排业务策略与共享 JPA 仓储调用。
-|`service.ddd.domain` **100% 纯 JDK**（ArchUnit 强制守护零 Spring/JPA/Servlet/Reactor 导入），一类一文件按业务领域概念命名；应用层只做事务、缓存与聚合存取，图判环、锁定准入、口令世代演进与会话乐观锁全部内聚于领域聚合。
-|领域对象通过 `transient` 持有按消费方精确隔离的窄端口（`AccountCollaborators` / `SessionCollaborators` / `RoleCollaborators`，零 `UnsupportedOperationException` 假桩）；从缓存或反序列化恢复时显式 `reattachCollaborators(...)`，响应式只读链路直接由 `R2dbcFullPowerSnapshotAndDirectoryAdapter` 构造纯净领域对象执行内存权限求值。
+|由 `BackendParadigmCompositionConfig` 集中装配，在事务方法内按 Fail-fast 顺序直接编排纯领域策略与共享 JPA 仓储调用，保持经典事务脚本教学对照。
+|`service.ddd.domain` **100% 纯 JDK 且对 `*UseCase` DTO 零耦合**；应用层负责事务、领域快照到用例结果映射及单一端口仓储调用；`service.ddd..` 对 `infrastructure..` 零依赖。
+|领域对象通过 `transient` 持有按消费方精确隔离的窄端口，操作者 `OperatorContext` 显式传参，从缓存或反序列化恢复时显式 `reattachCollaborators(...)`；`service.fullpower..` 对 `infrastructure..` 零依赖。
 |===
 
 === 4. 基础设施层：密码学、聚焦型持久化辅助组件、Redis 双层缓存、MongoDB 三集合日志与 AOP 顺序
 
 * **20 张关系表 DDL、基线种子与聚焦型持久化辅助组件**：
-** `rbac-center/src/main/resources/schema.sql`（完整 20 张表、26 条外键及检查约束，兼容 MySQL 8.0 与 H2 MySQL 模式，供三范式控制变量共享）；
+** `rbac-center/src/main/resources/db/migration/V1__rbac3_baseline_schema.sql` 与 `schema.sql`（完整 20 张表、26 条外键及检查约束，配合 `${SPRING_SQL_INIT_MODE:always}` 同时兼容生产 Flyway 迁移与零 `DataSource` 的 WebFlux+R2DBC / H2 契约测试）；
 ** `Rbac3BootstrapDataInitializer`（初始化 `rbac-center` 与 `course-project-management` 双系统、菱形继承 DAG、DSD 动态职责分离规则及 4 名完整加密签名的演示账号）；
-** `infrastructure.persistence.adapter.shared` 按单一内聚职责拆分为 4 个聚焦组件：`HmacIntegrityPersistenceSupport`（三表行级验签与签名）、`RbacSnapshotPersistenceLoader`（纯净合规快照与闭包版本推进，零业务裁决异常）、`AfterCommitCacheEvictionSupport`（分离单键淘汰 `evictCacheEntryAfterCommit` 与整区清空 `clearCacheAfterCommit`）、`TransactionalAuditPersistenceSupport`（同事务写 `sys_audit_log` 与提交后异步投影 MongoDB，不附带隐式清缓存副作用）。
+** `infrastructure.persistence.adapter.shared` 按单一内聚职责拆分为 4 个聚焦组件：`HmacIntegrityPersistenceSupport`（三表行级验签与签名）、`RbacSnapshotPersistenceLoader`（100% 纯数据快照读取与闭包版本推进，零约束引擎、零缓存适配器、零业务裁决异常）、`AfterCommitCacheEvictionSupport`（分离单键淘汰与整区清空）、`TransactionalAuditPersistenceSupport`（同事务写 `sys_audit_log` 与提交后异步投影 MongoDB）；
+** `infrastructure.security` 独立承载外层认证与会话快照协调：`ServletJwtApiGateFilter`（直接复用快照 `effectiveRoleIds()`，消除每请求全表扫 `sys_role`）、`ScopedSessionAuthzResolver`（MVC 会话缓存与 `SessionAuthorizationPolicy` 协调）、`ReactiveSessionAuthzResolver`（WebFlux 会话缓存与纯策略协调）；
+** `Rs256JwtTokenAdapter`：支持持久 PKCS#8/X.509 PEM 密钥对加载（代码默认 `allowEphemeralKey=false` 生产缺失即快速失败）、`previous-public-keys` 按 Header `kid` 平滑轮换验签与多公钥 JWKS 发布，以及显式演示模式下的公钥 SHA-256 指纹 `kid` 绑定；
+** `SharedDomainPolicyConfig` 与 `BackendParadigmCompositionConfig`：在组合根集中装配跨范式纯领域策略与 4 个范式/运行时切片。
 * **密码学与三表 `HMAC-SHA256` 防篡改（成绩办法 V8 第 2 条）**：
 ** `BcryptPasswordCryptoAdapter`：`BCrypt` 单向哈希 + UTF-8 `<= 72` 字节防静默截断守卫；
 ** `AesGcmFieldEncryptionAdapter`：用户姓名、学工号、手机号与审计快照姓名的 `AES-256-GCM`（96-bit 随机 nonce + 绑定表名/主体/字段名/密钥版本的 AAD）对称加解密 + 独立密钥 `HMAC-SHA256` 盲索引（无内部 `boolean` 控制耦合）；
@@ -167,7 +175,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\mvnw.cmd -pl rbac-center test
 ----
 
-自动化测试套件清单（全部连接真实 TCP 协议嵌入式 MongoDB 与真实 RESP 协议 Redis Server，共 32 项测试）：
+自动化测试套件清单（全部连接真实 TCP 协议嵌入式 MongoDB 与真实 RESP 协议 Redis Server，共 34 项测试）：
 
 1. `StructuredEquivalenceContractTest`：`structured` 范式全链路契约验证；
 2. `DddEquivalenceContractTest`：`ddd` 范式全链路契约验证（与 `structured`、`fullpower` 共享同一契约断言基类 `AbstractThreeParadigmEquivalenceContractTest`）；
@@ -175,7 +183,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 4. `FullPowerReactiveWebFluxR2dbcContractTest`：`fullpower` 专属 `reactive` Profile（断言容器内零阻塞 `DataSource`/`EntityManagerFactory`，用 `WebTestClient` + `StepVerifier` 验证全部 9 个高频只读端点、R2DBC 三表 HMAC 防篡改 `503`、Reactive Redis 缓存与 Reactive MongoDB 日志）；
 5. `OcpExtensibilityAndFullPowerReattachTest`：零生产代码修改注入第 12 种新约束策略验证 OCP + 满血对象 Java 序列化剥离 `transient` 窄协作者与 `reattachCollaborators` 恢复验证；
 6. `ConcurrencyWriteSkewTest`：双线程并发提交反向继承边（`A -> B` 与 `B -> A`），验证严格 1 笔 `201`、1 笔 `409 ROLE_CYCLE`；
-7. `Rbac3ArchitectureRedlineTest`：ArchUnit 固化三范式互相隔离、DDD 领域层零框架依赖、持久化层不反向依赖业务策略、业务层不直接依赖 AOP 内部实现、零 `Chain1`/`Chain2` 批次类名、零 `Unsupported*Port`/`ReadOnlyReactivePersistenceGuard` 假桩、零 `boolean` 控制耦合方法与注解属性。
+7. `Rbac3ArchitectureRedlineTest`：ArchUnit 固化三范式互相隔离、`service.port` 100% 纯契约无 HTTP/Spring 耦合、`service.shared` 100% 纯 JDK、`service.ddd` 与 `service.fullpower` 对 `infrastructure`/`config`/`api` 零反向依赖、DDD 与 FullPower 领域模型对 `*UseCase` DTO 零耦合、持久化层零约束引擎/业务策略/会话缓存适配器依赖、零 `boolean` 控制耦合，以及 `Rs256JwtTokenAdapter` 生产缺钥快速失败与多公钥 `kid` 平滑轮换验签单测。
 
 === 2. 运行前端 TypeScript 类型检查与全量 Vitest 覆盖率测试
 

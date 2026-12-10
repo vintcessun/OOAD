@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xmu.rbac3.service.fullpower.application.FullPowerIdentityCatalogService;
 import com.xmu.rbac3.service.fullpower.application.FullPowerRoleCatalogService;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerRoleHierarchy;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerRoleHierarchy.RoleNode;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerUserAccount;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerUserSession;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
@@ -22,7 +23,9 @@ import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.Constraint
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
-import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.RoleNodeItem;
+import com.xmu.rbac3.service.shared.model.AccountStatus;
+import com.xmu.rbac3.service.shared.model.RoleStatus;
+import com.xmu.rbac3.service.shared.model.SessionStatus;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
@@ -153,7 +156,7 @@ class OcpExtensibilityAndFullPowerReattachTest {
                 1L,
                 "sso-super-admin",
                 "rbac-center",
-                "ACTIVE",
+                SessionStatus.ACTIVE,
                 Instant.now().plusSeconds(3600),
                 1L,
                 false,
@@ -168,7 +171,8 @@ class OcpExtensibilityAndFullPowerReattachTest {
         FullPowerUserSession deserializedSession = roundTripJavaSerialization(originalSession);
         assertThat(deserializedSession.hasCollaboratorsAttached()).isFalse();
         // 纯快照读领域行为直接依赖对象自身状态（无需阻塞写端口），而需要协作者的写行为在未 reattach 时快速失败
-        assertThat(deserializedSession.evaluateApiPermission("getGlobalRoleHierarchy").allowed()).isTrue();
+        assertThat(deserializedSession.isApiOperationAllowed("getGlobalRoleHierarchy")).isTrue();
+        assertThat(deserializedSession.isUiPermissionAllowed("ROLE_HIER_VIEW")).isTrue();
         assertThatThrownBy(() -> deserializedSession.logout("Bearer dummy"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("reattachCollaborators");
@@ -178,7 +182,7 @@ class OcpExtensibilityAndFullPowerReattachTest {
 
         // 2. 满血账号对象 FullPowerUserAccount 序列化与窄账号协作者 reattachCollaborators 验证
         FullPowerUserAccount account = new FullPowerUserAccount(
-                1L, "sso-super-admin", "admin", "$2a$10$hash", "ACTIVE", 0L, 0, null, Set.of(1L),
+                1L, "sso-super-admin", "admin", "$2a$10$hash", AccountStatus.ACTIVE, 0L, 0, null, Set.of(1L),
                 identityCatalogService.accountCollaborators());
         FullPowerUserAccount deserializedAccount = roundTripJavaSerialization(account);
         assertThat(deserializedAccount.hasCollaboratorsAttached()).isFalse();
@@ -190,7 +194,7 @@ class OcpExtensibilityAndFullPowerReattachTest {
 
         // 3. 满血角色继承图 FullPowerRoleHierarchy 序列化与 reattachCollaborators 验证
         FullPowerRoleHierarchy hierarchy = new FullPowerRoleHierarchy(
-                List.of(new RoleNodeItem(1L, "R1", "角色1", "", "ENABLED", false, 1L, 0L)),
+                List.of(new RoleNode(1L, "R1", "角色1", "", RoleStatus.ENABLED, false, 1L, 0L)),
                 Map.of())
                 .reattachCollaborators(roleCatalogService.collaborators());
         assertThat(hierarchy.hasCollaboratorsAttached()).isTrue();

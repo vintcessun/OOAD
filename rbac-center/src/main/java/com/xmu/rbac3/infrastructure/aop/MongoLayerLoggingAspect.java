@@ -1,5 +1,6 @@
 package com.xmu.rbac3.infrastructure.aop;
 
+import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.log.OperationalLogPort;
 import com.xmu.rbac3.service.port.log.OperationalLogPort.OperationLogEntry;
@@ -8,6 +9,7 @@ import com.xmu.rbac3.service.port.security.OperatorContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.ToIntFunction;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -34,24 +36,28 @@ public class MongoLayerLoggingAspect {
 
     private final OperationalLogPort operationalLogPort;
     private final CurrentOperatorProvider operatorProvider;
+    private final ToIntFunction<BusinessErrorCode> errorStatusCodeResolver;
     private final Environment environment;
 
     /**
-     * 装配 MongoDB 运行日志端口、当前操作者读取端口与 Spring 运行环境。
+     * 装配 MongoDB 运行日志端口、当前操作者读取端口、错误状态解析函数与 Spring 运行环境。
      *
-     * <p>职责：初始化横切三层的耗时与状态观测切面依赖。
-     * <p>GRASP：纯虚构（Pure Fabrication）与低耦合（Low Coupling）。将分层可观测性采集从业务代码中彻底剥离。
+     * <p>职责：初始化横切三层的耗时与状态观测切面依赖，通过函数式接口注入状态码映射以避免基础设施层反向耦合 API 层。
+     * <p>GRASP：纯虚构（Pure Fabrication）与低耦合（Low Coupling）。
      *
-     * @param operationalLogPort MongoDB 运行日志落盘端口
-     * @param operatorProvider   当前操作者上下文提供者
-     * @param environment        Spring 运行环境
+     * @param operationalLogPort      MongoDB 运行日志落盘端口
+     * @param operatorProvider        当前操作者上下文提供者
+     * @param errorStatusCodeResolver 业务错误码到 HTTP 状态码的解析函数
+     * @param environment             Spring 运行环境
      */
     public MongoLayerLoggingAspect(
             OperationalLogPort operationalLogPort,
             CurrentOperatorProvider operatorProvider,
+            ToIntFunction<BusinessErrorCode> errorStatusCodeResolver,
             Environment environment) {
         this.operationalLogPort = operationalLogPort;
         this.operatorProvider = operatorProvider;
+        this.errorStatusCodeResolver = errorStatusCodeResolver;
         this.environment = environment;
     }
 
@@ -119,7 +125,7 @@ public class MongoLayerLoggingAspect {
         try {
             return pjp.proceed();
         } catch (BusinessException bex) {
-            httpStatus = bex.httpStatus();
+            httpStatus = errorStatusCodeResolver.applyAsInt(bex.errorCode());
             outcome = httpStatus >= 500 ? "SERVER_ERROR" : "CLIENT_ERROR";
             errorCode = bex.errorCode().name();
             exceptionSimpleName = bex.getClass().getSimpleName();

@@ -1,18 +1,27 @@
 package com.xmu.rbac3.service.ddd.domain;
 
-import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase.SystemConstraintsViewResult;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * DDD 专属 RBAC2 约束规则与系统约束类别开关领域仓储接口。
- *
- * <p>设计边界：按聚合职责独立于角色继承仓储，启停动作拆分为语义明确的 {@link #enableConstraintRule} 与
- * {@link #disableConstraintRule}，消除内部仓储方法上的硬编码布尔动作开关。
+ * DDD 专属 RBAC2 约束规则与系统约束类别开关领域仓储接口（零 {@code *UseCase} 应用层 DTO 依赖）。
  */
 public interface DddConstraintRuleRepository {
+
+    /**
+     * DDD 领域系统约束总开关与规则列表快照。
+     */
+    record DomainSystemConstraintsSnapshot(
+            long systemId,
+            String systemCode,
+            String systemName,
+            Map<String, Boolean> switches,
+            List<ConstraintRuleSpec> rules
+    ) {
+    }
 
     /**
      * 获取 L3 全局静态约束与图协调悲观锁。
@@ -34,7 +43,7 @@ public interface DddConstraintRuleRepository {
     GlobalStaticComplianceSnapshot loadGlobalStaticComplianceSnapshot();
 
     /**
-     * 按主键加载单条约束规则聚合根，不存在时抛出 {@code 404 CONSTRAINT_NOT_FOUND}。
+     * 按主键加载单条约束规则聚合根，不存在时抛出 {@code CONSTRAINT_NOT_FOUND}。
      *
      * @param constraintId 约束规则主键 ID
      * @return 约束规则聚合根
@@ -50,7 +59,7 @@ public interface DddConstraintRuleRepository {
     ConstraintRuleSpec persistNewConstraint(ConstraintRuleSpec draft);
 
     /**
-     * 将指定约束规则持久化更新为 {@code ENABLED} 启用态，并推进所属系统的 {@code system_grant_version}。
+     * 将指定约束规则持久化更新为启用态，并推进所属系统的 {@code system_grant_version}。
      *
      * @param constraintId 约束规则主键 ID
      * @return 更新后的约束规则规约
@@ -58,7 +67,7 @@ public interface DddConstraintRuleRepository {
     ConstraintRuleSpec enableConstraintRule(long constraintId);
 
     /**
-     * 将指定约束规则持久化更新为 {@code DISABLED} 停用态，并推进所属系统的 {@code system_grant_version}。
+     * 将指定约束规则持久化更新为停用态，并推进所属系统的 {@code system_grant_version}。
      *
      * @param constraintId 约束规则主键 ID
      * @return 更新后的约束规则规约
@@ -88,11 +97,11 @@ public interface DddConstraintRuleRepository {
             long expectedVersion);
 
     /**
-     * 查询目标业务系统的 6 类约束总开关与按维度过滤后的规则列表只读视图。
+     * 查询目标业务系统的 6 类约束总开关与按维度过滤后的规则列表领域快照。
      *
      * @param systemCode      业务系统编码
      * @param dimensionFilter 可选的维度过滤字符串
-     * @return 系统约束总览视图
+     * @return 系统约束领域快照
      */
-    SystemConstraintsViewResult loadSystemConstraintsView(String systemCode, String dimensionFilter);
+    DomainSystemConstraintsSnapshot loadSystemConstraintsSnapshot(String systemCode, String dimensionFilter);
 }

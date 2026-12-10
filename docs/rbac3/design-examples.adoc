@@ -8,11 +8,11 @@
 :icons: font
 :source-highlighter: rouge
 
-版本 2.1（对齐成绩办法 V8 七项硬指标、三轮代码走查红线、业务概念命名规范与窄端口解耦） · 2026-12-09 · 厦门大学面向对象分析与设计课程设计（3-1 组）
+版本 2.2（对齐成绩办法 V8 七项硬指标、四轮代码走查与架构蒸馏、纯契约/纯共享领域隔离及生产级密钥轮换） · 2026-12-10 · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
 == 速查总表（编码与走查一页核对）
 
-本文档结合第二、三轮代码走查纪要、《课程成绩计算办法 V8》七项技术硬指标及课程参考仓库（`spring-fundamentals`、`course-project-mgt`，对应仓库 `.agents/skills/`），提炼 **12 组核心设计正反例**。配套文档：link:requirements.adoc[需求规格说明书（v4.0）] · link:overview-design.adoc[概要设计说明书（v2.0）] · link:database-rbac3-final.adoc[最终数据库设计决议（v2.0）] · link:openapi-rbac3.yaml[OpenAPI 3.1 契约] · link:showcase-review-guide.adoc[双代表全栈链路代码走查指南（v2.1）]。
+本文档结合第二至四轮代码走查纪要、《课程成绩计算办法 V8》七项技术硬指标及课程参考仓库（`spring-fundamentals`、`course-project-mgt`，对应仓库 `.agents/skills/`），提炼 **16 组核心设计正反例与理性取舍边界**。配套文档：link:requirements.adoc[需求规格说明书（v4.0）] · link:overview-design.adoc[概要设计说明书（v2.0）] · link:database-rbac3-final.adoc[最终数据库设计决议（v2.0）] · link:openapi-rbac3.yaml[OpenAPI 3.1 契约] · link:showcase-review-guide.adoc[双代表全栈链路代码走查指南（v2.2）]。
 
 [cols="1,2,2,2",options="header"]
 |===
@@ -73,10 +73,30 @@
 |按业务领域概念一类一文件命名：`DddRoleHierarchyService`、`DddConstraintManagementService`、`RoleHierarchyGraph`、`FullPowerUserAccount`、`FullPowerUserSession`
 |`qiuming-skill` + 第三轮审查规范
 
-|12. 策略与持久化分离及窄端口隔离
-|在 JPA 持久化类中直接抛 `PRIVILEGE_CEILING_EXCEEDED` 业务异常；塞宽大巨石端口再用 `ReadOnlyReactivePersistenceGuard` 抛 `UnsupportedOperationException` 堵窟窿
-|持久化只做纯净快照加载（`RbacSnapshotPersistenceLoader`），授权上界与约束合规归 `service.port.policy`；按消费方拆窄端口，彻底消灭 `Unsupported*Port` 假桩
+|12. 策略与持久化分离及单一端口适配器隔离
+|在 JPA/R2DBC 持久化类中直接注入约束评估引擎算会话冲突或抛 `PRIVILEGE_CEILING_EXCEEDED`；用一个巨型 Adapter 同时实现账号、会话、目录三套不相关端口
+|持久化只做纯数据与三表 HMAC 验签加载（`RbacSnapshotPersistenceLoader`）；业务策略归纯 JDK `service.shared.policy`（含 `SessionAuthorizationPolicy`）；按消费方拆为单一职责 Adapter（`JpaDddAccountAdapter` / `JpaDddSessionAdapter` / `JpaDddDirectoryAdapter` 等）
 |`ooad-grasp-method-comments` + 接口隔离（ISP）
+
+|13. 纯契约 `service.port` vs 纯 JDK `service.shared` 及传输协议解耦
+|在 `service.port` 混放 `@Component` 注册表与具体算法；在 `BusinessErrorCode` 枚举硬编码 `400/401/403/503` HTTP 状态码；业务层反向 `import infrastructure.aop.*`
+|`service.port` 100% 纯接口/记录/声明式注解（`@GrantMutation` 归 `service.port.log`），`BusinessErrorCode` 零 HTTP 字段，由 `api.common.HttpErrorStatusMapper` 穷尽 `switch` 映射；`service.shared` 100% 纯 JDK 无 Spring 注解
+|六边形单向依赖 + 红线 6
+
+|14. 领域模型解耦 `*UseCase` DTO 与显式 `OperatorContext`
+|`service.ddd.domain` 或 `service.fullpower.domain` 直接引用 `*UseCase` 嵌套 DTO；`FullPowerUserAccount` 越界签发 JWT；`FullPowerRoleCollaborators` 隐式持线程级 `CurrentOperatorProvider`
+|领域层定义自有值对象与快照（`DomainRoleNode`、`FullPowerRoleHierarchy.RoleNode`），应用层/Catalog 单向映射；`FullPowerUserAccount` 聚焦账号认证，新会话归 Catalog 创建；`OperatorContext actor` 一律显式作方法参数传入
+|`qiuming-skill` + 红线 7
+
+|15. 生产级 RS256 持久密钥对与 `kid` 平滑轮换
+|启动无脑生成内存随机 RSA 密钥且写死固定 `kid`，生产重启全员掉线、多实例验签崩溃、下游 JWKS 缓存错配
+|`Rs256JwtTokenAdapter` 代码默认 `allowEphemeralKey=false`（缺持久 PEM 密钥启动即失败）；支持 `previous-public-keys` 按 Header `kid` 平滑双钥验签与多公钥 JWKS；显式演示模式自动将 `kid` 绑定公钥 SHA-256 指纹
+|`spring-security` + 红线 9
+
+|16. 多协议边缘分离与集中组合根装配
+|单 `@RestControllerAdvice` 按 URI 前缀 `if-else` 混写信封与扁平错误；数十个 Service/Adapter 散落 `@ConditionalOnProperty`
+|按 `assignableTypes` 拆为 `AdminApiExceptionAdvice` 与 `ExternalAuthExceptionAdvice`；WebFlux 拆为 `FullPowerReactiveRouterConfig` 与 `FullPowerReactiveQueryHandler`；由 `SharedDomainPolicyConfig` + `BackendParadigmCompositionConfig` 集中装配
+|`shared-controller-backends` + 红线 8
 |===
 
 == 正反例一：入口鉴权外置与上游 `course-project-mgt` 外部契约对齐
@@ -322,3 +342,69 @@ private static final class ReadOnlyReactivePersistenceGuard implements FullPower
 * **持久化层退回纯净数据加载**：`RbacSnapshotPersistenceLoader` 仅负责关系表查询与三表 `HMAC-SHA256` 完整性验签并组装不可变快照；授权上界、RBAC2 静态约束合规与最后可操作超管底线全部上移至 `com.xmu.rbac3.service.port.policy`（`OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`、`OperableSuperAdminPolicy`）；
 * **按消费方做接口隔离（ISP）**：`FullPowerUserAccount` 仅依赖账号写端口（`FullPowerAccountPersistencePort` + `PasswordCryptoPort` + `JwtTokenPort`），`FullPowerUserSession` 仅依赖会话端口（`FullPowerSessionPersistencePort`），响应式只读链路直接由 `R2dbcFullPowerSnapshotAndDirectoryAdapter` 构造纯净领域对象执行内存权限求值——全仓零 `ReadOnlyReactivePersistenceGuard`、零 `UnsupportedPasswordPort`、零 `UnsupportedJwtPort`；
 * **工程理性取舍（不盲目复制共享基础设施）**：依据 `shared-controller-backends` 单工程三范式控制变量原则，20 张 JPA 实体、Spring Data 仓储、纯权限推导算法（`RbacDerivationAlgorithms`）、密码学与 Redis/Mongo 适配器由三套范式有意共享，确保横向对比聚焦在**业务逻辑组织范式（事务脚本 vs 纯净 DDD vs 满血对象）**，而非把同一套 SQL 与加密代码机械复制三份。
+
+
+== 正反例十三：纯契约 `service.port` vs 纯 JDK `service.shared` 及传输协议解耦
+
+=== 反例（端口包混放实现 + 领域错误码携带 HTTP 状态码 + 业务层反向导入 AOP 基础设施）
+
+[source,java]
+----
+// 反例 1：核心业务错误码直接硬编码 HTTP 协议状态码
+public enum BusinessErrorCode {
+    ROLE_CYCLE(409), DATA_INTEGRITY_UNAVAILABLE(503); // 领域层被迫感知 HTTP 传输协议！
+}
+
+// 反例 2：应用服务反向导入 infrastructure.aop 包内的切面注解
+import com.xmu.rbac3.infrastructure.aop.GrantMutation;
+----
+
+=== 正例（100% 纯契约端口 + 穷尽 `switch` 协议映射器 + 注解归位契约层）
+
+* `service.port..` 严格只保留接口（含 `ConstraintRuleEngine`、`AuthzSnapshotCachePort`、`SessionAuthzSnapshotPort`）、命令/结果 Record 与业务声明注解（`@GrantMutation`、`@PreserveOperableSuperAdmin` 归位 `service.port.log`），ArchUnit 强制校验该包零 Spring 组件注解、零 `org.springframework..` / `jakarta..` 导入；
+* `BusinessErrorCode` 与 `BusinessException` 完全剥离 HTTP 状态码，由 `api.common.HttpErrorStatusMapper` 使用 Java 21 穷尽 `switch (code)` 在边缘层单向映射 `HttpStatus`（任何新增枚举值若漏配 HTTP 映射直接编译报错）；
+* 跨三范式复用的图推导算法、强版本标签计算器（`RoleGrantVersionTagCalculator`）、11 个多态评估器、四大业务策略与强类型状态枚举（`AccountStatus`、`SessionStatus`、`RoleStatus`）统一归入 **100% 纯 JDK** 的 `service.shared..` 包。
+
+== 正反例十四：领域模型解耦 `*UseCase` 应用层 DTO 与显式传递 `OperatorContext`
+
+=== 反例（聚合根反向依赖入站用例 DTO + 满血对象隐式读取线程上下文）
+
+[source,java]
+----
+// 反例 1：DDD 聚合根直接引用应用层 UseCase 嵌套 DTO
+public RoleHierarchyGraph(List<RoleHierarchyGrantUseCase.RoleNodeItem> roles, ...) { ... }
+
+// 反例 2：满血对象通过 Collaborators 里的 CurrentOperatorProvider 隐式从 ThreadLocal 拉取操作者
+public void addInheritanceEdge(long seniorId, long juniorId) {
+    OperatorContext actor = collaborators.operatorProvider().requireCurrentOperator(); // 隐式线程耦合！
+}
+----
+
+=== 正例（领域自有模型 + 应用层单向转换 + 显式 `actor` 入参）
+
+* `service.ddd.domain..` 与 `service.fullpower.domain..` 定义纯领域模型（如 `DomainRoleNode`、`FullPowerRoleHierarchy.RoleNode`、`FullPowerSessionActiveRolesSnapshot`），ArchUnit 强制断言领域包对 `.*UseCase(\$.*)?` 零依赖；
+* 当前操作者 `OperatorContext actor` 一律在应用服务边界显式获取后作为领域方法参数传入（如 `hierarchy.addInheritanceEdge(actor, seniorId, juniorId)`），使满血领域对象在脱离 Web 线程的纯单测或批处理场景同样纯净可测；
+* `FullPowerUserAccount` 职责收敛为高内聚的 `authenticateForSystem` 与 `changeMyPasswordAndRevokeSessions`，登录认证通过后的新会话创建由集合级 `FullPowerIdentityCatalogService.openAuthenticatedSession`（GRASP Creator）承接。
+
+== 正反例十五：生产级 RS256 持久密钥加载、`kid` 平滑轮换与临时密钥指纹绑定
+
+=== 反例（无条件内存随机生成 RSA 密钥 + 固定 `kid`）
+
+* 每次容器重启都生成全新 RSA 密钥却沿用同一个 `kid = "rbac3-rs256-v1"`：不仅线上存量会话全部掉线、多副本负载均衡互相验签失败，还会导致按 `kid` 缓存 JWKS 公钥的下游系统长期拿旧公钥验新 Token 引发全线雪崩。
+
+=== 正例（生产默认 Fail-fast + 多公钥 `kid` 路由轮换 + 演示密钥指纹后缀）
+
+* `Rs256JwtTokenAdapter` 在 Java 代码层默认 `allowEphemeralKey = false`：生产环境未配置 `app.jwt.private-key-pem` / `public-key-pem` 时启动期直接抛出 `IllegalStateException` 阻断上线；
+* 支持配置 `app.jwt.previous-public-keys`（`oldKid=pemOrBase64;...`），验签时通过 `Jwts.parser().keyLocator(...)` 按 JWT Header `kid` 精准定位活跃或过渡期历史公钥，并在 `/.well-known/jwks.json` 并列发布全部有效验签公钥，实现零停机密钥轮换；
+* 本地 H2 演示显式开启 `allow-ephemeral-key = true` 时，自动生成带公钥 SHA-256 指纹后缀的 `kid`（如 `rbac3-rs256-v1-ephemeral-a1b2c3d4`），彻底杜绝 `kid` 缓存碰撞。
+
+== 正反例十六：多协议边缘拆分、集中组合根装配与理性甄别取舍
+
+=== 正例与工程理性取舍边界（「不盲目全盘接受」）
+
+* **边缘层单一职责拆分**：管理端信封错误与外部扁平错误按 `assignableTypes` 拆分为 `AdminApiExceptionAdvice` 与 `ExternalAuthExceptionAdvice`；WebFlux 路由表与处理器拆分为 `FullPowerReactiveRouterConfig` 与 `FullPowerReactiveQueryHandler`；Servlet 认证路由过滤器独立为 `ServletJwtApiGateFilter` 并直接复用快照内的 `effectiveRoleIds()`（消除每请求全表查角色）；持久化适配器按单一消费者拆分为 8 个独立类，由 `SharedDomainPolicyConfig` 与 `BackendParadigmCompositionConfig` 集中装配。
+* **审慎保留的 4 项课程教学与控制变量设计**：
+  1. **保留 `FullPower` 领域对象内的 `transient` 窄协作者与 `reattachCollaborators`**：这是满血模型区别于 DDD 聚合根的核心标志（参考 `fullpower-pattern.md`），若拔除协作者将持久化移回 Service 则满血退化为 DDD；
+  2. **保留 `Structured*` / `Ddd*` / `FullPower*` 类名前缀**：保障单工程三范式共存无 Bean 冲突，并使 MongoDB `rbac_operation_logs` 中的 `className` 直接具备范式可观测性；
+  3. **保留 `Structured` 直接注入 Spring Data JPA 仓储**：维持经典事务脚本（Transaction Script）与 DDD/FullPower 端口隔离的清晰教学对照；
+  4. **保留三范式共享 20 张 JPA 实体、密码学及与 `db/migration/V1__rbac3_baseline_schema.sql` 同步的 `schema.sql`**：遵循控制变量原则，并确保零 JDBC `DataSource` 的 WebFlux+R2DBC 内存库契约测试零阻塞运行。

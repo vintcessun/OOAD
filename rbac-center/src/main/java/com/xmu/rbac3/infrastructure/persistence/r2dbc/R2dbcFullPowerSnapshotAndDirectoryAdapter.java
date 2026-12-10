@@ -1,20 +1,14 @@
 package com.xmu.rbac3.infrastructure.persistence.r2dbc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xmu.rbac3.infrastructure.cache.ScopedAuthzSnapshotCacheAdapter;
-import com.xmu.rbac3.infrastructure.cache.ScopedAuthzSnapshotCacheAdapter.CachedSessionAuthzSnapshot;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort.FullPowerActivatableRole;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort.FullPowerDynamicConstraintHint;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort.FullPowerSessionActiveRolesSnapshot;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerUserSession;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort;
-import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.ActivatableRoleItem;
-import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.DynamicConstraintHint;
-import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.SessionActiveRolesResult;
-import com.xmu.rbac3.service.port.constraint.ConstraintEvaluatorRegistry;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
-import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintEvaluationContext;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintKind;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
-import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintViolationDetail;
-import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentDirectoryQuery;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentItemResult;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentPageResult;
@@ -24,12 +18,11 @@ import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentU
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.LookupUserResult;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms.ApiMappingSpec;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms.UiNodeSpec;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.FieldEncryptionPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.RowIntegrityMacPort;
-import com.xmu.rbac3.service.port.security.OperatorContext;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SessionAuthzInputSnapshot;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.ApiMappingSpec;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
 import io.r2dbc.spi.Row;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,7 +32,6 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,28 +44,20 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.r2dbc.core.DatabaseClient;
-import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Mono;
 
 /**
- * {@code fullpower} 范式专属的 {@code Spring Data R2DBC} + {@code Reactive Redis} 非阻塞只读持久化适配器
- * （成绩办法 V8 第 2、4、5、6、7 条）。
+ * {@code fullpower} 范式专属的 {@code Spring Data R2DBC} 非阻塞纯数据快照只读持久化适配器（由 {@code BackendParadigmCompositionConfig} 集中装配）。
  *
- * <p>关键保证：
+ * <p>设计边界：
  * <ul>
- *   <li>零 JDBC {@code DataSource}、零 JPA {@code EntityManager}、零 {@code block()}、零手工 {@code subscribe()}；</li>
- *   <li>在响应式链内对 {@code sys_user}、{@code sys_user_role}、{@code sys_role_ui_resource} 三张核心表执行完整 {@code HMAC-SHA256} 防篡改验签（失配立即 503 Fail-closed）；</li>
- *   <li>对用户姓名、学工号执行 {@code AES-256-GCM} 解密；</li>
- *   <li>复用 {@link ScopedAuthzSnapshotCacheAdapter} 作用域版本化 Redis 缓存与组织目录响应式 Redis 读缓存。</li>
+ *   <li>彻底移除 {@code ConstraintEvaluatorRegistry}、{@code ConstraintRuleEngine} 与会话快照缓存适配器耦合；</li>
+ *   <li>专注于非阻塞 R2DBC SQL 查询、三表（{@code sys_user}、{@code sys_user_role}、{@code sys_role_ui_resource}）HMAC-SHA256 验签与 AES-256-GCM 解密；</li>
+ *   <li>动态会话约束评估与闭包权限推导统一上移至纯领域策略 {@code SessionAuthorizationPolicy}。</li>
  * </ul>
  */
-@Repository
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
-@ConditionalOnProperty(name = "app.backend-strategy", havingValue = "fullpower")
 public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReactiveReadPort {
 
     private static final Logger LOG = LoggerFactory.getLogger(R2dbcFullPowerSnapshotAndDirectoryAdapter.class);
@@ -82,29 +66,30 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     private final DatabaseClient db;
     private final FieldEncryptionPort fieldEncryptionPort;
     private final RowIntegrityMacPort rowIntegrityMacPort;
-    private final ConstraintEvaluatorRegistry constraintEvaluatorRegistry;
-    private final ScopedAuthzSnapshotCacheAdapter snapshotCache;
     private final ObjectProvider<ReactiveStringRedisTemplate> reactiveRedisProvider;
     private final ObjectMapper objectMapper;
 
     /**
-     * 责任：注入 R2DBC {@link DatabaseClient}、密码学/验签端口、约束策略注册表与响应式 Redis 缓存组件。
+     * 注入 R2DBC {@link DatabaseClient}、密码学/验签端口与响应式目录缓存模板（零约束引擎、零会话策略耦合）。
      *
-     * <p>GRASP：保护变化（Protected Variations）。将非阻塞 SQL 结果行解包、三表 HMAC 验签与 AES 解密统一封装在 R2DBC 适配器层。
+     * <p>职责：封装非阻塞 SQL 行解包、三表行级 HMAC 验签与用户敏感资料 AES 解密。
+     * <p>GRASP：保护变化（Protected Variations）与高内聚（High Cohesion）。
+     *
+     * @param db                    R2DBC 数据库客户端
+     * @param fieldEncryptionPort   PII 对称加解密端口
+     * @param rowIntegrityMacPort   三表行级完整性签名与验签端口
+     * @param reactiveRedisProvider 可选的响应式目录读缓存提供方
+     * @param objectMapper          JSON 序列化器
      */
     public R2dbcFullPowerSnapshotAndDirectoryAdapter(
             DatabaseClient db,
             FieldEncryptionPort fieldEncryptionPort,
             RowIntegrityMacPort rowIntegrityMacPort,
-            ConstraintEvaluatorRegistry constraintEvaluatorRegistry,
-            ScopedAuthzSnapshotCacheAdapter snapshotCache,
             ObjectProvider<ReactiveStringRedisTemplate> reactiveRedisProvider,
             ObjectMapper objectMapper) {
         this.db = db;
         this.fieldEncryptionPort = fieldEncryptionPort;
         this.rowIntegrityMacPort = rowIntegrityMacPort;
-        this.constraintEvaluatorRegistry = constraintEvaluatorRegistry;
-        this.snapshotCache = snapshotCache;
         this.reactiveRedisProvider = reactiveRedisProvider;
         this.objectMapper = objectMapper;
     }
@@ -134,23 +119,41 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     ) {
     }
 
-    private record R2dbcSessionRow(long id, long userId, long systemId, String status, Instant expiresAt, long version) {}
-    private record R2dbcSystemRow(long id, String code, String status, long systemGrantVersion) {}
-    private record R2dbcRoleRow(long id, String code, String name, String status, long closureVersion) {}
-    private record R2dbcDeptRow(long id, Long parentId, String code, String name, String path, String status) {}
+    private record R2dbcSessionRow(long id, long userId, long systemId, String status, Instant expiresAt, long version) {
+    }
+
+    private record R2dbcSystemRow(long id, String code, String status, long systemGrantVersion) {
+    }
+
+    private record R2dbcRoleRow(long id, String code, String name, String status, long closureVersion) {
+    }
+
+    private record R2dbcDeptRow(long id, Long parentId, String code, String name, String path, String status) {
+    }
+
     private record R2dbcConstraintRow(
-            long id, long systemId, String code, String name, String description,
-            String dimension, String kind, String scope, Integer minCount, Integer maxCount, String status, long version) {}
+            long id,
+            long systemId,
+            String code,
+            String name,
+            String description,
+            String dimension,
+            String kind,
+            String scope,
+            Integer minCount,
+            Integer maxCount,
+            String status,
+            long version
+    ) {
+    }
 
     /**
-     * 责任：非阻塞校验令牌撤销表 {@code sys_token_revocation}、用户行 HMAC、{@code tokenVersion} 与会话授权快照，构造响应式操作者上下文。
+     * 非阻塞校验令牌撤销名单 {@code sys_token_revocation}、用户行 HMAC、活动态与 {@code tokenVersion}，返回用户基础身份。
      */
     @Override
-    public Mono<OperatorContext> verifyTokenAndBuildOperatorReactive(
+    public Mono<ReactiveVerifiedTokenUser> verifyRevocationAndLoadUserReactive(
             String jti,
             String subject,
-            long sessionId,
-            String audienceSystemCode,
             long tokenVersion) {
         return db.sql("SELECT COUNT(*) AS cnt FROM sys_token_revocation WHERE jti = :jti")
                 .bind("jti", jti)
@@ -163,68 +166,135 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                     return findVerifiedUserBySubjectReactive(subject);
                 })
                 .flatMap(user -> {
+                    if (!"ACTIVE".equals(user.status())) {
+                        return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "用户账号已停用或已注销"));
+                    }
                     if (user.tokenVersion() != tokenVersion) {
                         return Mono.error(new BusinessException(BusinessErrorCode.TOKEN_REVOKED, "账号口令或状态已变更，旧令牌已失效"));
                     }
-                    return loadOrComputeSnapshotReactive(sessionId, audienceSystemCode)
-                            .zipWith(findDepartmentByIdReactive(user.departmentId()));
-                })
-                .map(tuple -> {
-                    CachedSessionAuthzSnapshot snapshot = tuple.getT1();
-                    R2dbcDeptRow dept = tuple.getT2();
-                    return new OperatorContext(
-                            snapshot.userId(),
-                            snapshot.subject(),
-                            snapshot.username(),
-                            snapshot.decryptedName(),
-                            dept.id(),
-                            dept.path(),
-                            snapshot.sessionId(),
-                            audienceSystemCode,
-                            tokenVersion,
-                            snapshot.sessionVersion(),
-                            snapshot.conflict(),
-                            new LinkedHashSet<>(snapshot.activeDirectRoleIds()),
-                            Set.of(),
-                            snapshot.effectiveRoleCodes(),
-                            Map.of());
+                    return findDepartmentByIdReactive(user.departmentId())
+                            .map(dept -> new ReactiveVerifiedTokenUser(user.id(), dept.id(), dept.path()));
                 });
     }
 
     /**
-     * 责任：从响应式作用域缓存或权威 R2DBC 库恢复未附加协作者的满血会话对象 {@link FullPowerUserSession}。
+     * 非阻塞校验会话活跃有效且受众匹配，并读取用于计算作用域版本化缓存键的轻量会话头部。
      */
     @Override
-    public Mono<FullPowerUserSession> loadFullPowerSessionReactive(long sessionId, String expectedSystemCode) {
+    public Mono<ReactiveSessionHeader> loadSessionHeaderReactive(long sessionId, String expectedSystemCode) {
         return findSessionByIdReactive(sessionId)
-                .zipWith(loadOrComputeSnapshotReactive(sessionId, expectedSystemCode))
-                .map(tuple -> {
-                    R2dbcSessionRow sRow = tuple.getT1();
-                    CachedSessionAuthzSnapshot snap = tuple.getT2();
-                    return new FullPowerUserSession(
-                            snap.sessionId(),
-                            snap.userId(),
-                            snap.subject(),
-                            snap.systemCode(),
-                            sRow.status(),
-                            sRow.expiresAt(),
-                            snap.sessionVersion(),
-                            snap.conflict(),
-                            snap.conflictReasons(),
-                            snap.activatableDirectRoleIds(),
-                            snap.activeDirectRoleIds(),
-                            snap.effectiveRoleCodes(),
-                            snap.effectiveUiCodes(),
-                            snap.effectiveApiOperationIds(),
-                            null);
+                .flatMap(session -> {
+                    if (!"ACTIVE".equals(session.status()) || !session.expiresAt().isAfter(Instant.now())) {
+                        return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话已撤销或已过期"));
+                    }
+                    return Mono.zip(
+                                    findSystemByIdReactive(session.systemId()),
+                                    findVerifiedUserByIdReactive(session.userId()),
+                                    loadSessionActiveDirectRoleIdsReactive(session.id()),
+                                    loadAllRolesMapReactive())
+                            .flatMap(tuple -> {
+                                R2dbcSystemRow system = tuple.getT1();
+                                R2dbcUserRow user = tuple.getT2();
+                                List<Long> activeDirectRoleIds = tuple.getT3();
+                                Map<Long, R2dbcRoleRow> rolesById = tuple.getT4();
+                                if (!Objects.equals(system.code(), expectedSystemCode)) {
+                                    return Mono.error(new BusinessException(
+                                            BusinessErrorCode.CROSS_SYSTEM_AUDIENCE_MISMATCH, "访问令牌目标系统受众不匹配"));
+                                }
+                                if (!"ENABLED".equals(system.status())) {
+                                    return Mono.error(new BusinessException(BusinessErrorCode.FORBIDDEN, "目标业务系统已停用"));
+                                }
+                                if (!"ACTIVE".equals(user.status())) {
+                                    return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "用户账号已停用或已注销"));
+                                }
+                                Map<Long, Long> activeClosureVersions = new LinkedHashMap<>();
+                                for (Long rid : activeDirectRoleIds) {
+                                    R2dbcRoleRow r = rolesById.get(rid);
+                                    activeClosureVersions.put(rid, r != null ? r.closureVersion() : -1L);
+                                }
+                                return Mono.just(new ReactiveSessionHeader(
+                                        user.id(),
+                                        user.tokenVersion(),
+                                        session.id(),
+                                        session.status(),
+                                        session.expiresAt(),
+                                        session.version(),
+                                        system.id(),
+                                        system.code(),
+                                        system.systemGrantVersion(),
+                                        activeDirectRoleIds,
+                                        Map.copyOf(activeClosureVersions)));
+                            });
                 });
     }
 
     /**
-     * 责任：非阻塞组装当前满血会话的可激活角色信息与动态约束提示。
+     * 在缓存未命中时通过 R2DBC 非阻塞验签三表数据，装载供 {@code SessionAuthorizationPolicy} 执行纯内存推导的原始输入快照。
      */
     @Override
-    public Mono<SessionActiveRolesResult> buildSessionActiveRolesViewReactive(FullPowerUserSession session) {
+    public Mono<SessionAuthzInputSnapshot> loadAuthoritativeSessionInputsReactive(ReactiveSessionHeader header) {
+        return Mono.zip(
+                        findVerifiedUserByIdReactive(header.userId()),
+                        loadAllRolesMapReactive(),
+                        loadGlobalAdjacencyReactive(),
+                        loadSystemUiNodesReactive(header.systemId()),
+                        loadVerifiedDirectGrantsBySystemReactive(header.systemId()),
+                        loadVerifiedUserRoleIdsReactive(header.userId()),
+                        loadSystemApiMappingsReactive(header.systemId()),
+                        Mono.zip(
+                                loadEnabledSwitchesReactive(header.systemId()),
+                                loadSystemConstraintSpecsReactive(header.systemId(), header.systemCode())))
+                .map(tuple -> {
+                    R2dbcUserRow user = tuple.getT1();
+                    Map<Long, R2dbcRoleRow> rolesById = tuple.getT2();
+                    Map<Long, Set<Long>> adj = tuple.getT3();
+                    Map<Long, UiNodeSpec> uiNodes = tuple.getT4();
+                    Map<Long, Set<Long>> directGrants = tuple.getT5();
+                    List<Long> verifiedUserRoles = tuple.getT6();
+                    List<ApiMappingSpec> apiMappings = tuple.getT7();
+                    Set<String> enabledSwitches = tuple.getT8().getT1();
+                    List<ConstraintRuleSpec> systemRules = tuple.getT8().getT2();
+
+                    Map<Long, String> roleCodesById = new LinkedHashMap<>();
+                    Set<Long> enabledRoleIds = new LinkedHashSet<>();
+                    for (R2dbcRoleRow r : rolesById.values()) {
+                        roleCodesById.put(r.id(), r.code());
+                        if ("ENABLED".equals(r.status())) {
+                            enabledRoleIds.add(r.id());
+                        }
+                    }
+                    String decryptedName = fieldEncryptionPort.decryptUserPii(
+                            user.subject(), "name", user.nameCiphertext(), user.nameNonce(), user.piiKeyVersion());
+
+                    return new SessionAuthzInputSnapshot(
+                            user.id(),
+                            user.subject(),
+                            user.username(),
+                            decryptedName,
+                            user.tokenVersion(),
+                            header.sessionId(),
+                            header.sessionVersion(),
+                            header.systemCode(),
+                            header.systemGrantVersion(),
+                            roleCodesById,
+                            header.activeRoleClosureVersions(),
+                            enabledRoleIds,
+                            adj,
+                            uiNodes,
+                            directGrants,
+                            verifiedUserRoles,
+                            header.recordedActiveDirectRoleIds(),
+                            apiMappings,
+                            enabledSwitches,
+                            systemRules);
+                });
+    }
+
+    /**
+     * 非阻塞补齐当前满血会话的可激活角色信息与动态约束提示领域快照。
+     */
+    @Override
+    public Mono<FullPowerSessionActiveRolesSnapshot> buildSessionActiveRolesSnapshotReactive(FullPowerUserSession session) {
         Mono<Map<Long, R2dbcRoleRow>> rolesMono = loadAllRolesMapReactive();
         Mono<R2dbcSystemRow> sysMono = findSystemByCodeReactive(session.systemCode());
         return Mono.zip(rolesMono, sysMono)
@@ -237,12 +307,12 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                             .map(swAndRules -> {
                                 Set<String> enabledSwitches = swAndRules.getT1();
                                 List<ConstraintRuleSpec> specs = swAndRules.getT2();
-                                List<ActivatableRoleItem> activatable = session.activatableDirectRoleIds().stream()
+                                List<FullPowerActivatableRole> activatable = session.activatableDirectRoleIds().stream()
                                         .map(rolesById::get)
                                         .filter(Objects::nonNull)
-                                        .map(r -> new ActivatableRoleItem(r.id(), r.code(), r.name()))
+                                        .map(r -> new FullPowerActivatableRole(r.id(), r.code(), r.name()))
                                         .toList();
-                                List<DynamicConstraintHint> hints = new ArrayList<>();
+                                List<FullPowerDynamicConstraintHint> hints = new ArrayList<>();
                                 for (ConstraintRuleSpec spec : specs) {
                                     if (!spec.enabled() || !enabledSwitches.contains(spec.key().switchCategory())) {
                                         continue;
@@ -251,16 +321,16 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                                             || "DYNAMIC_CO".equals(spec.scope())
                                             || "SESSION_ROLE_COUNT".equals(spec.scope())) {
                                         List<Long> related = new ArrayList<>();
-                                        if (spec.antecedentRoleId() != null) related.add(spec.antecedentRoleId());
+                                        if (spec.antecedentRoleId() != null) {
+                                            related.add(spec.antecedentRoleId());
+                                        }
                                         related.addAll(spec.memberRoleIds());
                                         related.addAll(spec.consequentRoleIds());
-                                        hints.add(new DynamicConstraintHint(
+                                        hints.add(new FullPowerDynamicConstraintHint(
                                                 spec.code(), spec.name(), spec.scope(), spec.minCount(), spec.maxCount(), List.copyOf(related)));
                                     }
                                 }
-                                Set<String> merged = new LinkedHashSet<>(session.effectiveUiCodes());
-                                merged.addAll(session.effectiveApiOperationIds());
-                                return new SessionActiveRolesResult(
+                                return new FullPowerSessionActiveRolesSnapshot(
                                         session.sessionId(),
                                         session.sessionVersion(),
                                         session.conflict(),
@@ -268,13 +338,13 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                                         activatable,
                                         session.activeDirectRoleIds(),
                                         List.copyOf(hints),
-                                        List.copyOf(merged));
+                                        session.mergedEffectivePermissions());
                             });
                 });
     }
 
     /**
-     * 责任：响应式分页查询启用组织部门目录（优先命中 Reactive Redis 读缓存，未命中经 R2DBC 查询并回填）。
+     * 响应式分页查询启用组织部门目录（优先命中 Reactive Redis 读缓存，未命中经 R2DBC 查询并回填）。
      */
     @Override
     public Mono<DepartmentPageResult> queryEnabledDepartmentsReactive(DepartmentDirectoryQuery query) {
@@ -316,7 +386,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     }
 
     /**
-     * 责任：响应式查询指定启用部门下的活动用户，逐行核验 {@code sys_user.integrity_mac} 并执行 {@code AES-256-GCM} 解密。
+     * 响应式查询指定启用部门下的活动用户，逐行核验 {@code sys_user.integrity_mac} 并执行 {@code AES-256-GCM} 解密。
      */
     @Override
     public Mono<DepartmentUserPageResult> queryEnabledDepartmentUsersReactive(DepartmentUserQuery query) {
@@ -359,7 +429,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     }
 
     /**
-     * 责任：响应式按 {@code subject} 查询有效用户基础档案（行 HMAC 验签 + AES-256-GCM 解密 + Reactive Redis 缓存）。
+     * 响应式按 {@code subject} 查询有效用户基础档案（行 HMAC 验签 + AES-256-GCM 解密 + Reactive Redis 缓存）。
      */
     @Override
     public Mono<LookupUserResult> lookupActiveUserBySubjectReactive(String subject) {
@@ -379,167 +449,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     }
 
     /**
-     * 非阻塞加载或权威计算指定会话在目标受众系统的一致性授权快照（优先命中 Reactive Redis 作用域缓存）。
-     */
-    private Mono<CachedSessionAuthzSnapshot> loadOrComputeSnapshotReactive(long sessionId, String expectedSystemCode) {
-        return findSessionByIdReactive(sessionId)
-                .flatMap(session -> {
-                    if (!"ACTIVE".equals(session.status()) || !session.expiresAt().isAfter(Instant.now())) {
-                        return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话已撤销或已过期"));
-                    }
-                    return Mono.zip(
-                                    findSystemByIdReactive(session.systemId()),
-                                    findVerifiedUserByIdReactive(session.userId()),
-                                    loadSessionActiveDirectRoleIdsReactive(session.id()),
-                                    loadAllRolesMapReactive())
-                            .flatMap(tuple -> {
-                                R2dbcSystemRow system = tuple.getT1();
-                                R2dbcUserRow user = tuple.getT2();
-                                List<Long> activeDirectRoleIds = tuple.getT3();
-                                Map<Long, R2dbcRoleRow> rolesById = tuple.getT4();
-                                if (!Objects.equals(system.code(), expectedSystemCode)) {
-                                    return Mono.error(new BusinessException(
-                                            BusinessErrorCode.CROSS_SYSTEM_AUDIENCE_MISMATCH, "访问令牌目标系统受众不匹配"));
-                                }
-                                if (!"ENABLED".equals(system.status())) {
-                                    return Mono.error(new BusinessException(BusinessErrorCode.FORBIDDEN, "目标业务系统已停用"));
-                                }
-                                if (!"ACTIVE".equals(user.status())) {
-                                    return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "用户账号已停用或已注销"));
-                                }
-                                Map<Long, Long> activeClosureVersions = new LinkedHashMap<>();
-                                for (Long rid : activeDirectRoleIds) {
-                                    R2dbcRoleRow r = rolesById.get(rid);
-                                    activeClosureVersions.put(rid, r != null ? r.closureVersion() : -1L);
-                                }
-                                String scopedKey = ScopedAuthzSnapshotCacheAdapter.buildScopedKey(
-                                        system.code(),
-                                        session.id(),
-                                        user.tokenVersion(),
-                                        session.version(),
-                                        system.systemGrantVersion(),
-                                        activeClosureVersions);
-                                return snapshotCache.getReactive(scopedKey)
-                                        .switchIfEmpty(Mono.defer(() ->
-                                                computeAuthoritativeSnapshotReactive(
-                                                        user, session, system, rolesById, activeDirectRoleIds)
-                                                .flatMap(computed -> snapshotCache.putReactive(scopedKey, computed)
-                                                        .thenReturn(computed))));
-                            });
-                });
-    }
-
-    /**
-     * 在作用域缓存未命中时，通过 R2DBC 非阻塞验签三表数据并计算会话有效角色、有效 UI、推导 API 与动态冲突快照。
-     */
-    private Mono<CachedSessionAuthzSnapshot> computeAuthoritativeSnapshotReactive(
-            R2dbcUserRow user,
-            R2dbcSessionRow session,
-            R2dbcSystemRow system,
-            Map<Long, R2dbcRoleRow> rolesById,
-            List<Long> activeDirectRoleIds) {
-        return Mono.zip(
-                        loadGlobalAdjacencyReactive(),
-                        loadSystemUiNodesReactive(system.id()),
-                        loadVerifiedDirectGrantsBySystemReactive(system.id()),
-                        loadVerifiedUserRoleIdsReactive(user.id()),
-                        loadSystemApiMappingsReactive(system.id()),
-                        loadEnabledSwitchesReactive(system.id()),
-                        loadSystemConstraintSpecsReactive(system.id(), system.code()))
-                .map(tuple -> {
-                    Map<Long, Set<Long>> adj = tuple.getT1();
-                    Map<Long, UiNodeSpec> uiNodes = tuple.getT2();
-                    Map<Long, Set<Long>> directGrants = tuple.getT3();
-                    List<Long> verifiedUserRoles = tuple.getT4();
-                    List<ApiMappingSpec> apiMappings = tuple.getT5();
-                    Set<String> enabledSwitches = tuple.getT6();
-                    List<ConstraintRuleSpec> systemRules = tuple.getT7();
-
-                    Set<Long> enabledRoleIds = rolesById.values().stream()
-                            .filter(r -> "ENABLED".equals(r.status()))
-                            .map(R2dbcRoleRow::id)
-                            .collect(Collectors.toUnmodifiableSet());
-                    Set<Long> directAssignedEnabled = verifiedUserRoles.stream()
-                            .filter(enabledRoleIds::contains)
-                            .collect(Collectors.toCollection(LinkedHashSet::new));
-
-                    List<Long> activatableDirectIds = new ArrayList<>();
-                    for (Long directRoleId : directAssignedEnabled) {
-                        Set<Long> singleClosure = RbacDerivationAlgorithms.computeEnabledClosure(
-                                List.of(directRoleId), enabledRoleIds, adj);
-                        Set<Long> rawUi = new LinkedHashSet<>();
-                        for (Long r : singleClosure) {
-                            rawUi.addAll(directGrants.getOrDefault(r, Set.of()));
-                        }
-                        if (!RbacDerivationAlgorithms.computeEffectiveUiIds(rawUi, uiNodes).isEmpty()) {
-                            activatableDirectIds.add(directRoleId);
-                        }
-                    }
-
-                    Set<Long> validActiveDirect = activeDirectRoleIds.stream()
-                            .filter(directAssignedEnabled::contains)
-                            .collect(Collectors.toCollection(LinkedHashSet::new));
-                    Set<Long> effectiveRoleIds = RbacDerivationAlgorithms.computeEnabledClosure(
-                            validActiveDirect, enabledRoleIds, adj);
-
-                    ConstraintEvaluationContext dynCtx = new ConstraintEvaluationContext(
-                            system.code(), enabledRoleIds, Map.of(), Map.of(), Map.of(), validActiveDirect, effectiveRoleIds);
-                    List<ConstraintViolationDetail> dynViolations = constraintEvaluatorRegistry.evaluateRules(
-                            enabledSwitches, systemRules, EnforcementPhase.DYNAMIC_SESSION, dynCtx);
-                    boolean conflict = !dynViolations.isEmpty();
-                    List<String> conflictReasons = dynViolations.stream()
-                            .map(v -> v.ruleCode() + ": " + v.messageZh())
-                            .toList();
-
-                    List<String> effectiveRoleCodes;
-                    List<String> effectiveUiCodes;
-                    List<String> effectiveApiOps;
-                    if (conflict || validActiveDirect.isEmpty()) {
-                        effectiveRoleCodes = List.of();
-                        effectiveUiCodes = List.of();
-                        effectiveApiOps = List.of();
-                    } else {
-                        effectiveRoleCodes = effectiveRoleIds.stream()
-                                .map(rolesById::get)
-                                .filter(Objects::nonNull)
-                                .map(R2dbcRoleRow::code)
-                                .toList();
-                        Set<Long> rawUi = new LinkedHashSet<>();
-                        for (Long r : effectiveRoleIds) {
-                            rawUi.addAll(directGrants.getOrDefault(r, Set.of()));
-                        }
-                        Set<Long> effUiIds = RbacDerivationAlgorithms.computeEffectiveUiIds(rawUi, uiNodes);
-                        effectiveUiCodes = effUiIds.stream()
-                                .map(uiNodes::get)
-                                .filter(Objects::nonNull)
-                                .map(UiNodeSpec::code)
-                                .toList();
-                        effectiveApiOps = new ArrayList<>(
-                                RbacDerivationAlgorithms.deriveEffectiveApiOperationIds(effUiIds, apiMappings));
-                    }
-
-                    String decryptedName = fieldEncryptionPort.decryptUserPii(
-                            user.subject(), "name", user.nameCiphertext(), user.nameNonce(), user.piiKeyVersion());
-                    return new CachedSessionAuthzSnapshot(
-                            user.id(),
-                            user.subject(),
-                            user.username(),
-                            decryptedName,
-                            session.id(),
-                            system.code(),
-                            session.version(),
-                            conflict,
-                            conflictReasons,
-                            List.copyOf(activatableDirectIds),
-                            List.copyOf(validActiveDirect),
-                            effectiveRoleCodes,
-                            effectiveUiCodes,
-                            List.copyOf(effectiveApiOps));
-                });
-    }
-
-    /**
-     * 按会话主键通过 R2DBC 非阻塞查询会话行，不存在时发出 {@code 401 UNAUTHENTICATED}。
+     * 按会话主键通过 R2DBC 非阻塞查询会话行，不存在时发出 {@code UNAUTHENTICATED}。
      */
     private Mono<R2dbcSessionRow> findSessionByIdReactive(long sessionId) {
         return db.sql("SELECT id, user_id, system_id, status, expires_at, version FROM sys_session WHERE id = :id")
@@ -852,10 +762,15 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                         for (Map<String, Object> m : rmByCid.getOrDefault(r.id(), List.of())) {
                             long rid = (Long) m.get("rid");
                             String mr = (String) m.get("mr");
-                            if ("TARGET".equals(mr)) targetRole = rid;
-                            else if ("MEMBER".equals(mr)) memberRoles.add(rid);
-                            else if ("ANTECEDENT".equals(mr)) antecedentRole = rid;
-                            else if ("CONSEQUENT".equals(mr)) consequentRoles.add(rid);
+                            if ("TARGET".equals(mr)) {
+                                targetRole = rid;
+                            } else if ("MEMBER".equals(mr)) {
+                                memberRoles.add(rid);
+                            } else if ("ANTECEDENT".equals(mr)) {
+                                antecedentRole = rid;
+                            } else if ("CONSEQUENT".equals(mr)) {
+                                consequentRoles.add(rid);
+                            }
                         }
                         Long targetUi = null;
                         Set<Long> memberUis = new LinkedHashSet<>();
@@ -864,10 +779,15 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                         for (Map<String, Object> m : umByCid.getOrDefault(r.id(), List.of())) {
                             long uid = (Long) m.get("uid");
                             String mr = (String) m.get("mr");
-                            if ("TARGET".equals(mr)) targetUi = uid;
-                            else if ("MEMBER".equals(mr)) memberUis.add(uid);
-                            else if ("ANTECEDENT".equals(mr)) antecedentUi = uid;
-                            else if ("CONSEQUENT".equals(mr)) consequentUis.add(uid);
+                            if ("TARGET".equals(mr)) {
+                                targetUi = uid;
+                            } else if ("MEMBER".equals(mr)) {
+                                memberUis.add(uid);
+                            } else if ("ANTECEDENT".equals(mr)) {
+                                antecedentUi = uid;
+                            } else if ("CONSEQUENT".equals(mr)) {
+                                consequentUis.add(uid);
+                            }
                         }
                         specs.add(new ConstraintRuleSpec(
                                 r.id(),
@@ -929,7 +849,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     }
 
     /**
-     * 对 R2DBC 读取的用户记录执行行级 HMAC-SHA256 完整性验签，失配立即抛出 {@code 503 DATA_INTEGRITY_UNAVAILABLE}。
+     * 对 R2DBC 读取的用户记录执行行级 HMAC-SHA256 完整性验签，失配立即抛出 {@code DATA_INTEGRITY_UNAVAILABLE}。
      */
     private void verifyUserMac(R2dbcUserRow u) {
         rowIntegrityMacPort.verifyUserRowOrFailClosed(
@@ -956,9 +876,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 u.macKeyVersion());
     }
 
-    /**
-     * 将 R2DBC 结果行解包映射为部门内部记录。
-     */
+    /** 将 R2DBC 结果行解包映射为部门内部记录。 */
     private static R2dbcDeptRow mapDeptRow(Row row) {
         return new R2dbcDeptRow(
                 readLong(row, "id"),
@@ -969,9 +887,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 row.get("status", String.class));
     }
 
-    /**
-     * 将 R2DBC 结果行解包映射为包含密文与签名列的用户内部记录。
-     */
+    /** 将 R2DBC 结果行解包映射为包含密文与签名列的用户内部记录。 */
     private static R2dbcUserRow mapUserRow(Row row) {
         return new R2dbcUserRow(
                 readLong(row, "id"),
@@ -997,58 +913,60 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 row.get("mac_key_version", String.class));
     }
 
-    /**
-     * 从 R2DBC 行安全读取非空 {@code long} 列值（空列回退为 0）。
-     */
+    /** 从 R2DBC 行安全读取非空 {@code long} 列值。 */
     private static long readLong(Row row, String col) {
         Number n = row.get(col, Number.class);
         return n == null ? 0L : n.longValue();
     }
 
-    /**
-     * 从 R2DBC 行读取可空 {@link Long} 列值。
-     */
+    /** 从 R2DBC 行读取可空 {@link Long} 列值。 */
     private static Long readNullableLong(Row row, String col) {
         Number n = row.get(col, Number.class);
         return n == null ? null : n.longValue();
     }
 
-    /**
-     * 从 R2DBC 行安全读取非空 {@code int} 列值（空列回退为 0）。
-     */
+    /** 从 R2DBC 行安全读取非空 {@code int} 列值。 */
     private static int readInt(Row row, String col) {
         Number n = row.get(col, Number.class);
         return n == null ? 0 : n.intValue();
     }
 
-    /**
-     * 从 R2DBC 行读取可空 {@link Integer} 列值。
-     */
+    /** 从 R2DBC 行读取可空 {@link Integer} 列值。 */
     private static Integer readNullableInt(Row row, String col) {
         Number n = row.get(col, Number.class);
         return n == null ? null : n.intValue();
     }
 
-    /**
-     * 兼容不同 R2DBC 驱动（{@link Boolean} 或整型标志位）读取布尔列值。
-     */
+    /** 兼容不同 R2DBC 驱动读取布尔列值。 */
     private static boolean readBoolean(Row row, String col) {
         Object val = row.get(col, Object.class);
-        if (val instanceof Boolean b) return b;
-        if (val instanceof Number n) return n.intValue() != 0;
+        if (val instanceof Boolean b) {
+            return b;
+        }
+        if (val instanceof Number n) {
+            return n.intValue() != 0;
+        }
         return Boolean.parseBoolean(String.valueOf(val));
     }
 
-    /**
-     * 兼容不同 R2DBC 驱动时间类型读取 {@link Instant} 时间戳列值。
-     */
+    /** 兼容不同 R2DBC 驱动时间类型读取 {@link Instant} 时间戳列值。 */
     private static Instant readInstant(Row row, String col) {
         Object raw = row.get(col, Object.class);
-        if (raw == null) return null;
-        if (raw instanceof Instant inst) return inst;
-        if (raw instanceof LocalDateTime ldt) return ldt.atZone(ZoneId.systemDefault()).toInstant();
-        if (raw instanceof OffsetDateTime odt) return odt.toInstant();
-        if (raw instanceof ZonedDateTime zdt) return zdt.toInstant();
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Instant inst) {
+            return inst;
+        }
+        if (raw instanceof LocalDateTime ldt) {
+            return ldt.atZone(ZoneId.systemDefault()).toInstant();
+        }
+        if (raw instanceof OffsetDateTime odt) {
+            return odt.toInstant();
+        }
+        if (raw instanceof ZonedDateTime zdt) {
+            return zdt.toInstant();
+        }
         return Instant.parse(raw.toString());
     }
 }

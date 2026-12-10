@@ -1,4 +1,4 @@
-package com.xmu.rbac3.service.port.constraint;
+package com.xmu.rbac3.service.shared.constraint;
 
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintEvaluationContext;
@@ -14,10 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.stereotype.Component;
 
 /**
- * {@code ROLE_PERMISSION} 维度全部 4 种子作用域（基数 / 互斥 / 共现）的多态评估器实现（{@code CON-02}）。
+ * {@code ROLE_PERMISSION} 维度全部 4 种内置子作用域（基数 / 互斥 / 共现）的纯 JDK 多态评估器实现（{@code CON-02}，零 Spring 注解耦合）。
  */
 public final class RolePermissionConstraintEvaluators {
 
@@ -28,10 +27,13 @@ public final class RolePermissionConstraintEvaluators {
     }
 
     /** 8/11: 单角色在目标系统有效 UI 权限数上下限 {@code ROLE_PERMISSION_COUNT}。 */
-    @Component
-    public static class RolePermissionCountEvaluator implements ConstraintEvaluator {
+    public static final class RolePermissionCountEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.ROLE_PERMISSION, ConstraintKind.CARDINALITY, "ROLE_PERMISSION_COUNT");
+
+        /** 构造单角色有效权限数基数评估器。 */
+        public RolePermissionCountEvaluator() {
+        }
 
         /** 返回 {@code ROLE_PERMISSION_COUNT} 分派复合键。 */
         @Override
@@ -83,10 +85,13 @@ public final class RolePermissionConstraintEvaluators {
     }
 
     /** 9/11: 指定敏感 UI 权限被启用角色有效拥有的角色总数上下限 {@code PERMISSION_ROLE_COUNT}。 */
-    @Component
-    public static class PermissionRoleCountEvaluator implements ConstraintEvaluator {
+    public static final class PermissionRoleCountEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.ROLE_PERMISSION, ConstraintKind.CARDINALITY, "PERMISSION_ROLE_COUNT");
+
+        /** 构造指定权限被授予角色数基数评估器。 */
+        public PermissionRoleCountEvaluator() {
+        }
 
         /** 返回 {@code PERMISSION_ROLE_COUNT} 分派复合键。 */
         @Override
@@ -141,10 +146,13 @@ public final class RolePermissionConstraintEvaluators {
     }
 
     /** 10/11: 角色—权限互斥 {@code UI_MUTUAL_EXCLUSION}（防单角色直接或经继承同时集齐互斥菜单/按钮）。 */
-    @Component
-    public static class UiMutualExclusionEvaluator implements ConstraintEvaluator {
+    public static final class UiMutualExclusionEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.ROLE_PERMISSION, ConstraintKind.MUTUAL_EXCLUSION, "UI_MUTUAL_EXCLUSION");
+
+        /** 构造角色—权限互斥评估器。 */
+        public UiMutualExclusionEvaluator() {
+        }
 
         /** 返回 {@code UI_MUTUAL_EXCLUSION} 分派复合键。 */
         @Override
@@ -199,10 +207,13 @@ public final class RolePermissionConstraintEvaluators {
     }
 
     /** 11/11: 角色—权限共现 {@code UI_CO_OCCURRENCE}（拥有前提按钮必须同时拥有关联前置查看菜单/按钮）。 */
-    @Component
-    public static class UiCoOccurrenceEvaluator implements ConstraintEvaluator {
+    public static final class UiCoOccurrenceEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.ROLE_PERMISSION, ConstraintKind.CO_OCCURRENCE, "UI_CO_OCCURRENCE");
+
+        /** 构造角色—权限共现评估器。 */
+        public UiCoOccurrenceEvaluator() {
+        }
 
         /** 返回 {@code UI_CO_OCCURRENCE} 分派复合键。 */
         @Override

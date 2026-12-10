@@ -1,20 +1,40 @@
 package com.xmu.rbac3.service.fullpower.domain;
 
-import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.SessionActiveRolesResult;
 import java.time.Instant;
 import java.util.List;
 
 /**
- * FullPower 专属满血用户会话（{@link FullPowerUserSession}）的窄持久化协作端口。
- *
- * <p>设计整改说明（消除审查项 C01、#2 与 H02）：
- * <ul>
- *   <li>将原 {@code loadUserSession(sessionId, systemCode, boolean forUpdate)} 拆分为语义明确的只读加载 {@link #loadUserSession}
- *       与悲观锁定加载 {@link #loadUserSessionForUpdate}，彻底消除跨层 {@code boolean} 控制耦合；</li>
- *   <li>只包含会话自身生命周期方法，与账号认证/改密及外部部门目录查询彻底分离，无需任何 {@code UnsupportedOperationException} 假桩。</li>
- * </ul>
+ * FullPower 专属满血用户会话（{@link FullPowerUserSession}）的窄持久化协作端口（零 {@code *UseCase} 应用层 DTO 依赖）。
  */
 public interface FullPowerSessionPersistencePort {
+
+    /** FullPower 领域可激活直接角色条目。 */
+    record FullPowerActivatableRole(long id, String code, String name) {
+    }
+
+    /** FullPower 领域动态会话约束提示。 */
+    record FullPowerDynamicConstraintHint(
+            String code,
+            String name,
+            String scope,
+            Integer minCount,
+            Integer maxCount,
+            List<Long> relatedRoleIds
+    ) {
+    }
+
+    /** FullPower 领域会话激活角色与动态约束状态快照。 */
+    record FullPowerSessionActiveRolesSnapshot(
+            long sessionId,
+            long version,
+            boolean conflict,
+            List<String> conflictReasons,
+            List<FullPowerActivatableRole> activatableRoles,
+            List<Long> activeRoleIds,
+            List<FullPowerDynamicConstraintHint> dynamicConstraints,
+            List<String> effectivePermissions
+    ) {
+    }
 
     /**
      * 加载目标业务系统的会话认证与动态约束上下文（供会话切换激活角色核验）。
@@ -61,12 +81,12 @@ public interface FullPowerSessionPersistencePort {
             Instant expiresAt);
 
     /**
-     * 基于当前满血会话状态补齐角色名称与目标系统已启用动态约束提示，构建 {@link SessionActiveRolesResult}。
+     * 基于当前满血会话状态补齐角色名称与目标系统已启用动态约束提示，构建领域激活角色快照。
      *
      * @param session 当前满血用户会话对象
-     * @return 会话激活角色与动态约束提示视图
+     * @return 会话激活角色与动态约束提示领域快照
      */
-    SessionActiveRolesResult buildSessionActiveRolesView(FullPowerUserSession session);
+    FullPowerSessionActiveRolesSnapshot buildSessionActiveRolesSnapshot(FullPowerUserSession session);
 
     /**
      * 持久化会话切换后的新直接激活角色集合、推进会话乐观锁版本号并返回刷新后的满血会话对象。

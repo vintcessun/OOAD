@@ -1,5 +1,6 @@
 package com.xmu.rbac3.infrastructure.aop;
 
+import com.xmu.rbac3.service.port.log.GrantMutation;
 import com.xmu.rbac3.service.port.log.MutationAuditRecorder;
 import java.util.LinkedHashMap;
 import java.util.Map;

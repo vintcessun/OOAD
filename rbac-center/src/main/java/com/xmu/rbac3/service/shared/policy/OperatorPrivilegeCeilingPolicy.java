@@ -1,25 +1,21 @@
-package com.xmu.rbac3.service.port.policy;
+package com.xmu.rbac3.service.shared.policy;
 
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms;
 import com.xmu.rbac3.service.port.security.OperatorContext;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.stereotype.Component;
 
 /**
- * 操作者根部门写资格、内置 {@code SUPER_ADMIN} 角色保护与当前会话授权委派上界（Privilege Ceiling）业务策略。
- *
- * <p>设计迁移说明：原先各范式与 JPA 适配器中散落了继承边增量上界计算与抛错逻辑；
- * 现提取为无状态纯业务策略，持久化层仅提供各启用系统的 {@link SystemUiGrantSnapshot}，由本策略统一裁决上界。
+ * 操作者根部门写资格、内置 {@code SUPER_ADMIN} 角色保护与当前会话授权委派上界（Privilege Ceiling）纯领域策略（零 Spring 注解耦合）。
  */
-@Component
-public class OperatorPrivilegeCeilingPolicy {
+public final class OperatorPrivilegeCeilingPolicy {
 
     /**
      * 构造无状态的授权委派上界业务策略。
@@ -28,6 +24,33 @@ public class OperatorPrivilegeCeilingPolicy {
      * <p>GRASP：纯虚构（Pure Fabrication）。跨操作者会话上下文与目标角色/系统的委派规则不属于任一实体表，收敛为独立无状态策略。
      */
     public OperatorPrivilegeCeilingPolicy() {
+    }
+
+    /**
+     * 计算指定会话有效角色闭包在全部启用业务系统所覆盖的有效 UI 资源上界映射（{@code systemCode -> Set<uiResourceId>}）。
+     *
+     * <p>职责：根据会话有效角色闭包与各启用系统 UI 授权快照计算操作者在各系统的最大可委派 UI 集合。
+     * <p>GRASP：信息专家（Information Expert）。
+     *
+     * @param sessionEffectiveRoleIds 当前会话有效角色闭包 ID 集合
+     * @param enabledSystemSnapshots  全部启用系统的 UI 树与直接赋权快照
+     * @return 按系统编码索引的可委派 UI 资源 ID 上界映射
+     */
+    public Map<String, Set<Long>> computeCeilingUiIdsAcrossSystems(
+            Collection<Long> sessionEffectiveRoleIds,
+            Collection<SystemUiGrantSnapshot> enabledSystemSnapshots) {
+        if (sessionEffectiveRoleIds == null || sessionEffectiveRoleIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Set<Long>> ceilings = new HashMap<>();
+        for (SystemUiGrantSnapshot sys : enabledSystemSnapshots) {
+            Set<Long> rawUi = new LinkedHashSet<>();
+            for (Long rid : sessionEffectiveRoleIds) {
+                rawUi.addAll(sys.directGrantsByRole().getOrDefault(rid, Set.of()));
+            }
+            ceilings.put(sys.systemCode(), RbacDerivationAlgorithms.computeEffectiveUiIds(rawUi, sys.uiNodes()));
+        }
+        return Map.copyOf(ceilings);
     }
 
     /**

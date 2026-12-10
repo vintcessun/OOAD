@@ -4,14 +4,13 @@ import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.Constraint
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
+import com.xmu.rbac3.service.port.security.OperatorContext;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Objects;
 
 /**
- * 满血领域对象：RBAC2 约束规则（{@code FullPowerConstraintRule}）。
- *
- * <p>自主编排启停切换、乐观锁版本核验、存量静态规则合规校验与停用后物理删除。
+ * 满血领域对象：RBAC2 约束规则（{@code FullPowerConstraintRule}，显式接收 {@link OperatorContext}，零隐式线程上下文耦合）。
  */
 public final class FullPowerConstraintRule implements Serializable {
 
@@ -24,20 +23,13 @@ public final class FullPowerConstraintRule implements Serializable {
     /**
      * 基于约束规则规约构造满血约束对象。
      *
-     * <p>职责：封装约束规则配置、当前状态与乐观锁版本号。
-     * <p>GRASP：信息专家（Information Expert）。
-     *
      * @param spec 非空的约束规则规约
      */
     public FullPowerConstraintRule(ConstraintRuleSpec spec) {
         this.spec = Objects.requireNonNull(spec, "spec must not be null");
     }
 
-    /**
-     * 读取当前约束规则规约快照（只读访问器，未单独引入 GRASP 原则）。
-     *
-     * @return 约束规则规约
-     */
+    /** 读取当前约束规则规约快照（只读访问器）。 */
     public ConstraintRuleSpec spec() {
         return spec;
     }
@@ -54,18 +46,16 @@ public final class FullPowerConstraintRule implements Serializable {
     }
 
     /**
-     * 由满血约束规则对象自身核验操作者资格与乐观锁版本号、持久化启用状态，并在静态规则场景触发全库现存数据合规复核。
+     * 由满血约束规则对象基于显式传入的 {@code actor} 核验资格与乐观锁版本号、持久化启用状态，并在静态规则场景触发存量合规复核。
      *
-     * <p>职责：调用语义明确的 {@link FullPowerRolePersistencePort#enableConstraintStatus} 并协同合规网关完成存量复核。
-     * <p>GRASP：信息专家（Information Expert）。
-     *
+     * @param actor           当前已认证操作者上下文
      * @param expectedVersion 客户端提交的预期乐观锁版本号
      * @return 启用后的最新约束规则规约
      */
-    public ConstraintRuleSpec enableSelf(long expectedVersion) {
+    public ConstraintRuleSpec enableSelf(OperatorContext actor, long expectedVersion) {
+        Objects.requireNonNull(actor, "actor must not be null");
         FullPowerRoleCollaborators deps = requireCollaborators();
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(
-                deps.operatorProvider().requireCurrentOperator(), false);
+        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, false);
         if (spec.version() != expectedVersion) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束规则版本冲突");
         }
@@ -82,18 +72,16 @@ public final class FullPowerConstraintRule implements Serializable {
     }
 
     /**
-     * 由满血约束规则对象自身核验操作者资格与乐观锁版本号并持久化停用状态。
+     * 由满血约束规则对象基于显式传入的 {@code actor} 核验资格与乐观锁版本号并持久化停用状态。
      *
-     * <p>职责：调用语义明确的 {@link FullPowerRolePersistencePort#disableConstraintStatus} 完成停用落库。
-     * <p>GRASP：信息专家（Information Expert）。
-     *
+     * @param actor           当前已认证操作者上下文
      * @param expectedVersion 客户端提交的预期乐观锁版本号
      * @return 停用后的最新约束规则规约
      */
-    public ConstraintRuleSpec disableSelf(long expectedVersion) {
+    public ConstraintRuleSpec disableSelf(OperatorContext actor, long expectedVersion) {
+        Objects.requireNonNull(actor, "actor must not be null");
         FullPowerRoleCollaborators deps = requireCollaborators();
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(
-                deps.operatorProvider().requireCurrentOperator(), false);
+        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, false);
         if (spec.version() != expectedVersion) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束规则版本冲突");
         }
@@ -101,15 +89,14 @@ public final class FullPowerConstraintRule implements Serializable {
     }
 
     /**
-     * 由满血约束规则对象自身校验“仅停用态允许物理删除”不变量并委托端口清理主表与成员记录。
+     * 由满血约束规则对象基于显式传入的 {@code actor} 校验“仅停用态允许物理删除”不变量并委托端口清理主表与成员记录。
      *
-     * <p>职责：拦截对启用态规则的直接删除请求（{@code 409 CONSTRAINT_ACTIVE_DELETE_FORBIDDEN}）。
-     * <p>GRASP：信息专家（Information Expert）。规则对象直接掌握自身当前启用状态，自行守护删除条件。
+     * @param actor 当前已认证操作者上下文
      */
-    public void deleteSelf() {
+    public void deleteSelf(OperatorContext actor) {
+        Objects.requireNonNull(actor, "actor must not be null");
         FullPowerRoleCollaborators deps = requireCollaborators();
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(
-                deps.operatorProvider().requireCurrentOperator(), false);
+        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, false);
         if (spec.enabled()) {
             throw new BusinessException(
                     BusinessErrorCode.CONSTRAINT_ACTIVE_DELETE_FORBIDDEN,
@@ -118,11 +105,7 @@ public final class FullPowerConstraintRule implements Serializable {
         deps.persistencePort().deleteConstraintRowAndMembers(spec.id());
     }
 
-    /**
-     * 获取已附加的运行期协作者，未附加时立即快速失败。
-     *
-     * @return 非空协作者集合
-     */
+    /** 获取已附加的运行期协作者，未附加时立即快速失败。 */
     private FullPowerRoleCollaborators requireCollaborators() {
         if (collaborators == null) {
             throw new IllegalStateException("FullPowerConstraintRule collaborators not attached; call reattachCollaborators()");

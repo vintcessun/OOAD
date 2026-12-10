@@ -19,3 +19,5 @@ app:
   backend-strategy: fullpower
   bootstrap:
     enabled: false
+  jwt:
+    allow-ephemeral-key: ${RBAC_JWT_ALLOW_EPHEMERAL_KEY:true}

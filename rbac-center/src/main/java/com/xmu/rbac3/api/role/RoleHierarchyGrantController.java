@@ -2,7 +2,7 @@ package com.xmu.rbac3.api.role;
 
 import cn.edu.xmu.clonefactory.CopyTo;
 import cn.edu.xmu.clonefactory.util.CloneFactory;
-import com.xmu.rbac3.api.common.ApiResponsesAndExceptionAdvice.AdminEnvelope;
+import com.xmu.rbac3.api.common.AdminEnvelope;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.AddRoleInheritanceCommand;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.GlobalRoleHierarchyResult;

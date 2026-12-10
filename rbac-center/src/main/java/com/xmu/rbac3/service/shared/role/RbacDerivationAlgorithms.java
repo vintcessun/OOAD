@@ -1,8 +1,5 @@
-package com.xmu.rbac3.service.port.role;
+package com.xmu.rbac3.service.shared.role;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,21 +11,20 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.stream.Collectors;
 
 /**
- * 纯 JDK 无框架依赖的 RBAC3 核心图论与树推导算法集（全局继承 DAG 判环、传递闭包、菱形全路径溯源、
- * 祖先增量失效闭包、以 LOGIN 为根的 UI 树启用链判定、UI-API 映射推导与强 ETag 生成）。
+ * 纯 JDK 零框架依赖的 RBAC3 共享领域图论与权限树推导算法集（位于 {@code service.shared.role}，脱离 {@code service.port} 纯契约包）。
  *
- * <p>可同时被 {@code structured}、{@code ddd} 聚合/策略、{@code fullpower} 满血对象及 {@code fullpower} WebFlux 响应式纯函数安全调用。
+ * <p>内聚全局继承 DAG 判环、传递闭包、菱形全路径溯源、祖先增量失效闭包、以 {@code LOGIN} 为根的 UI 树启用链判定及 {@code UI -> API} 映射推导；
+ * 乐观并发版本标签计算已剥离至 {@link RoleGrantVersionTagCalculator}。
  */
 public final class RbacDerivationAlgorithms {
 
     /**
      * 私有构造器，禁止实例化纯静态图论与权限推导算法工具类。
      */
-    private RbacDerivationAlgorithms() {}
+    private RbacDerivationAlgorithms() {
+    }
 
     /** 轻量级 UI 树节点输入结构。 */
     public record UiNodeSpec(long id, Long parentId, String type, String code, String status, boolean protectedCore) {
@@ -47,10 +43,15 @@ public final class RbacDerivationAlgorithms {
     }
 
     /**
-     * 责任：判断在有向无环图 {@code adjacency (senior -> juniors)} 中新增边 {@code seniorId -> juniorId} 是否会形成自环或有向环。
+     * 判断在有向无环图 {@code adjacency (senior -> juniors)} 中新增边 {@code seniorId -> juniorId} 是否会形成自环或有向环。
      *
      * <p>GRASP：信息专家（Information Expert）。只要从 {@code juniorId} 出发能沿现有有向边（不限节点启停状态）到达 {@code seniorId}，
      * 新增 {@code seniorId -> juniorId} 必然闭合成环。
+     *
+     * @param adjacency 当前全局邻接表
+     * @param seniorId  候选上级角色 ID
+     * @param juniorId  候选下级角色 ID
+     * @return 会形成环返回 {@code true}
      */
     public static boolean wouldCreateCycle(Map<Long, Set<Long>> adjacency, long seniorId, long juniorId) {
         if (seniorId == juniorId) {
@@ -75,10 +76,15 @@ public final class RbacDerivationAlgorithms {
     }
 
     /**
-     * 责任：从起始角色集合出发，仅沿两端均处于 {@code enabledRoleIds} 的 {@code senior -> junior} 边展开传递闭包。
+     * 从起始角色集合出发，仅沿两端均处于 {@code enabledRoleIds} 的 {@code senior -> junior} 边展开传递闭包。
      *
      * <p>GRASP：信息专家（Information Expert）。处于 {@code DISABLED} 的角色既不进入有效闭包，也自动截断经由它的下游路径；
      * 经其他全启用路径可达的角色仍正常保留（菱形继承抗单边停用）。
+     *
+     * @param startRoleIds   起始角色 ID 集合
+     * @param enabledRoleIds 全局启用角色 ID 集合
+     * @param adjacency      全局有向继承邻接表
+     * @return 不可变有效角色闭包 ID 集合
      */
     public static Set<Long> computeEnabledClosure(
             Collection<Long> startRoleIds,
@@ -103,10 +109,14 @@ public final class RbacDerivationAlgorithms {
     }
 
     /**
-     * 责任：计算受目标角色集合变更影响的“自身及全部上级祖先角色”集合，用于精确递增 {@code closure_version} 实现增量缓存失效。
+     * 计算受目标角色集合变更影响的“自身及全部上级祖先角色”集合，用于精确递增 {@code closure_version} 实现增量缓存失效。
      *
-     * <p>GRASP：信息专家（Information Expert）。沿反向边 {@code junior -> senior} 向上回溯，保证未继承目标角色的无关角色 {@code R2}
+     * <p>GRASP：信息专家（Information Expert）。沿反向边 {@code junior -> senior} 向上回溯，保证未继承目标角色的无关角色
      * 的 {@code closure_version} 绝不被误推进（落实 {@code NFR-03}）。
+     *
+     * @param changedRoleIds 直接发生变更的角色 ID 集合
+     * @param adjacency      全局有向继承邻接表
+     * @return 受影响的自身及全部上级祖先角色 ID 集合
      */
     public static Set<Long> computeAffectedSelfAndAncestors(
             Collection<Long> changedRoleIds,
@@ -136,7 +146,12 @@ public final class RbacDerivationAlgorithms {
     }
 
     /**
-     * 责任：枚举从起始启用角色 {@code rootRoleId} 到所有可达启用角色的全部有向启用路径（支撑菱形继承双路径溯源 {@code UI-03}）。
+     * 枚举从起始启用角色 {@code rootRoleId} 到所有可达启用角色的全部有向启用路径（支撑菱形继承双路径溯源 {@code UI-03}）。
+     *
+     * @param rootRoleId     起始角色主键 ID
+     * @param enabledRoleIds 全局启用角色 ID 集合
+     * @param adjacency      全局有向继承邻接表
+     * @return 按目标下级角色索引的全部简单路径列表
      */
     public static Map<Long, List<List<Long>>> enumerateAllEnabledPaths(
             long rootRoleId,
@@ -146,12 +161,25 @@ public final class RbacDerivationAlgorithms {
             return Map.of();
         }
         Map<Long, List<List<Long>>> pathsByTarget = new HashMap<>();
-        dfsPaths(rootRoleId, enabledRoleIds, adjacency, new ArrayList<>(List.of(rootRoleId)), new HashSet<>(Set.of(rootRoleId)), pathsByTarget);
+        dfsPaths(
+                rootRoleId,
+                enabledRoleIds,
+                adjacency,
+                new ArrayList<>(List.of(rootRoleId)),
+                new HashSet<>(Set.of(rootRoleId)),
+                pathsByTarget);
         return pathsByTarget;
     }
 
     /**
      * 深度优先递归枚举从起始角色通往全部可达启用角色的有向简单路径（带栈上防重环保护）。
+     *
+     * @param current       当前遍历角色 ID
+     * @param enabledRoleIds 全局启用角色 ID 集合
+     * @param adjacency     全局有向继承邻接表
+     * @param currentPath   当前递归栈路径
+     * @param onStack       栈上已访问节点集合
+     * @param pathsByTarget 输出路径映射表
      */
     private static void dfsPaths(
             long current,
@@ -172,13 +200,17 @@ public final class RbacDerivationAlgorithms {
     }
 
     /**
-     * 责任：根据角色直接授予的 UI 并集 {@code rawGrantedUiIds} 与系统 UI 树，计算真正生效的 {@code MENU} 与 {@code BUTTON} 集合。
+     * 根据角色直接授予的 UI 并集 {@code rawGrantedUiIds} 与系统 UI 树，计算真正生效的 {@code MENU} 与 {@code BUTTON} 集合。
      *
      * <p>GRASP：信息专家（Information Expert）。完整执行 {@code RES-01} 树规则：
      * <ul>
      *   <li>{@code DIRECTORY} 自身不可作为有效授予项，且一旦 {@code DIRECTORY} 停用立即级联截断整棵下属子树；</li>
-     *   <li>{@code MENU} 与 {@code BUTTON} 必须自身启用、全部祖先节点（目录与菜单）均启用，且路径上全部祖先 {@code MENU}（含顶层 {@code LOGIN}）均在直接授权并集内。</li>
+     *   <li>{@code MENU} 与 {@code BUTTON} 必须自身启用、全部祖先节点均启用，且路径上全部祖先 {@code MENU}（含顶层 {@code LOGIN}）均在直接授权并集内。</li>
      * </ul>
+     *
+     * @param rawGrantedUiIds 闭包角色直接授予的原始 UI ID 并集
+     * @param uiNodesById     目标系统完整 UI 树节点字典
+     * @return 经祖先链裁剪后的有效 UI 资源 ID 集合
      */
     public static Set<Long> computeEffectiveUiIds(
             Set<Long> rawGrantedUiIds,
@@ -201,6 +233,11 @@ public final class RbacDerivationAlgorithms {
 
     /**
      * 沿父节点指针向上回溯，校验从叶子节点到顶层 {@code LOGIN} 根菜单的全部祖先均启用且路径上全部祖先 {@code MENU} 均在已授予集合内。
+     *
+     * @param node            候选叶子节点
+     * @param rawGrantedUiIds 原始已授予 UI ID 集合
+     * @param uiNodesById     系统 UI 节点字典
+     * @return 祖先链全部有效且抵达 {@code LOGIN} 根返回 {@code true}
      */
     private static boolean isAncestorChainValid(
             UiNodeSpec node,
@@ -226,9 +263,13 @@ public final class RbacDerivationAlgorithms {
     }
 
     /**
-     * 责任：由当前会话有效 UI 节点集合经 {@code sys_ui_api_mapping} 唯一推导获准调用的 {@code PROTECTED} API {@code operationId} 集合。
+     * 由当前有效 UI 节点集合经 {@code sys_ui_api_mapping} 唯一推导获准调用的 {@code PROTECTED} API {@code operationId} 集合。
      *
      * <p>GRASP：信息专家（Information Expert）。严格落实单一赋权模型：无有效 UI 映射或 API 已停用一律拒绝。
+     *
+     * @param effectiveUiIds 当前有效 UI 资源 ID 集合
+     * @param systemApis     目标系统已登记的受控 API 映射列表
+     * @return 获准调用的后端 API {@code operationId} 集合
      */
     public static Set<String> deriveEffectiveApiOperationIds(
             Set<Long> effectiveUiIds,
@@ -250,26 +291,5 @@ public final class RbacDerivationAlgorithms {
             }
         }
         return Collections.unmodifiableSet(allowedOps);
-    }
-
-    /**
-     * 责任：按目标角色在目标系统已排序的直接授权 UI ID 集合计算 RFC 强 {@code ETag}（用于 {@code If-Match} 412 并发防覆盖）。
-     */
-    public static String computeStrongEtag(String systemCode, long roleId, Collection<Long> directUiIds) {
-        String sorted = new TreeSet<>(directUiIds).stream()
-                .map(String::valueOf)
-                .collect(Collectors.joining(","));
-        String raw = "rbac3-grant|" + systemCode + "|" + roleId + "|" + sorted;
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder("\"g-");
-            for (int i = 0; i < 12; i++) {
-                sb.append(String.format("%02x", hash[i]));
-            }
-            sb.append("\"");
-            return sb.toString();
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
     }
 }

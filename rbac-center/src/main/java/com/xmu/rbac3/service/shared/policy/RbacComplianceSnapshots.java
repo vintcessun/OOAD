@@ -1,17 +1,18 @@
-package com.xmu.rbac3.service.port.policy;
+package com.xmu.rbac3.service.shared.policy;
 
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms.UiNodeSpec;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.ApiMappingSpec;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * 供业务策略层执行授权委派上界、RBAC2 静态约束合规与最后可操作超级管理员守护的不可变快照值对象集合。
+ * 供共享业务策略层执行授权委派上界、RBAC2 静态约束合规、动态会话授权推导与最后可操作超级管理员守护的不可变快照值对象集合。
  *
  * <p>设计边界：仅承载从持久化层验签读取后的纯内存业务状态，零 JPA Entity、零 Spring Data 依赖，
- * 实现“持久化层只负责读取可信快照、业务策略层只负责规则裁决”的清晰职责分离。
+ * 实现“持久化层只负责读取可信数据快照、纯领域策略层只负责规则推导与裁决”的清晰职责分离。
  */
 public final class RbacComplianceSnapshots {
 
@@ -22,7 +23,7 @@ public final class RbacComplianceSnapshots {
     }
 
     /**
-     * 单个启用业务系统的 UI 树与角色直接授权快照（用于计算继承边变更带来的跨系统有效权限增量）。
+     * 单个启用业务系统的 UI 树与角色直接授权快照（用于计算继承边变更带来的跨系统有效权限增量与会话授权上界）。
      */
     public record SystemUiGrantSnapshot(
             long systemId,
@@ -138,6 +139,51 @@ public final class RbacComplianceSnapshots {
             centerEnabledSwitches = Set.copyOf(centerEnabledSwitches);
             centerRules = List.copyOf(centerRules);
             activeRootDepartmentUsers = List.copyOf(activeRootDepartmentUsers);
+        }
+    }
+
+    /**
+     * 持久化层（JPA 或 R2DBC）验签读取后的单会话授权推导原始输入快照（不含任何动态约束冲突结论或推导结果）。
+     */
+    public record SessionAuthzInputSnapshot(
+            long userId,
+            String subject,
+            String username,
+            String decryptedName,
+            long tokenVersion,
+            long sessionId,
+            long sessionVersion,
+            String systemCode,
+            long systemGrantVersion,
+            Map<Long, String> roleCodesById,
+            Map<Long, Long> activeRoleClosureVersions,
+            Set<Long> enabledRoleIds,
+            Map<Long, Set<Long>> globalAdjacency,
+            Map<Long, UiNodeSpec> uiNodes,
+            Map<Long, Set<Long>> directGrantsByRole,
+            List<Long> verifiedUserDirectRoleIds,
+            List<Long> recordedActiveDirectRoleIds,
+            List<ApiMappingSpec> apiMappings,
+            Set<String> enabledSwitchCategories,
+            List<ConstraintRuleSpec> systemRules
+    ) {
+        /**
+         * 对单会话原始输入快照的全部集合与映射执行防御性拷贝。
+         */
+        public SessionAuthzInputSnapshot {
+            Objects.requireNonNull(subject, "subject must not be null");
+            Objects.requireNonNull(systemCode, "systemCode must not be null");
+            roleCodesById = Map.copyOf(roleCodesById);
+            activeRoleClosureVersions = Map.copyOf(activeRoleClosureVersions);
+            enabledRoleIds = Set.copyOf(enabledRoleIds);
+            globalAdjacency = Map.copyOf(globalAdjacency);
+            uiNodes = Map.copyOf(uiNodes);
+            directGrantsByRole = Map.copyOf(directGrantsByRole);
+            verifiedUserDirectRoleIds = List.copyOf(verifiedUserDirectRoleIds);
+            recordedActiveDirectRoleIds = List.copyOf(recordedActiveDirectRoleIds);
+            apiMappings = List.copyOf(apiMappings);
+            enabledSwitchCategories = Set.copyOf(enabledSwitchCategories);
+            systemRules = List.copyOf(systemRules);
         }
     }
 }

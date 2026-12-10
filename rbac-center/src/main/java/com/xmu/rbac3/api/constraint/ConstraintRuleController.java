@@ -2,15 +2,13 @@ package com.xmu.rbac3.api.constraint;
 
 import cn.edu.xmu.clonefactory.CopyTo;
 import cn.edu.xmu.clonefactory.util.CloneFactory;
-import com.xmu.rbac3.api.common.ApiResponsesAndExceptionAdvice.AdminEnvelope;
+import com.xmu.rbac3.api.common.AdminEnvelope;
 import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase;
 import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase.ChangeConstraintStatusCommand;
 import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase.CreateConstraintCommand;
 import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase.SystemConstraintsViewResult;
 import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase.ToggleSystemSwitchCommand;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
-import com.xmu.rbac3.service.port.error.BusinessErrorCode;
-import com.xmu.rbac3.service.port.error.BusinessException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -53,7 +51,7 @@ public class ConstraintRuleController {
     }
 
     /**
-     * 创建约束规则 HTTP 请求体 DTO（经编译期 {@code @CopyTo} 生成向 {@link CreateConstraintCommand} 的字段拷贝代码）。
+     * 创建约束规则 HTTP 请求体 DTO（{@code scope} 保持开放字符串以支持开闭原则新增第 12+ 种自定义约束子作用域）。
      */
     @CopyTo(CreateConstraintCommand.class)
     public record CreateConstraintDto(
@@ -77,10 +75,18 @@ public class ConstraintRuleController {
     }
 
     /**
+     * 约束规则状态变更的强类型目标状态枚举（在反序列化入口即拦截非法状态字面量）。
+     */
+    public enum ConstraintTargetStatus {
+        ENABLED,
+        DISABLED
+    }
+
+    /**
      * 修改约束规则启用/停用状态的 HTTP 请求体 DTO。
      */
     public record ConstraintStatusDto(
-            @NotBlank String status,
+            @NotNull ConstraintTargetStatus status,
             @PositiveOrZero long version
     ) {
     }
@@ -134,13 +140,13 @@ public class ConstraintRuleController {
     }
 
     /**
-     * 变更指定约束规则的启用或停用状态（在入口拆分为对 {@code enableConstraint} 或 {@code disableConstraint} 的明确调用）。
+     * 变更指定约束规则的启用或停用状态（在入口按强类型枚举拆分为对 {@code enableConstraint} 或 {@code disableConstraint} 的明确调用）。
      *
-     * <p>职责：将 REST 资源状态目标映射为两个语义独立的业务方法调用，避免向业务层传递布尔动作标志。
+     * <p>职责：将 REST 资源目标状态映射为两个语义独立的业务方法调用，彻底避免向业务层传递布尔动作标志。
      * <p>GRASP：控制器（Controller）。
      *
      * @param constraintId 约束规则主键 ID
-     * @param dto          目标状态与预期乐观锁版本号
+     * @param dto          强类型目标状态与预期乐观锁版本号
      * @return 状态更新后的约束规则规约信封
      */
     @PutMapping("/constraints/{constraintId}/status")
@@ -148,13 +154,10 @@ public class ConstraintRuleController {
             @PathVariable long constraintId,
             @Valid @RequestBody ConstraintStatusDto dto) {
         ChangeConstraintStatusCommand cmd = new ChangeConstraintStatusCommand(constraintId, dto.version());
-        if ("ENABLED".equalsIgnoreCase(dto.status())) {
-            return AdminEnvelope.of(constraintUseCase.enableConstraint(cmd));
-        }
-        if ("DISABLED".equalsIgnoreCase(dto.status())) {
-            return AdminEnvelope.of(constraintUseCase.disableConstraint(cmd));
-        }
-        throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "状态仅允许 ENABLED 或 DISABLED");
+        return switch (dto.status()) {
+            case ENABLED -> AdminEnvelope.of(constraintUseCase.enableConstraint(cmd));
+            case DISABLED -> AdminEnvelope.of(constraintUseCase.disableConstraint(cmd));
+        };
     }
 
     /**

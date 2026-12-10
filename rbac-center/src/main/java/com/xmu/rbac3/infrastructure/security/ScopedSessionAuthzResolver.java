@@ -1,0 +1,98 @@
+package com.xmu.rbac3.infrastructure.security;
+
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader.SessionCacheKeyHeader;
+import com.xmu.rbac3.service.port.security.AuthzSnapshotCachePort;
+import com.xmu.rbac3.service.port.security.CachedSessionAuthzSnapshot;
+import com.xmu.rbac3.service.port.security.SessionAuthzSnapshotPort;
+import com.xmu.rbac3.service.shared.policy.OperatorPrivilegeCeilingPolicy;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SessionAuthzInputSnapshot;
+import com.xmu.rbac3.service.shared.policy.SessionAuthorizationPolicy;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.stereotype.Component;
+
+/**
+ * Servlet 同步平面的作用域版本化会话授权快照解析与跨系统委派上界协调器。
+ *
+ * <p>职责边界：连接持久化原始数据加载器 {@link RbacSnapshotPersistenceLoader}、作用域缓存端口 {@link AuthzSnapshotCachePort}
+ * 与纯领域会话推导策略 {@link SessionAuthorizationPolicy}，保证持久化层不掺杂动态约束判断与缓存管理。
+ */
+@Component
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+public class ScopedSessionAuthzResolver implements SessionAuthzSnapshotPort {
+
+    private final RbacSnapshotPersistenceLoader snapshotLoader;
+    private final AuthzSnapshotCachePort snapshotCachePort;
+    private final SessionAuthorizationPolicy sessionAuthorizationPolicy;
+    private final OperatorPrivilegeCeilingPolicy privilegeCeilingPolicy;
+
+    /**
+     * 装配持久化快照加载器、作用域缓存端口、会话授权推导策略与委派上界策略。
+     *
+     * <p>GRASP：间接（Indirection）与保护变化（Protected Variations）。统一封装缓存命中与回源策略推导流程。
+     *
+     * @param snapshotLoader             关系库原始快照加载器
+     * @param snapshotCachePort          作用域版本化缓存端口
+     * @param sessionAuthorizationPolicy 纯领域会话授权推导策略
+     * @param privilegeCeilingPolicy     操作者授权委派上界策略
+     */
+    public ScopedSessionAuthzResolver(
+            RbacSnapshotPersistenceLoader snapshotLoader,
+            AuthzSnapshotCachePort snapshotCachePort,
+            SessionAuthorizationPolicy sessionAuthorizationPolicy,
+            OperatorPrivilegeCeilingPolicy privilegeCeilingPolicy) {
+        this.snapshotLoader = snapshotLoader;
+        this.snapshotCachePort = snapshotCachePort;
+        this.sessionAuthorizationPolicy = sessionAuthorizationPolicy;
+        this.privilegeCeilingPolicy = privilegeCeilingPolicy;
+    }
+
+    /**
+     * 读取或权威推导指定会话在目标受众系统的一致性授权快照。
+     *
+     * <p>职责：先加载轻量版本头部拼装作用域缓存键，命中 Redis 则直接返回；未命中时加载完整验签输入，
+     * 交由 {@link SessionAuthorizationPolicy} 纯内存推导并回填缓存。
+     *
+     * @param sessionId          会话主键 ID
+     * @param expectedSystemCode 令牌受众系统编码
+     * @return 一致性会话授权快照
+     */
+    @Override
+    public CachedSessionAuthzSnapshot loadOrComputeSessionSnapshot(long sessionId, String expectedSystemCode) {
+        SessionCacheKeyHeader header = snapshotLoader.validateAndLoadSessionHeader(sessionId, expectedSystemCode);
+        String scopedKey = AuthzSnapshotCachePort.buildScopedKey(
+                header.systemCode(),
+                header.sessionId(),
+                header.tokenVersion(),
+                header.sessionVersion(),
+                header.systemGrantVersion(),
+                header.activeRoleClosureVersions());
+        Optional<CachedSessionAuthzSnapshot> cached = snapshotCachePort.getSync(scopedKey);
+        if (cached.isPresent()) {
+            return cached.get();
+        }
+        SessionAuthzInputSnapshot inputs = snapshotLoader.loadAuthoritativeSessionAuthzInputs(sessionId, expectedSystemCode);
+        CachedSessionAuthzSnapshot derived = sessionAuthorizationPolicy.deriveSessionSnapshot(inputs);
+        snapshotCachePort.putSync(scopedKey, derived);
+        return derived;
+    }
+
+    /**
+     * 计算指定会话有效角色闭包在全部启用业务系统所覆盖的有效 UI 资源上界映射。
+     *
+     * @param sessionEffectiveRoleIds 当前会话有效角色闭包 ID 集合
+     * @return 各系统的最大可委派 UI 资源 ID 上界映射
+     */
+    @Override
+    public Map<String, Set<Long>> computeCeilingUiIdsAcrossSystems(Collection<Long> sessionEffectiveRoleIds) {
+        if (sessionEffectiveRoleIds == null || sessionEffectiveRoleIds.isEmpty()) {
+            return Map.of();
+        }
+        return privilegeCeilingPolicy.computeCeilingUiIdsAcrossSystems(
+                sessionEffectiveRoleIds, snapshotLoader.loadEnabledSystemUiGrantSnapshots());
+    }
+}

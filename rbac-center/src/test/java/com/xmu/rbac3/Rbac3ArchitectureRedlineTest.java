@@ -9,8 +9,8 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.xmu.rbac3.config.BackendStrategyValidator;
-import com.xmu.rbac3.infrastructure.aop.GrantMutation;
-import com.xmu.rbac3.infrastructure.aop.PreserveOperableSuperAdmin;
+import com.xmu.rbac3.infrastructure.cache.ScopedAuthzSnapshotCacheAdapter;
+import com.xmu.rbac3.infrastructure.crypto.Rs256JwtTokenAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.AfterCommitCacheEvictionSupport;
 import com.xmu.rbac3.service.ddd.domain.DddConstraintRuleRepository;
 import com.xmu.rbac3.service.ddd.domain.DddExternalDirectoryRepository;
@@ -25,31 +25,48 @@ import com.xmu.rbac3.service.fullpower.domain.FullPowerRolePersistencePort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort;
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase;
 import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase;
+import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase;
-import com.xmu.rbac3.service.port.policy.OperableSuperAdminPolicy;
-import com.xmu.rbac3.service.port.policy.OperatorPrivilegeCeilingPolicy;
-import com.xmu.rbac3.service.port.policy.StaticConstraintCompliancePolicy;
+import com.xmu.rbac3.service.port.error.BusinessErrorCode;
+import com.xmu.rbac3.service.port.error.BusinessException;
+import com.xmu.rbac3.service.port.log.GrantMutation;
+import com.xmu.rbac3.service.port.log.PreserveOperableSuperAdmin;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase;
+import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.IssuedAccessToken;
+import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims;
+import com.xmu.rbac3.service.shared.constraint.ConstraintEvaluatorRegistry;
+import com.xmu.rbac3.service.shared.policy.OperableSuperAdminPolicy;
+import com.xmu.rbac3.service.shared.policy.OperatorPrivilegeCeilingPolicy;
+import com.xmu.rbac3.service.shared.policy.SessionAuthorizationPolicy;
+import com.xmu.rbac3.service.shared.policy.StaticConstraintCompliancePolicy;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Method;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
 
 /**
- * 架构边界与代码审查红线（ArchUnit + 深度控制耦合/命名/分层自检）自动化门禁测试：
+ * 架构边界、契约纯净度与安全红线自动化门禁测试：
  * <ol>
  *   <li>共享 {@code api} 层绝不直接访问 {@code infrastructure} 或任何具体范式包；</li>
  *   <li>{@code structured}、{@code ddd}、{@code fullpower} 三套实现彼此零跨范式引用；</li>
- *   <li>{@code service.ddd.domain} 保持 100% 纯净领域模型（零 Spring、零 JPA、零 Servlet、零 Reactor 依赖）；</li>
- *   <li>严禁在 {@code infrastructure.persistence} 之外直接注入 {@link EntityManager} 或编写 {@link Query} 查询表达式；</li>
- *   <li>严禁持久化层（{@code infrastructure.persistence..}）依赖业务策略层或抛 {@code PRIVILEGE_CEILING_EXCEEDED} 等策略裁决；</li>
- *   <li>严禁公开 {@code UseCase}、内部领域仓储/端口、Catalog 服务及自定义 AOP 注解引入布尔控制耦合开关，严禁以 {@code null} 暗示清空缓存；</li>
- *   <li>严禁生产与测试类名中出现 {@code Chain1}/{@code Chain2} 等按开发任务分批命名的非业务类名，严禁生产包出现抛 {@link UnsupportedOperationException} 的假桩实现。</li>
+ *   <li>{@code service.port..} 保持 100% 纯契约（零 Spring 组件注解、零 HTTP 协议耦合），{@code service.shared..} 保持 100% 纯 JDK 实现；</li>
+ *   <li>{@code service.ddd..}、{@code service.fullpower..}、{@code service.port..}、{@code service.shared..} 对 {@code infrastructure..} / {@code config..} / {@code api..} 零反向依赖；</li>
+ *   <li>{@code service.ddd.domain..} 与 {@code service.fullpower.domain..} 保持纯 JDK 且对任何 {@code *UseCase} 及其嵌套 DTO 零耦合；</li>
+ *   <li>持久化层（{@code infrastructure.persistence..}）严禁耦合约束评估引擎、业务策略或会话缓存适配器实现；</li>
+ *   <li>RS256 JWT 适配器在生产默认模式（{@code allowEphemeralKey=false}）缺失持久密钥时启动期快速失败，并支持多公钥 {@code kid} 平滑轮换验签。</li>
  * </ol>
  */
 class Rbac3ArchitectureRedlineTest {
@@ -115,17 +132,73 @@ class Rbac3ArchitectureRedlineTest {
     }
 
     @Test
-    void dddDomainModel_mustRemainPureJdkWithoutFrameworkOrOrmLeakage() {
+    void portPackage_mustBePureTransportAgnosticContracts_andSharedPackageMustBePureJdk() {
         noClasses()
-                .that().resideInAPackage("com.xmu.rbac3.service.ddd.domain..")
+                .that().resideInAPackage("com.xmu.rbac3.service.port..")
+                .should().beAnnotatedWith(Component.class)
+                .orShould().beAnnotatedWith(Service.class)
+                .orShould().beAnnotatedWith(Repository.class)
+                .orShould().beAnnotatedWith(Configuration.class)
+                .check(productionClasses);
+
+        noClasses()
+                .that().resideInAPackage("com.xmu.rbac3.service.port..")
+                .should().dependOnClassesThat()
+                .resideInAnyPackage(
+                        "org.springframework..",
+                        "jakarta..",
+                        "com.xmu.rbac3.api..",
+                        "com.xmu.rbac3.config..",
+                        "com.xmu.rbac3.infrastructure..",
+                        "com.xmu.rbac3.service.shared..",
+                        "com.xmu.rbac3.service.structured..",
+                        "com.xmu.rbac3.service.ddd..",
+                        "com.xmu.rbac3.service.fullpower..")
+                .check(productionClasses);
+
+        noClasses()
+                .that().resideInAPackage("com.xmu.rbac3.service.shared..")
+                .should().dependOnClassesThat()
+                .resideInAnyPackage(
+                        "org.springframework..",
+                        "jakarta..",
+                        "reactor..",
+                        "com.xmu.rbac3.api..",
+                        "com.xmu.rbac3.config..",
+                        "com.xmu.rbac3.infrastructure..",
+                        "com.xmu.rbac3.service.structured..",
+                        "com.xmu.rbac3.service.ddd..",
+                        "com.xmu.rbac3.service.fullpower..")
+                .check(productionClasses);
+    }
+
+    @Test
+    void dddAndFullPower_mustHaveZeroReverseDependenciesOnInfrastructureConfigOrApi_andDomainsMustNotTouchUseCaseDtos() {
+        noClasses()
+                .that().resideInAnyPackage(
+                        "com.xmu.rbac3.service.ddd..",
+                        "com.xmu.rbac3.service.fullpower..",
+                        "com.xmu.rbac3.service.port..",
+                        "com.xmu.rbac3.service.shared..")
+                .should().dependOnClassesThat()
+                .resideInAnyPackage(
+                        "com.xmu.rbac3.infrastructure..",
+                        "com.xmu.rbac3.config..",
+                        "com.xmu.rbac3.api..")
+                .check(productionClasses);
+
+        noClasses()
+                .that().resideInAnyPackage(
+                        "com.xmu.rbac3.service.ddd.domain..",
+                        "com.xmu.rbac3.service.fullpower.domain..")
                 .should().dependOnClassesThat()
                 .resideInAnyPackage(
                         "org.springframework..",
                         "jakarta.persistence..",
                         "jakarta.servlet..",
-                        "reactor..",
-                        "com.xmu.rbac3.infrastructure..",
-                        "com.xmu.rbac3.api..")
+                        "reactor..")
+                .orShould().dependOnClassesThat()
+                .haveNameMatching(".*UseCase(\\$.*)?")
                 .check(productionClasses);
     }
 
@@ -139,17 +212,18 @@ class Rbac3ArchitectureRedlineTest {
     }
 
     @Test
-    void persistenceLayer_mustNotPerformBusinessPolicyAdjudication_andBusinessServicesMustNotTouchAopInternals() {
-        // 持久化层只允许组装快照数据，严禁反向依赖纯业务策略对象（消除审查项 #1 / H01）
+    void persistenceLayer_mustNotDependOnConstraintEnginePoliciesOrCacheAdapter_andServicesMustNotTouchAopInternals() {
         noClasses()
                 .that().resideInAPackage("com.xmu.rbac3.infrastructure.persistence..")
-                .should().dependOnClassesThat()
-                .areAssignableTo(StaticConstraintCompliancePolicy.class)
+                .should().dependOnClassesThat().areAssignableTo(ConstraintRuleEngine.class)
+                .orShould().dependOnClassesThat().areAssignableTo(ConstraintEvaluatorRegistry.class)
+                .orShould().dependOnClassesThat().areAssignableTo(StaticConstraintCompliancePolicy.class)
                 .orShould().dependOnClassesThat().areAssignableTo(OperableSuperAdminPolicy.class)
                 .orShould().dependOnClassesThat().areAssignableTo(OperatorPrivilegeCeilingPolicy.class)
+                .orShould().dependOnClassesThat().areAssignableTo(SessionAuthorizationPolicy.class)
+                .orShould().dependOnClassesThat().areAssignableTo(ScopedAuthzSnapshotCacheAdapter.class)
                 .check(productionClasses);
 
-        // 业务层仅允许使用声明式注解，严禁直接耦合 AOP 切面实现或内部审计槽位实现（消除审查项 H03）
         noClasses()
                 .that().resideInAPackage("com.xmu.rbac3.service..")
                 .should().dependOnClassesThat()
@@ -161,7 +235,6 @@ class Rbac3ArchitectureRedlineTest {
 
     @Test
     void zeroControlCoupling_acrossPublicUseCasesInternalPortsCatalogsAnnotationsAndCacheHelper() {
-        // 1. 公开 UseCase、内部窄端口与 FullPower Catalog 服务方法：除代表客户端目标数据字段的 updateSystemSwitch/toggleSystemSwitch 外，严禁 boolean 控制参数
         Set<String> targetStateDataMethods = Set.of("updateSystemSwitch", "toggleSystemSwitch");
         List<Class<?>> checkedContracts = List.of(
                 RoleHierarchyGrantUseCase.class,
@@ -203,7 +276,6 @@ class Rbac3ArchitectureRedlineTest {
             }
         }
 
-        // 2. 缓存淘汰组件严禁以 null 键暗示清空整区（消除审查项 C02）
         AfterCommitCacheEvictionSupport cacheHelper = new AfterCommitCacheEvictionSupport(new ConcurrentMapCacheManager("demo"));
         assertThatThrownBy(() -> cacheHelper.evictCacheEntryAfterCommit("demo", null))
                 .isInstanceOf(NullPointerException.class);
@@ -239,5 +311,74 @@ class Rbac3ArchitectureRedlineTest {
                 .withProperty("spring.main.web-application-type", "reactive");
         assertThatThrownBy(() -> new BackendStrategyValidator(structuredReactiveEnv).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rs256JwtTokenAdapter_enforcesProductionFailFast_supportsPemKeyRotationJwks_andThumbprintsEphemeralKid() throws Exception {
+        // 1. 生产默认 allowEphemeralKey=false 且未配置持久 PEM 密钥时，启动期必须立即失败
+        assertThatThrownBy(() -> new Rs256JwtTokenAdapter(
+                        "https://identity.rbac3.xmu.edu.cn", "rbac3-prod-v1", 7200L, false, "", "", ""))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("allow-ephemeral-key is false");
+
+        // 2. 配置持久 PEM 密钥对 + previous-public-keys 轮换历史公钥时，支持按 kid 平滑双钥验签与多公钥 JWKS 发布
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+        kpg.initialize(2048);
+        KeyPair v1Pair = kpg.generateKeyPair();
+        KeyPair v2Pair = kpg.generateKeyPair();
+        KeyPair unknownPair = kpg.generateKeyPair();
+
+        String v1PrivB64 = Base64.getEncoder().encodeToString(v1Pair.getPrivate().getEncoded());
+        String v1PubPem = "-----BEGIN PUBLIC KEY-----\n"
+                + Base64.getEncoder().encodeToString(v1Pair.getPublic().getEncoded())
+                + "\n-----END PUBLIC KEY-----";
+        String v2PrivPem = "-----BEGIN PRIVATE KEY-----\n"
+                + Base64.getEncoder().encodeToString(v2Pair.getPrivate().getEncoded())
+                + "\n-----END PRIVATE KEY-----";
+        String v2PubB64 = Base64.getEncoder().encodeToString(v2Pair.getPublic().getEncoded());
+
+        Rs256JwtTokenAdapter oldSigner = new Rs256JwtTokenAdapter(
+                "https://identity.rbac3.xmu.edu.cn", "rbac3-rs256-v1", 7200L, false, v1PrivB64, v1PubPem, "");
+        Rs256JwtTokenAdapter rotatedVerifier = new Rs256JwtTokenAdapter(
+                "https://identity.rbac3.xmu.edu.cn", "rbac3-rs256-v2", 7200L, false, v2PrivPem, v2PubB64,
+                "rbac3-rs256-v1=" + v1PubPem);
+        Rs256JwtTokenAdapter rogueSigner = new Rs256JwtTokenAdapter(
+                "https://identity.rbac3.xmu.edu.cn",
+                "rbac3-rs256-rogue",
+                7200L,
+                false,
+                Base64.getEncoder().encodeToString(unknownPair.getPrivate().getEncoded()),
+                Base64.getEncoder().encodeToString(unknownPair.getPublic().getEncoded()),
+                "");
+
+        IssuedAccessToken oldToken = oldSigner.issueToken("sso-user-1", 10L, "rbac-center", 0L);
+        IssuedAccessToken newToken = rotatedVerifier.issueToken("sso-user-2", 11L, "course-project-management", 3L);
+        IssuedAccessToken rogueToken = rogueSigner.issueToken("sso-rogue", 99L, "rbac-center", 0L);
+
+        VerifiedJwtClaims verifiedOld = rotatedVerifier.parseAndVerify(oldToken.accessToken());
+        VerifiedJwtClaims verifiedNew = rotatedVerifier.parseAndVerify(newToken.accessToken());
+        assertThat(verifiedOld.subject()).isEqualTo("sso-user-1");
+        assertThat(verifiedNew.subject()).isEqualTo("sso-user-2");
+        assertThat(verifiedNew.tokenVersion()).isEqualTo(3L);
+
+        List<Map<String, Object>> jwksKeys = (List<Map<String, Object>>) rotatedVerifier.publicJwks().get("keys");
+        assertThat(jwksKeys).hasSize(2);
+        assertThat(jwksKeys).extracting(m -> m.get("kid"))
+                .containsExactly("rbac3-rs256-v2", "rbac3-rs256-v1");
+
+        assertThatThrownBy(() -> rotatedVerifier.parseAndVerify(rogueToken.accessToken()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode())
+                .isEqualTo(BusinessErrorCode.TOKEN_SIGNATURE_INVALID);
+
+        // 3. 显式开启 allowEphemeralKey=true 时，自动在 kid 尾部绑定 SHA-256 公钥指纹，防止不同实例固定 kid 碰撞
+        Rs256JwtTokenAdapter demoA = new Rs256JwtTokenAdapter(
+                "https://identity.rbac3.xmu.edu.cn", "rbac3-demo", 7200L, true, "", "", "");
+        Rs256JwtTokenAdapter demoB = new Rs256JwtTokenAdapter(
+                "https://identity.rbac3.xmu.edu.cn", "rbac3-demo", 7200L, true, "", "", "");
+        assertThat(demoA.activeKid()).matches("rbac3-demo-ephemeral-[0-9a-f]{8}");
+        assertThat(demoB.activeKid()).matches("rbac3-demo-ephemeral-[0-9a-f]{8}");
+        assertThat(demoA.activeKid()).isNotEqualTo(demoB.activeKid());
     }
 }

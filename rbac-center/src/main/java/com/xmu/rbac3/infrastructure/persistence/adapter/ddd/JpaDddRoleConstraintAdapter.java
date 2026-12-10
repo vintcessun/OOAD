@@ -21,17 +21,17 @@ import com.xmu.rbac3.service.ddd.domain.ConstraintRuleAggregate;
 import com.xmu.rbac3.service.ddd.domain.DddConstraintRuleRepository;
 import com.xmu.rbac3.service.ddd.domain.DddRoleHierarchyRepository;
 import com.xmu.rbac3.service.ddd.domain.RoleHierarchyGraph;
+import com.xmu.rbac3.service.ddd.domain.RoleHierarchyGraph.DomainRoleNode;
 import com.xmu.rbac3.service.ddd.domain.RoleSystemGrantAggregate;
-import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase.SystemConstraintsViewResult;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms.UiNodeSpec;
-import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.RoleNodeItem;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.RoleSystemGrantViewResult;
+import com.xmu.rbac3.service.shared.model.RoleStatus;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -39,20 +39,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.stereotype.Component;
 
 /**
- * DDD 专属角色继承、系统赋权与约束规则持久化仓储适配器。
- *
- * <p>设计整改说明（消除审查项 #1）：彻底移除原适配器中越界执行授权委派上界判断（抛 {@code PRIVILEGE_CEILING_EXCEEDED} 且返回假空集）
- * 和静态约束裁决的方法；本适配器严格只做 JPA 实体与 DDD 聚合/不可变快照的持久化映射及关系行 HMAC 签名。
+ * DDD 专属角色继承、系统赋权与约束规则持久化仓储适配器（零业务策略裁决，由 {@code BackendParadigmCompositionConfig} 集中装配）。
  */
-@Component
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnProperty(name = "app.backend-strategy", havingValue = "ddd")
-public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepository, DddConstraintRuleRepository {
+public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, DddConstraintRuleRepository {
 
     private final SystemJpaRepository systemRepo;
     private final SystemConstraintSwitchJpaRepository switchRepo;
@@ -68,8 +59,8 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     /**
      * 装配角色、继承、赋权、约束表 JPA 仓储及行签名与快照加载组件。
      *
-     * <p>职责：聚焦角色与约束持久化映射所需的明确仓储集合，不触碰用户会话或审计表仓储。
-     * <p>GRASP：多态（Polymorphism）与保护变化（Protected Variations）。作为 DDD 领域仓储接口的 JPA 基础设施实现，向领域层隐藏 ORM 细节。
+     * <p>职责：聚焦角色与约束持久化映射所需的明确仓储集合，将关系行映射为纯净 DDD 聚合与领域快照。
+     * <p>GRASP：保护变化（Protected Variations）与高内聚（High Cohesion）。
      *
      * @param systemRepo               业务系统表仓储
      * @param switchRepo               系统约束开关表仓储
@@ -82,7 +73,7 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
      * @param hmacSupport              关系行 HMAC 验签与签名组件
      * @param snapshotLoader           不可变权限快照加载组件
      */
-    public JpaDddRoleAndConstraintAdapter(
+    public JpaDddRoleConstraintAdapter(
             SystemJpaRepository systemRepo,
             SystemConstraintSwitchJpaRepository switchRepo,
             RoleJpaRepository roleRepo,
@@ -107,8 +98,6 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
 
     /**
      * 获取 L3 全局角色继承图与静态约束协调悲观锁。
-     *
-     * <p>职责：委托快照加载器锁定并递增 {@code sys_grant_version(id=1)}。
      */
     @Override
     public void acquireGlobalGraphLock() {
@@ -118,16 +107,14 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     /**
      * 从角色表与继承关系表还原全局角色继承图聚合根 {@link RoleHierarchyGraph}。
      *
-     * <p>职责：映射全部角色节点与有向邻接表并构造纯净领域聚合。
-     *
      * @return 全局角色继承图聚合根
      */
     @Override
     public RoleHierarchyGraph loadGlobalGraph() {
-        List<RoleNodeItem> nodes = roleRepo.findAllByOrderByIdAsc().stream()
-                .map(r -> new RoleNodeItem(
+        List<DomainRoleNode> nodes = roleRepo.findAllByOrderByIdAsc().stream()
+                .map(r -> new DomainRoleNode(
                         r.getId(), r.getCode(), r.getName(), r.getDescription(),
-                        r.getStatus(), r.isBuiltin(), r.getClosureVersion(), r.getVersion()))
+                        RoleStatus.fromPersistence(r.getStatus()), r.isBuiltin(), r.getClosureVersion(), r.getVersion()))
                 .toList();
         return new RoleHierarchyGraph(nodes, snapshotLoader.loadGlobalAdjacency());
     }
@@ -143,9 +130,7 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     }
 
     /**
-     * 加载全部启用业务系统的 UI 树与经 HMAC 验签的角色直接赋权快照列表（仅返回纯数据快照，不做上界抛错裁决）。
-     *
-     * <p>职责：向 DDD 应用层的 {@code OperatorPrivilegeCeilingPolicy} 提供可信输入快照。
+     * 加载全部启用业务系统的 UI 树与经 HMAC 验签的角色直接赋权快照列表。
      *
      * @return 启用业务系统的 UI 赋权快照列表
      */
@@ -155,9 +140,7 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     }
 
     /**
-     * 加载经三表 HMAC 验签的全局静态合规评估快照（仅返回纯数据快照，不做静态违规抛错裁决）。
-     *
-     * <p>职责：向 DDD 应用层的 {@code StaticConstraintCompliancePolicy} 提供可信评估快照。
+     * 加载经三表 HMAC 验签的全局静态合规评估快照。
      *
      * @return 全局静态约束评估快照
      */
@@ -200,8 +183,6 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     /**
      * 加悲观锁加载指定角色在目标系统的直接 UI 授权聚合根 {@link RoleSystemGrantAggregate}。
      *
-     * <p>职责：校验系统与角色存在、对当前直接授权逐行验签后构建聚合根。
-     *
      * @param roleId     角色主键 ID
      * @param systemCode 目标业务系统编码
      * @return 角色系统直接 UI 授权聚合根
@@ -223,29 +204,29 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     }
 
     /**
-     * 加载角色在目标业务系统的完整赋权、有效推导与多路径溯源只读视图。
+     * 加载角色在目标业务系统的完整赋权、有效推导与多路径溯源领域快照。
      *
      * @param roleId     角色主键 ID
      * @param systemCode 目标业务系统编码
-     * @return 角色系统赋权与溯源视图
+     * @return 角色系统赋权与溯源领域快照
      */
     @Override
-    public RoleSystemGrantViewResult loadRoleSystemGrantView(long roleId, String systemCode) {
+    public DomainRoleSystemGrantSnapshot loadRoleSystemGrantSnapshot(long roleId, String systemCode) {
         RoleEntity role = roleRepo.findById(roleId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "角色不存在"));
         SystemEntity system = requireSystem(systemCode);
-        return snapshotLoader.assembleRoleSystemGrantView(role, system);
+        return toDomainGrantSnapshot(snapshotLoader.assembleRoleSystemGrantView(role, system));
     }
 
     /**
-     * 持久化替换后的角色直接 UI 授权集合（逐行写入关系 HMAC-SHA256 签名），递增受影响祖先闭包版本并返回最新视图。
+     * 持久化替换后的角色直接 UI 授权集合（逐行写入关系 HMAC-SHA256 签名），递增受影响祖先闭包版本并返回最新领域快照。
      *
      * @param aggregate           已完成领域不变量校验的授权聚合根
      * @param affectedAncestorIds 需递增闭包版本的自身及祖先角色 ID 集合
-     * @return 最新角色系统赋权视图
+     * @return 最新角色系统赋权领域快照
      */
     @Override
-    public RoleSystemGrantViewResult saveReplacedRoleSystemGrants(
+    public DomainRoleSystemGrantSnapshot saveReplacedRoleSystemGrants(
             RoleSystemGrantAggregate aggregate,
             Set<Long> affectedAncestorIds) {
         roleUiRepo.deleteBySystemIdAndRoleId(aggregate.systemId(), aggregate.roleId());
@@ -260,7 +241,7 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
         }
         RoleEntity role = roleRepo.findById(aggregate.roleId()).orElseThrow();
         SystemEntity system = systemRepo.findById(aggregate.systemId()).orElseThrow();
-        return snapshotLoader.assembleRoleSystemGrantView(role, system);
+        return toDomainGrantSnapshot(snapshotLoader.assembleRoleSystemGrantView(role, system));
     }
 
     /**
@@ -304,7 +285,7 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
         e.setScope(draft.scope());
         e.setMinCount(draft.minCount());
         e.setMaxCount(draft.maxCount());
-        e.setStatus("ENABLED");
+        e.setStatus(RoleStatus.ENABLED.name());
         e = constraintRepo.saveAndFlush(e);
 
         if (draft.dimension() == ConstraintDimension.USER_ROLE) {
@@ -341,25 +322,25 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     }
 
     /**
-     * 将指定约束规则持久化设为 {@code ENABLED} 启用态并递增系统授权版本号。
+     * 将指定约束规则持久化设为启用态并递增系统授权版本号。
      *
      * @param constraintId 约束规则主键 ID
      * @return 更新后的约束规则规约
      */
     @Override
     public ConstraintRuleSpec enableConstraintRule(long constraintId) {
-        return persistConstraintStatusValue(constraintId, "ENABLED");
+        return persistConstraintStatusValue(constraintId, RoleStatus.ENABLED.name());
     }
 
     /**
-     * 将指定约束规则持久化设为 {@code DISABLED} 停用态并递增系统授权版本号。
+     * 将指定约束规则持久化设为停用态并递增系统授权版本号。
      *
      * @param constraintId 约束规则主键 ID
      * @return 更新后的约束规则规约
      */
     @Override
     public ConstraintRuleSpec disableConstraintRule(long constraintId) {
-        return persistConstraintStatusValue(constraintId, "DISABLED");
+        return persistConstraintStatusValue(constraintId, RoleStatus.DISABLED.name());
     }
 
     /**
@@ -406,29 +387,46 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     }
 
     /**
-     * 加载目标业务系统的约束类别总开关与按维度过滤后的规则列表只读视图。
+     * 加载目标业务系统的约束类别总开关与按维度过滤后的规则列表领域快照。
      *
      * @param systemCode      业务系统编码
      * @param dimensionFilter 可选的维度过滤参数
-     * @return 系统约束总览视图
+     * @return 系统约束领域快照
      */
     @Override
-    public SystemConstraintsViewResult loadSystemConstraintsView(String systemCode, String dimensionFilter) {
+    public DomainSystemConstraintsSnapshot loadSystemConstraintsSnapshot(String systemCode, String dimensionFilter) {
         SystemEntity system = requireSystem(systemCode);
         List<ConstraintRuleSpec> rules = snapshotLoader.loadSystemConstraintSpecs(system).stream()
                 .filter(r -> dimensionFilter == null || dimensionFilter.isBlank()
                         || r.dimension().name().equalsIgnoreCase(dimensionFilter.trim()))
                 .toList();
-        return new SystemConstraintsViewResult(
+        return new DomainSystemConstraintsSnapshot(
                 system.getId(), system.getCode(), system.getName(), loadSwitches(system.getId()), rules);
     }
 
     /**
+     * 将共享赋权组装视图转换为 DDD 领域赋权快照。
+     */
+    private static DomainRoleSystemGrantSnapshot toDomainGrantSnapshot(RoleSystemGrantViewResult view) {
+        List<DomainUiGrantNode> nodes = view.uiTreeNodes().stream()
+                .map(n -> new DomainUiGrantNode(
+                        n.id(), n.parentId(), n.type(), n.code(), n.labelZh(),
+                        n.status(), n.protectedCore(), n.directlyGranted(), n.effectivelyGranted(), n.provenanceRolePaths()))
+                .toList();
+        return new DomainRoleSystemGrantSnapshot(
+                view.roleId(),
+                view.roleCode(),
+                view.roleName(),
+                view.systemCode(),
+                view.strongEtag(),
+                view.directUiResourceIds(),
+                view.effectiveUiResourceIds(),
+                view.derivedApiOperationIds(),
+                nodes);
+    }
+
+    /**
      * 将持久化列 {@code status} 更新为给定的状态字面值并递增系统授权版本。
-     *
-     * @param constraintId 约束规则主键 ID
-     * @param statusColumn 持久化状态列值（{@code ENABLED} / {@code DISABLED}）
-     * @return 重新加载的最新约束规则规约
      */
     private ConstraintRuleSpec persistConstraintStatusValue(long constraintId, String statusColumn) {
         ConstraintRuleEntity entity = constraintRepo.findById(constraintId).orElseThrow();
@@ -440,9 +438,6 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
 
     /**
      * 校验约束草稿关联的角色或同系统 UI 成员在数据库中存在且未引用 {@code DIRECTORY} 目录节点。
-     *
-     * @param systemId 业务系统主键 ID
-     * @param draft    约束规则草稿
      */
     private void validateMembersExist(long systemId, ConstraintRuleSpec draft) {
         if (draft.dimension() == ConstraintDimension.USER_ROLE) {
@@ -475,9 +470,6 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
 
     /**
      * 收集约束草稿中引用的全部 UI 资源 ID 列表。
-     *
-     * @param draft 约束规则草稿
-     * @return 引用的全部 UI 资源 ID 列表
      */
     private static List<Long> gatherUiIds(ConstraintRuleSpec draft) {
         List<Long> all = new ArrayList<>();
@@ -494,9 +486,6 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
 
     /**
      * 读取指定业务系统全部 6 类约束总开关的启停状态映射。
-     *
-     * @param systemId 业务系统主键 ID
-     * @return 不可变开关状态映射
      */
     private Map<String, Boolean> loadSwitches(long systemId) {
         Map<String, Boolean> map = new LinkedHashMap<>();
@@ -507,10 +496,7 @@ public class JpaDddRoleAndConstraintAdapter implements DddRoleHierarchyRepositor
     }
 
     /**
-     * 按业务系统编码查询系统实体，不存在时抛出 {@code 404 SYSTEM_NOT_FOUND}。
-     *
-     * @param code 业务系统编码
-     * @return 已持久化的系统实体
+     * 按业务系统编码查询系统实体，不存在时抛出 {@code SYSTEM_NOT_FOUND}。
      */
     private SystemEntity requireSystem(String code) {
         return systemRepo.findByCode(code)

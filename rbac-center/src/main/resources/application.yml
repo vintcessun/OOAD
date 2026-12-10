@@ -22,7 +22,7 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:}
   sql:
     init:
-      mode: always
+      mode: ${SPRING_SQL_INIT_MODE:always}
   jpa:
     open-in-view: false
     hibernate:
@@ -53,3 +53,7 @@ app:
     issuer: ${RBAC_JWT_ISSUER:https://identity.rbac3.xmu.edu.cn}
     kid: ${RBAC_JWT_KID:rbac3-rs256-v1}
     ttl-seconds: ${RBAC_JWT_TTL_SECONDS:7200}
+    allow-ephemeral-key: ${RBAC_JWT_ALLOW_EPHEMERAL_KEY:true}
+    private-key-pem: ${RBAC_JWT_PRIVATE_KEY_PEM:}
+    public-key-pem: ${RBAC_JWT_PUBLIC_KEY_PEM:}
+    previous-public-keys: ${RBAC_JWT_PREVIOUS_PUBLIC_KEYS:}

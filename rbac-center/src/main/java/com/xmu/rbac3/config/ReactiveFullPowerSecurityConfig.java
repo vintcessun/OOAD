@@ -2,15 +2,16 @@ package com.xmu.rbac3.config;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xmu.rbac3.api.common.HttpErrorStatusMapper;
 import com.xmu.rbac3.infrastructure.mongo.MongoOperationalLogAdapter;
+import com.xmu.rbac3.infrastructure.security.ReactiveSessionAuthzResolver;
+import com.xmu.rbac3.infrastructure.security.ServletJwtApiGateFilter;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerUserSession;
-import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.log.OperationalLogPort.OperationLogEntry;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims;
-import com.xmu.rbac3.service.port.security.OperatorContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -55,29 +56,29 @@ public class ReactiveFullPowerSecurityConfig {
     public static final String EXCHANGE_AUDIENCE_ATTR = "rbac3.audienceSystem";
 
     private final JwtTokenPort jwtTokenPort;
-    private final FullPowerReactiveReadPort reactiveReadPort;
+    private final ReactiveSessionAuthzResolver sessionAuthzResolver;
     private final MongoOperationalLogAdapter mongoLogAdapter;
     private final ObjectMapper objectMapper;
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
     /**
-     * 装配 RS256 令牌验签端口、R2DBC 只读网关、响应式 MongoDB 日志适配器与 JSON 序列化器。
+     * 装配 RS256 令牌验签端口、响应式会话快照解析器、响应式 MongoDB 日志适配器与 JSON 序列化器。
      *
      * <p>职责：将 WebFlux 认证准入与非阻塞运行日志采集收拢在入口外层，业务处理函数不再重复鉴权。
      * <p>GRASP：保护变化（Protected Variations）。
      *
-     * @param jwtTokenPort     RS256 JWT 解析与验签端口
-     * @param reactiveReadPort 响应式 R2DBC 只读端口
-     * @param mongoLogAdapter  非阻塞 MongoDB 运行日志适配器
-     * @param objectMapper     JSON 序列化器
+     * @param jwtTokenPort         RS256 JWT 解析与验签端口
+     * @param sessionAuthzResolver 响应式会话授权快照解析器
+     * @param mongoLogAdapter      非阻塞 MongoDB 运行日志适配器
+     * @param objectMapper         JSON 序列化器
      */
     public ReactiveFullPowerSecurityConfig(
             JwtTokenPort jwtTokenPort,
-            FullPowerReactiveReadPort reactiveReadPort,
+            ReactiveSessionAuthzResolver sessionAuthzResolver,
             MongoOperationalLogAdapter mongoLogAdapter,
             ObjectMapper objectMapper) {
         this.jwtTokenPort = jwtTokenPort;
-        this.reactiveReadPort = reactiveReadPort;
+        this.sessionAuthzResolver = sessionAuthzResolver;
         this.mongoLogAdapter = mongoLogAdapter;
         this.objectMapper = objectMapper;
     }
@@ -136,7 +137,7 @@ public class ReactiveFullPowerSecurityConfig {
     }
 
     /**
-     * 全局响应式异常转换器（{@code @Order(-2)} 优先于 Spring Boot 默认错误处理器），确保 WebFlux 与 MVC 字节级错误码一致。
+     * 全局响应式异常转换器（{@code @Order(-2)} 优先于 Spring Boot 默认错误处理器），通过 {@link HttpErrorStatusMapper} 映射状态码。
      *
      * @return 响应式全局异常处理器
      */
@@ -145,16 +146,15 @@ public class ReactiveFullPowerSecurityConfig {
     public ErrorWebExceptionHandler reactiveBusinessErrorWebExceptionHandler() {
         return (exchange, ex) -> {
             if (ex instanceof BusinessException bex) {
-                return writeReactiveErrorJson(exchange, bex.httpStatus(), bex.errorCode().name(), bex.getMessage());
+                int status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
+                return writeReactiveErrorJson(exchange, status, bex.errorCode().name(), bex.getMessage());
             }
             return writeReactiveErrorJson(exchange, 500, "INTERNAL_ERROR", "服务器响应式处理异常");
         };
     }
 
     /**
-     * 构造执行 RS256 JWT 验签、R2DBC 撤销与行 HMAC 核验及路由级准入守门的响应式认证过滤器。
-     *
-     * <p>职责：验证 Bearer 令牌并将 {@link OperatorContext} 写入 {@link ReactiveSecurityContextHolder}。
+     * 构造执行 RS256 JWT 验签、响应式会话快照加载及路由级准入守门的响应式认证过滤器。
      *
      * @return 响应式 JWT 与路由准入 WebFilter
      */
@@ -165,7 +165,7 @@ public class ReactiveFullPowerSecurityConfig {
             if ("OPTIONS".equalsIgnoreCase(method)) {
                 return chain.filter(exchange);
             }
-            String path = ServletSecurityConfig.normalizeRequestPath(exchange.getRequest().getURI().getPath());
+            String path = ServletJwtApiGateFilter.normalizeRequestPath(exchange.getRequest().getURI().getPath());
             if (("GET".equalsIgnoreCase(method) && "/.well-known/jwks.json".equals(path))
                     || path.startsWith("/actuator/")) {
                 return chain.filter(exchange);
@@ -180,40 +180,35 @@ public class ReactiveFullPowerSecurityConfig {
             try {
                 claims = jwtTokenPort.parseAndVerify(rawJwt);
             } catch (BusinessException bex) {
-                return writeReactiveErrorJson(exchange, bex.httpStatus(), bex.errorCode().name(), bex.getMessage());
+                int status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
+                return writeReactiveErrorJson(exchange, status, bex.errorCode().name(), bex.getMessage());
             }
 
             exchange.getAttributes().put(EXCHANGE_ACTOR_ATTR, claims.subject());
             exchange.getAttributes().put(EXCHANGE_AUDIENCE_ATTR, claims.audienceSystemCode());
 
-            return reactiveReadPort.verifyTokenAndBuildOperatorReactive(
+            return sessionAuthzResolver.authenticateReactive(
                             claims.jti(),
                             claims.subject(),
                             claims.sessionId(),
                             claims.audienceSystemCode(),
                             claims.tokenVersion())
-                    .flatMap(operator -> reactiveReadPort.loadFullPowerSessionReactive(
-                                    claims.sessionId(), claims.audienceSystemCode())
-                            .flatMap(session -> enforceReactiveRouteGate(method, path, session)
-                                    .thenReturn(new AuthenticatedReactivePair(operator, session))))
-                    .flatMap(pair -> {
-                        List<SimpleGrantedAuthority> authorities = pair.session().effectiveApiOperationIds().stream()
+                    .flatMap(ctx -> enforceReactiveRouteGate(method, path, ctx.session())
+                            .thenReturn(ctx))
+                    .flatMap(ctx -> {
+                        List<SimpleGrantedAuthority> authorities = ctx.session().effectiveApiOperationIds().stream()
                                 .map(SimpleGrantedAuthority::new)
                                 .toList();
                         UsernamePasswordAuthenticationToken authentication =
-                                new UsernamePasswordAuthenticationToken(pair.operator(), rawJwt, authorities);
+                                new UsernamePasswordAuthenticationToken(ctx.operator(), rawJwt, authorities);
                         return chain.filter(exchange)
                                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(authentication));
                     })
-                    .onErrorResume(BusinessException.class, bex ->
-                            writeReactiveErrorJson(exchange, bex.httpStatus(), bex.errorCode().name(), bex.getMessage()));
+                    .onErrorResume(BusinessException.class, bex -> {
+                        int status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
+                        return writeReactiveErrorJson(exchange, status, bex.errorCode().name(), bex.getMessage());
+                    });
         };
-    }
-
-    /**
-     * 绑定已认证响应式操作者上下文与当前满血会话对象的内部元组。
-     */
-    private record AuthenticatedReactivePair(OperatorContext operator, FullPowerUserSession session) {
     }
 
     /**
@@ -245,10 +240,6 @@ public class ReactiveFullPowerSecurityConfig {
 
     /**
      * 判断请求是否命中响应式只读平面的自助认证路由白名单。
-     *
-     * @param method HTTP 请求方法
-     * @param path   归一化请求路径
-     * @return 命中自助白名单返回 {@code true}
      */
     private boolean isSelfServiceReadRoute(String method, String path) {
         if (!"GET".equalsIgnoreCase(method)) {
@@ -263,12 +254,6 @@ public class ReactiveFullPowerSecurityConfig {
 
     /**
      * 采集单次响应式请求的耗时、HTTP 状态码与错误摘要，并非阻塞写入 MongoDB {@code rbac_operation_logs} 集合。
-     *
-     * @param exchange 当前 WebFlux 交换上下文
-     * @param traceId  全链路追踪号
-     * @param startNs  请求开始纳秒时间
-     * @param err      捕获到的异常（成功时为 {@code null}）
-     * @return 非阻塞日志写入完成信号
      */
     private Mono<Void> recordReactiveRequestSpan(
             ServerWebExchange exchange, String traceId, long startNs, Throwable err) {
@@ -279,7 +264,7 @@ public class ReactiveFullPowerSecurityConfig {
         String errorCode = null;
         String exName = null;
         if (err instanceof BusinessException bex) {
-            status = bex.httpStatus();
+            status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
             errorCode = bex.errorCode().name();
             exName = bex.getClass().getSimpleName();
         } else if (err != null) {
@@ -298,7 +283,7 @@ public class ReactiveFullPowerSecurityConfig {
                 m != null ? m.name() : "GET",
                 exchange.getRequest().getURI().getPath(),
                 (String) exchange.getAttributes().get(EXCHANGE_ACTOR_ATTR),
-                "FullPowerReactiveRouterAndHandlers",
+                "FullPowerReactiveQueryHandler",
                 "handleReactiveRead",
                 durationMs,
                 outcome,
@@ -310,12 +295,6 @@ public class ReactiveFullPowerSecurityConfig {
 
     /**
      * 非阻塞写出与外部 {@code /auth/*} 错误契约对齐的 {@code {code, message}} JSON 响应。
-     *
-     * @param exchange 当前 WebFlux 交换上下文
-     * @param status   HTTP 状态码
-     * @param code     业务错误码字符串
-     * @param message  面向调用方的中文错误说明
-     * @return 响应流写出完成信号
      */
     private Mono<Void> writeReactiveErrorJson(
             ServerWebExchange exchange, int status, String code, String message) {

@@ -1,4 +1,4 @@
-package com.xmu.rbac3.service.port.constraint;
+package com.xmu.rbac3.service.shared.constraint;
 
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintEvaluationContext;
@@ -14,10 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.stereotype.Component;
 
 /**
- * {@code USER_ROLE} 维度全部 7 种子作用域（基数 / 互斥 / 共现）的多态评估器实现（{@code CON-01}）。
+ * {@code USER_ROLE} 维度全部 7 种内置子作用域（基数 / 互斥 / 共现）的纯 JDK 多态评估器实现（{@code CON-01}，零 Spring 注解耦合）。
  */
 public final class UserRoleConstraintEvaluators {
 
@@ -49,10 +48,13 @@ public final class UserRoleConstraintEvaluators {
     }
 
     /** 1/11: 单角色持有人数上下限 {@code ROLE_HOLDER_COUNT}（静态基数）。 */
-    @Component
-    public static class RoleHolderCountEvaluator implements ConstraintEvaluator {
+    public static final class RoleHolderCountEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CARDINALITY, "ROLE_HOLDER_COUNT");
+
+        /** 构造单角色持有人数基数评估器。 */
+        public RoleHolderCountEvaluator() {
+        }
 
         /** 返回 {@code ROLE_HOLDER_COUNT} 分派复合键。 */
         @Override
@@ -105,10 +107,13 @@ public final class UserRoleConstraintEvaluators {
     }
 
     /** 2/11: 单用户有效角色数上下限 {@code USER_ROLE_COUNT}（静态基数）。 */
-    @Component
-    public static class UserRoleCountEvaluator implements ConstraintEvaluator {
+    public static final class UserRoleCountEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CARDINALITY, "USER_ROLE_COUNT");
+
+        /** 构造单用户有效角色数基数评估器。 */
+        public UserRoleCountEvaluator() {
+        }
 
         /** 返回 {@code USER_ROLE_COUNT} 分派复合键。 */
         @Override
@@ -160,10 +165,13 @@ public final class UserRoleConstraintEvaluators {
     }
 
     /** 3/11: 单会话激活直接角色数上下限 {@code SESSION_ROLE_COUNT}（动态会话基数）。 */
-    @Component
-    public static class SessionRoleCountEvaluator implements ConstraintEvaluator {
+    public static final class SessionRoleCountEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CARDINALITY, "SESSION_ROLE_COUNT");
+
+        /** 构造单会话激活直接角色数基数评估器。 */
+        public SessionRoleCountEvaluator() {
+        }
 
         /** 返回 {@code SESSION_ROLE_COUNT} 分派复合键。 */
         @Override
@@ -213,10 +221,13 @@ public final class UserRoleConstraintEvaluators {
     }
 
     /** 4/11: 静态职责分离 {@code SSD}（用户静态有效角色闭包互斥）。 */
-    @Component
-    public static class SsdMutualExclusionEvaluator implements ConstraintEvaluator {
+    public static final class SsdMutualExclusionEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.MUTUAL_EXCLUSION, "SSD");
+
+        /** 构造静态职责分离评估器。 */
+        public SsdMutualExclusionEvaluator() {
+        }
 
         /** 返回 {@code SSD} 分派复合键。 */
         @Override
@@ -270,10 +281,13 @@ public final class UserRoleConstraintEvaluators {
     }
 
     /** 5/11: 动态职责分离 {@code DSD}（单会话有效角色闭包互斥）。 */
-    @Component
-    public static class DsdMutualExclusionEvaluator implements ConstraintEvaluator {
+    public static final class DsdMutualExclusionEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.MUTUAL_EXCLUSION, "DSD");
+
+        /** 构造动态职责分离评估器。 */
+        public DsdMutualExclusionEvaluator() {
+        }
 
         /** 返回 {@code DSD} 分派复合键。 */
         @Override
@@ -325,10 +339,13 @@ public final class UserRoleConstraintEvaluators {
     }
 
     /** 6/11: 静态角色共现 {@code STATIC_CO}。 */
-    @Component
-    public static class StaticCoOccurrenceEvaluator implements ConstraintEvaluator {
+    public static final class StaticCoOccurrenceEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CO_OCCURRENCE, "STATIC_CO");
+
+        /** 构造静态角色共现评估器。 */
+        public StaticCoOccurrenceEvaluator() {
+        }
 
         /** 返回 {@code STATIC_CO} 分派复合键。 */
         @Override
@@ -382,10 +399,13 @@ public final class UserRoleConstraintEvaluators {
     }
 
     /** 7/11: 动态会话角色共现 {@code DYNAMIC_CO}。 */
-    @Component
-    public static class DynamicCoOccurrenceEvaluator implements ConstraintEvaluator {
+    public static final class DynamicCoOccurrenceEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
                 ConstraintDimension.USER_ROLE, ConstraintKind.CO_OCCURRENCE, "DYNAMIC_CO");
+
+        /** 构造动态会话角色共现评估器。 */
+        public DynamicCoOccurrenceEvaluator() {
+        }
 
         /** 返回 {@code DYNAMIC_CO} 分派复合键。 */
         @Override

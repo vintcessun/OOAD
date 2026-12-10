@@ -21,17 +21,17 @@ import com.xmu.rbac3.service.fullpower.domain.FullPowerConstraintRule;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerRole;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerRoleCatalogLoader;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerRoleHierarchy;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerRoleHierarchy.RoleNode;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerRolePersistencePort;
-import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase.SystemConstraintsViewResult;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
-import com.xmu.rbac3.service.port.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
-import com.xmu.rbac3.service.port.role.RbacDerivationAlgorithms.UiNodeSpec;
-import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.RoleNodeItem;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.RoleSystemGrantViewResult;
+import com.xmu.rbac3.service.shared.model.RoleStatus;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
+import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -39,19 +39,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.stereotype.Component;
 
 /**
- * FullPower 专属角色、继承图与约束规则 JPA 持久化适配器（不与 DDD 共用适配器或模型）。
- *
- * <p>设计整改说明（落实审查项 #1）：专职履行 {@link FullPowerRoleCatalogLoader} 与 {@link FullPowerRolePersistencePort} 数据读写与快照读取职责，
- * 授权上界与静态约束裁决已上移至业务层 {@code FullPowerComplianceService}，本适配器不再包含业务规则抛错。
+ * FullPower 专属角色、继承图与约束规则 JPA 持久化适配器（零业务策略裁决，由 {@code BackendParadigmCompositionConfig} 集中装配）。
  */
-@Component
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnProperty(name = "app.backend-strategy", havingValue = "fullpower")
 public class JpaFullPowerRoleConstraintAdapter
         implements FullPowerRoleCatalogLoader, FullPowerRolePersistencePort {
 
@@ -113,10 +104,10 @@ public class JpaFullPowerRoleConstraintAdapter
      */
     @Override
     public FullPowerRoleHierarchy loadHierarchy() {
-        List<RoleNodeItem> nodes = roleRepo.findAllByOrderByIdAsc().stream()
-                .map(r -> new RoleNodeItem(
+        List<RoleNode> nodes = roleRepo.findAllByOrderByIdAsc().stream()
+                .map(r -> new RoleNode(
                         r.getId(), r.getCode(), r.getName(), r.getDescription(),
-                        r.getStatus(), r.isBuiltin(), r.getClosureVersion(), r.getVersion()))
+                        RoleStatus.fromPersistence(r.getStatus()), r.isBuiltin(), r.getClosureVersion(), r.getVersion()))
                 .toList();
         return new FullPowerRoleHierarchy(nodes, snapshotLoader.loadGlobalAdjacency());
     }
@@ -131,7 +122,8 @@ public class JpaFullPowerRoleConstraintAdapter
     public FullPowerRole loadRoleForUpdate(long roleId) {
         RoleEntity r = roleRepo.findByIdForUpdate(roleId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "目标角色不存在"));
-        return new FullPowerRole(r.getId(), r.getCode(), r.getName(), r.getStatus(), r.isBuiltin());
+        return new FullPowerRole(
+                r.getId(), r.getCode(), r.getName(), RoleStatus.fromPersistence(r.getStatus()), r.isBuiltin());
     }
 
     /**
@@ -162,10 +154,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 保存新增继承边并递增受影响上级及祖先角色的 {@code closure_version}。
-     *
-     * @param seniorId          上级角色主键 ID
-     * @param juniorId          下级角色主键 ID
-     * @param affectedAncestors 需递增闭包版本的自身及祖先角色 ID 集合
      */
     @Override
     public void insertHierarchyEdgeAndBumpAncestors(long seniorId, long juniorId, Set<Long> affectedAncestors) {
@@ -177,10 +165,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 删除指定继承边并递增删边前受影响上级及原祖先角色的 {@code closure_version}。
-     *
-     * @param seniorId          上级角色主键 ID
-     * @param juniorId          下级角色主键 ID
-     * @param affectedAncestors 需递增闭包版本的自身及原祖先角色 ID 集合
      */
     @Override
     public void deleteHierarchyEdgeAndBumpAncestors(long seniorId, long juniorId, Set<Long> affectedAncestors) {
@@ -193,9 +177,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 按业务系统编码解析系统主键 ID。
-     *
-     * @param systemCode 业务系统唯一编码
-     * @return 业务系统主键 ID
      */
     @Override
     public long resolveSystemId(String systemCode) {
@@ -204,9 +185,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 读取指定业务系统的 UI 资源树结构映射。
-     *
-     * @param systemId 业务系统主键 ID
-     * @return UI 节点映射
      */
     @Override
     public Map<Long, UiNodeSpec> loadSystemUiTree(long systemId) {
@@ -215,10 +193,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 读取并逐行验签后返回指定角色在目标系统的当前直接 UI 资源 ID 集合。
-     *
-     * @param systemId 业务系统主键 ID
-     * @param roleId   角色主键 ID
-     * @return 直接授权 UI ID 集合
      */
     @Override
     public Set<Long> loadRoleDirectUiIds(long systemId, long roleId) {
@@ -227,8 +201,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 读取全局角色继承邻接表。
-     *
-     * @return 全局角色继承邻接表
      */
     @Override
     public Map<Long, Set<Long>> loadGlobalAdjacency() {
@@ -237,8 +209,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 读取当前全局启用态角色 ID 集合。
-     *
-     * @return 启用角色 ID 集合
      */
     @Override
     public Set<Long> loadEnabledRoleIds() {
@@ -247,8 +217,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 加载全部启用系统的 UI 树与角色直接赋权纯数据快照列表。
-     *
-     * @return 启用业务系统的 UI 赋权快照列表
      */
     @Override
     public List<SystemUiGrantSnapshot> loadEnabledSystemUiGrantSnapshots() {
@@ -257,8 +225,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 加载经三表 HMAC 验签的全局静态合规评估快照。
-     *
-     * @return 全局静态约束评估快照
      */
     @Override
     public GlobalStaticComplianceSnapshot loadGlobalStaticComplianceSnapshot() {
@@ -266,16 +232,10 @@ public class JpaFullPowerRoleConstraintAdapter
     }
 
     /**
-     * 保存替换后的角色直接 UI 授权关系（逐行生成 HMAC-SHA256 签名），递增受影响祖先闭包版本并返回最新视图。
-     *
-     * @param systemId          业务系统主键 ID
-     * @param roleId            角色主键 ID
-     * @param directUiIds       替换后的直接 UI ID 集合
-     * @param affectedAncestors 需递增闭包版本的自身及祖先角色 ID 集合
-     * @return 最新角色系统赋权与溯源视图
+     * 保存替换后的角色直接 UI 授权关系（逐行生成 HMAC-SHA256 签名），递增受影响祖先闭包版本并返回最新领域快照。
      */
     @Override
-    public RoleSystemGrantViewResult saveRoleDirectGrantsWithHmacAndBumpAncestors(
+    public FullPowerRoleSystemGrantSnapshot saveRoleDirectGrantsWithHmacAndBumpAncestors(
             long systemId,
             long roleId,
             Set<Long> directUiIds,
@@ -291,29 +251,37 @@ public class JpaFullPowerRoleConstraintAdapter
             roleRepo.bumpClosureVersions(affectedAncestors);
         }
         SystemEntity sys = systemRepo.findById(systemId).orElseThrow();
-        return buildRoleSystemGrantView(roleId, sys.getCode());
+        return buildRoleSystemGrantSnapshot(roleId, sys.getCode());
     }
 
     /**
-     * 组装指定角色在目标业务系统的完整赋权、有效展开与多路径溯源只读视图。
-     *
-     * @param roleId     角色主键 ID
-     * @param systemCode 业务系统编码
-     * @return 角色系统赋权与溯源视图
+     * 组装指定角色在目标业务系统的完整赋权、有效展开与多路径溯源领域快照。
      */
     @Override
-    public RoleSystemGrantViewResult buildRoleSystemGrantView(long roleId, String systemCode) {
+    public FullPowerRoleSystemGrantSnapshot buildRoleSystemGrantSnapshot(long roleId, String systemCode) {
         RoleEntity role = roleRepo.findById(roleId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "角色不存在"));
         SystemEntity system = requireSystem(systemCode);
-        return snapshotLoader.assembleRoleSystemGrantView(role, system);
+        RoleSystemGrantViewResult view = snapshotLoader.assembleRoleSystemGrantView(role, system);
+        List<FullPowerUiGrantNode> nodes = view.uiTreeNodes().stream()
+                .map(n -> new FullPowerUiGrantNode(
+                        n.id(), n.parentId(), n.type(), n.code(), n.labelZh(),
+                        n.status(), n.protectedCore(), n.directlyGranted(), n.effectivelyGranted(), n.provenanceRolePaths()))
+                .toList();
+        return new FullPowerRoleSystemGrantSnapshot(
+                view.roleId(),
+                view.roleCode(),
+                view.roleName(),
+                view.systemCode(),
+                view.strongEtag(),
+                view.directUiResourceIds(),
+                view.effectiveUiResourceIds(),
+                view.derivedApiOperationIds(),
+                nodes);
     }
 
     /**
      * 校验引用成员存在性、保存新约束规则及成员子表记录，并推进系统的 {@code system_grant_version}。
-     *
-     * @param draft 约束规则草稿
-     * @return 已落库的约束规则规约
      */
     @Override
     public ConstraintRuleSpec insertNewConstraint(ConstraintRuleSpec draft) {
@@ -332,7 +300,7 @@ public class JpaFullPowerRoleConstraintAdapter
         e.setScope(draft.scope());
         e.setMinCount(draft.minCount());
         e.setMaxCount(draft.maxCount());
-        e.setStatus("ENABLED");
+        e.setStatus(RoleStatus.ENABLED.name());
         e = constraintRepo.saveAndFlush(e);
 
         if (draft.dimension() == ConstraintDimension.USER_ROLE) {
@@ -369,31 +337,23 @@ public class JpaFullPowerRoleConstraintAdapter
     }
 
     /**
-     * 将指定约束规则持久化设为 {@code ENABLED} 启用态并递增系统授权版本。
-     *
-     * @param constraintId 约束规则主键 ID
-     * @return 更新后的约束规则规约
+     * 将指定约束规则持久化设为启用态并递增系统授权版本。
      */
     @Override
     public ConstraintRuleSpec enableConstraintStatus(long constraintId) {
-        return persistStatusLiteral(constraintId, "ENABLED");
+        return persistStatusLiteral(constraintId, RoleStatus.ENABLED.name());
     }
 
     /**
-     * 将指定约束规则持久化设为 {@code DISABLED} 停用态并递增系统授权版本。
-     *
-     * @param constraintId 约束规则主键 ID
-     * @return 更新后的约束规则规约
+     * 将指定约束规则持久化设为停用态并递增系统授权版本。
      */
     @Override
     public ConstraintRuleSpec disableConstraintStatus(long constraintId) {
-        return persistStatusLiteral(constraintId, "DISABLED");
+        return persistStatusLiteral(constraintId, RoleStatus.DISABLED.name());
     }
 
     /**
      * 物理删除已停用的约束规则及其角色/UI 成员子表记录。
-     *
-     * @param constraintId 约束规则主键 ID
      */
     @Override
     public void deleteConstraintRowAndMembers(long constraintId) {
@@ -406,12 +366,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 核对乐观锁版本后更新系统单类约束总开关目标状态并推进系统授权版本。
-     *
-     * @param systemId        业务系统主键 ID
-     * @param category        约束开关类别名
-     * @param targetEnabled   请求设置的目标布尔状态值
-     * @param expectedVersion 预期乐观锁版本号
-     * @return 该系统全部 6 类约束开关的最新状态映射
      */
     @Override
     public Map<String, Boolean> toggleSystemSwitch(
@@ -434,28 +388,21 @@ public class JpaFullPowerRoleConstraintAdapter
     }
 
     /**
-     * 查询指定业务系统的约束总开关与按维度过滤后的规则列表只读视图。
-     *
-     * @param systemCode      业务系统编码
-     * @param dimensionFilter 可选的维度过滤字符串
-     * @return 系统约束总览视图
+     * 查询指定业务系统的约束总开关与按维度过滤后的规则列表领域快照。
      */
     @Override
-    public SystemConstraintsViewResult querySystemConstraintsView(String systemCode, String dimensionFilter) {
+    public FullPowerSystemConstraintsSnapshot querySystemConstraintsSnapshot(String systemCode, String dimensionFilter) {
         SystemEntity sys = requireSystem(systemCode);
         List<ConstraintRuleSpec> rules = snapshotLoader.loadSystemConstraintSpecs(sys).stream()
                 .filter(r -> dimensionFilter == null || dimensionFilter.isBlank()
                         || r.dimension().name().equalsIgnoreCase(dimensionFilter.trim()))
                 .toList();
-        return new SystemConstraintsViewResult(sys.getId(), sys.getCode(), sys.getName(), loadSwitches(sys.getId()), rules);
+        return new FullPowerSystemConstraintsSnapshot(
+                sys.getId(), sys.getCode(), sys.getName(), loadSwitches(sys.getId()), rules);
     }
 
     /**
      * 将持久化列 {@code status} 更新为给定状态值并递增系统授权版本。
-     *
-     * @param constraintId 约束规则主键 ID
-     * @param statusColumn 状态列字符串值
-     * @return 更新后的约束规则规约
      */
     private ConstraintRuleSpec persistStatusLiteral(long constraintId, String statusColumn) {
         ConstraintRuleEntity entity = constraintRepo.findById(constraintId).orElseThrow();
@@ -467,9 +414,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 校验约束草稿引用的角色或同系统 UI 节点真实存在且未引用 {@code DIRECTORY} 目录节点。
-     *
-     * @param systemId 业务系统主键 ID
-     * @param draft    约束规则草稿
      */
     private void validateReferencedMembers(long systemId, ConstraintRuleSpec draft) {
         if (draft.dimension() == ConstraintDimension.USER_ROLE) {
@@ -511,9 +455,6 @@ public class JpaFullPowerRoleConstraintAdapter
 
     /**
      * 读取指定业务系统的全部 6 类约束总开关映射。
-     *
-     * @param systemId 业务系统主键 ID
-     * @return 不可变开关状态映射
      */
     private Map<String, Boolean> loadSwitches(long systemId) {
         Map<String, Boolean> map = new LinkedHashMap<>();
@@ -524,10 +465,7 @@ public class JpaFullPowerRoleConstraintAdapter
     }
 
     /**
-     * 按业务系统编码查询系统实体，不存在时抛出 {@code 404 SYSTEM_NOT_FOUND}。
-     *
-     * @param code 业务系统编码
-     * @return 已持久化的系统实体
+     * 按业务系统编码查询系统实体，不存在时抛出 {@code SYSTEM_NOT_FOUND}。
      */
     private SystemEntity requireSystem(String code) {
         return systemRepo.findByCode(code)
