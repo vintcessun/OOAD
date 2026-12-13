@@ -7,6 +7,7 @@ import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.shared.constraint.ConstraintEvaluatorRegistry;
 import com.xmu.rbac3.service.shared.constraint.RolePermissionConstraintEvaluators;
 import com.xmu.rbac3.service.shared.constraint.UserRoleConstraintEvaluators;
+import com.xmu.rbac3.service.shared.policy.AuthorizationSimulationPolicy;
 import com.xmu.rbac3.service.shared.policy.OperableSuperAdminPolicy;
 import com.xmu.rbac3.service.shared.policy.OperatorPrivilegeCeilingPolicy;
 import com.xmu.rbac3.service.shared.policy.SessionAuthorizationPolicy;
@@ -154,6 +155,18 @@ public class SharedDomainPolicyConfig {
     public SessionAuthorizationPolicy sessionAuthorizationPolicy(
             ConstraintRuleEngine constraintRuleEngine) {
         return new SessionAuthorizationPolicy(constraintRuleEngine);
+    }
+
+    /**
+     * 注册无状态鉴权模拟检查与五步决策路径解释纯领域策略（供三套 MVC 范式与 FullPower WebFlux 平面共同复用）。
+     *
+     * @param constraintRuleEngine 约束评估引擎契约
+     * @return 鉴权模拟与决策路径解释纯领域策略
+     */
+    @Bean
+    public AuthorizationSimulationPolicy authorizationSimulationPolicy(
+            ConstraintRuleEngine constraintRuleEngine) {
+        return new AuthorizationSimulationPolicy(constraintRuleEngine);
     }
 
     /**

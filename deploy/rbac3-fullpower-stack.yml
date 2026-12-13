@@ -1,0 +1,128 @@
+version: '3.8'
+# RBAC3 FullPower 双平面（MVC + WebFlux/R2DBC）+ MySQL + MongoDB + Redis Docker Swarm 部署编排（对齐 overview-design.adoc 第 16 章）
+services:
+  mysql:
+    image: "${CLOUD_MYSQL_IMAGE:?Set the MySQL image digest}"
+    command: [--innodb-buffer-pool-size=64M, --max-connections=60, --performance-schema=OFF]
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql-root-password
+    volumes:
+      - mysql-data:/var/lib/mysql
+    secrets: [mysql-root-password, center-db-password, course-db-password]
+    networks: [private]
+    deploy:
+      resources:
+        reservations: {memory: 256M}
+        limits: {memory: 512M}
+
+  mongodb:
+    image: "${CLOUD_MONGO_IMAGE:?Set the MongoDB image digest}"
+    volumes:
+      - mongo-data:/data/db
+    networks: [private]
+    deploy:
+      resources:
+        reservations: {memory: 192M}
+        limits: {memory: 384M}
+
+  redis:
+    image: "${CLOUD_REDIS_IMAGE:?Set the Redis image digest}"
+    command: [redis-server, --maxmemory, 64mb, --maxmemory-policy, allkeys-lru]
+    networks: [private]
+    deploy:
+      resources:
+        reservations: {memory: 32M}
+        limits: {memory: 128M}
+
+  rbac-backend:
+    image: "${CLOUD_RBAC3_CENTER_IMAGE:?Set the rbac-center image digest}"
+    environment:
+      SERVER_PORT: '8081'
+      APP_BACKEND_STRATEGY: fullpower
+      SPRING_SQL_INIT_MODE: never
+      JAVA_OPTS: -Xms128m -Xmx384m -XX:ActiveProcessorCount=2
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: rbac_center
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/rbac_logs
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: '6379'
+      RBAC_JWT_ALLOW_EPHEMERAL_KEY: 'false'
+    secrets:
+      - {source: center-db-password, target: spring.datasource.password}
+      - {source: aes-key, target: app.crypto.aes-key-base64}
+      - {source: blind-key, target: app.crypto.blind-index-key-base64}
+      - {source: row-hmac-key, target: app.crypto.row-hmac-key-base64}
+      - {source: jwt-private.pem, target: app.jwt.private-key-pem}
+      - {source: jwt-public.pem, target: app.jwt.public-key-pem}
+    networks: [private]
+    deploy: &java_deploy
+      replicas: 1
+      restart_policy: {condition: on-failure, delay: 10s}
+      resources:
+        reservations: {memory: 384M}
+        limits: {memory: 640M}
+
+  rbac-reactive:
+    image: "${CLOUD_RBAC3_CENTER_IMAGE:?Set the rbac-center image digest}"
+    environment:
+      SPRING_PROFILES_ACTIVE: reactive
+      REACTIVE_SERVER_PORT: '8082'
+      APP_BACKEND_STRATEGY: fullpower
+      JAVA_OPTS: -Xms128m -Xmx384m -XX:ActiveProcessorCount=2
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_R2DBC_URL: r2dbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC
+      SPRING_R2DBC_USERNAME: rbac_center
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/rbac_logs
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: '6379'
+      RBAC_JWT_ALLOW_EPHEMERAL_KEY: 'false'
+    secrets:
+      - {source: center-db-password, target: spring.r2dbc.password}
+      - {source: aes-key, target: app.crypto.aes-key-base64}
+      - {source: blind-key, target: app.crypto.blind-index-key-base64}
+      - {source: row-hmac-key, target: app.crypto.row-hmac-key-base64}
+      - {source: jwt-private.pem, target: app.jwt.private-key-pem}
+      - {source: jwt-public.pem, target: app.jwt.public-key-pem}
+    networks: [private]
+    deploy:
+      <<: *java_deploy
+
+  rbac-web:
+    image: "${CLOUD_RBAC_WEB_IMAGE:?Set the RBAC web image digest}"
+    environment:
+      RBAC_PORT: '8081'
+      RBAC_REACTIVE_PORT: '8082'
+    configs:
+      - {source: rbac3-fullpower-nginx, target: /etc/nginx/templates/default.conf.template}
+    secrets:
+      - {source: tls-v2.key, target: tls.key}
+      - {source: tls-v2.crt, target: tls.crt}
+    ports: ['8443:443']
+    networks: [private]
+    deploy:
+      replicas: 1
+      resources:
+        reservations: {memory: 32M}
+        limits: {memory: 128M}
+
+networks:
+  private:
+    external: true
+    name: rbac_default
+volumes:
+  mysql-data:
+  mongo-data:
+secrets:
+  mysql-root-password: {file: "${CLOUD_RUNTIME_DIR:?Set the secrets directory}/mysql-root-password"}
+  center-db-password: {file: "${CLOUD_RUNTIME_DIR}/center-db-password"}
+  course-db-password: {file: "${CLOUD_RUNTIME_DIR}/course-db-password"}
+  aes-key: {file: "${CLOUD_RUNTIME_DIR}/rbac3-aes-key"}
+  blind-key: {file: "${CLOUD_RUNTIME_DIR}/rbac3-blind-key"}
+  row-hmac-key: {file: "${CLOUD_RUNTIME_DIR}/rbac3-row-hmac-key"}
+  jwt-private.pem: {file: "${CLOUD_RUNTIME_DIR}/jwt-private.pem"}
+  jwt-public.pem: {file: "${CLOUD_RUNTIME_DIR}/jwt-public.pem"}
+  tls-v2.key: {file: "${CLOUD_RUNTIME_DIR}/tls.key"}
+  tls-v2.crt: {file: "${CLOUD_RUNTIME_DIR}/tls.crt"}
+configs:
+  rbac3-fullpower-nginx: {file: "${CLOUD_SOURCE_DIR:?Set the source directory}/deploy/rbac3-fullpower-nginx.conf"}

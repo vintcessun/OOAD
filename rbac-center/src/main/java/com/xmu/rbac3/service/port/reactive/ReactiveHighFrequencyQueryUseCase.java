@@ -5,6 +5,8 @@ import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.ApiPermissionListR
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.CurrentIdentityResult;
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.SessionActiveRolesResult;
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase.UiPermissionCheckResult;
+import com.xmu.rbac3.service.port.authz.AuthorizationSimulationUseCase.AuthorizationEvaluationResult;
+import com.xmu.rbac3.service.port.authz.AuthorizationSimulationUseCase.AuthorizationSimulationCommand;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentDirectoryQuery;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentPageResult;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentUserPageResult;
@@ -15,7 +17,7 @@ import reactor.core.publisher.Mono;
 /**
  * {@code fullpower} 范式专属的响应式（{@code Spring WebFlux} + {@code Spring Data R2DBC}）高频只读入站用例契约。
  *
- * <p>对外响应体、状态码及三表 HMAC 验签语义与 Servlet MVC 只读端点保持字节级等价，全程非阻塞返回单元素 {@link Mono}。
+ * <p>完整覆盖 {@code NFR-04} 冻结的全部 9 项高频只读业务操作，对外响应体、状态码及三表 HMAC 验签语义与 Servlet MVC 只读端点保持字节级等价，全程非阻塞返回单元素 {@link Mono}。
  */
 public interface ReactiveHighFrequencyQueryUseCase {
 
@@ -79,4 +81,12 @@ public interface ReactiveHighFrequencyQueryUseCase {
      * @return 用户工号与姓名解析结果单元素流
      */
     Mono<LookupUserResult> lookupUserBySubjectReactive(String subject);
+
+    /**
+     * 非阻塞执行无副作用的鉴权模拟检查（{@code POST /api/v1/authorization/evaluations}，{@code AUTHZ-01} &amp; {@code NFR-04} 第 9 项响应式高频接口）。
+     *
+     * @param command 模拟鉴权输入命令
+     * @return 模拟鉴权检查结论单元素流
+     */
+    Mono<AuthorizationEvaluationResult> evaluateAuthorizationReactive(AuthorizationSimulationCommand command);
 }

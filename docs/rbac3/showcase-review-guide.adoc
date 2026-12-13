@@ -5,8 +5,8 @@
 :sectnums:
 :icons: font
 :source-highlighter: highlight.js
-:revnumber: v2.2
-:revdate: 2026-12-10
+:revnumber: v2.3
+:revdate: 2026-12-14
 
 == 交付定位与审查范围总览
 
@@ -70,16 +70,17 @@
 `com.xmu.rbac3.api.common.HttpErrorStatusMapper`
 |仅依赖 `service.port.*` 入站接口；请求 DTO 采用强类型枚举 `ConstraintTargetStatus` 与编译期 `@CopyTo` + `CloneFactory.copy`；管理端异常处理器按 `assignableTypes` 独立输出 `AdminEnvelope`，通过穷尽 `switch` 将无传输耦合的 `BusinessErrorCode` 映射为 HTTP 状态码。
 
-|认证目录与日志共享 MVC Controller
+|认证目录、模拟鉴权与日志共享 MVC Controller
 |`com.xmu.rbac3.api.auth.ExternalAuthAndDirectoryController` +
+`com.xmu.rbac3.api.authz.AuthorizationSimulationController` +
 `com.xmu.rbac3.api.common.ExternalAuthExceptionAdvice` +
 `com.xmu.rbac3.api.log.SystemAndAuditLogController`
-|`/auth/*` 与 `/.well-known/jwks.json` 由独立的 `ExternalAuthExceptionAdvice` 守护顶层无包裹扁平契约，字节级兼容 `course-project-management`；`/api/v1/system-logs` 包装为 `AdminEnvelope` 分页查询 `Spring Data MongoDB`。
+|`/auth/*` 与 `/.well-known/jwks.json` 由独立的 `ExternalAuthExceptionAdvice` 守护顶层无包裹扁平契约，字节级兼容 `course-project-management`；`AUTHZ-01` 模拟鉴权检查（`/api/v1/authorization/evaluations`）与五步路径解释（`/api/v1/authorization/explanations`）零控制耦合物理拆离；`/api/v1/system-logs` 包装为 `AdminEnvelope` 分页查询 `Spring Data MongoDB`。
 
 |`FullPower` 专属 WebFlux 函数式路由与处理器
 |`com.xmu.rbac3.api.reactive.FullPowerReactiveRouterConfig` +
 `com.xmu.rbac3.api.reactive.FullPowerReactiveQueryHandler`
-|仅在 `spring.profiles.active=reactive` 且 `app.backend-strategy=fullpower` 时激活；路由表配置与 9 个高频只读 `Handler` 方法物理分离，仅依赖 `ReactiveHighFrequencyQueryUseCase` 与 `JwtTokenPort`。
+|仅在 `spring.profiles.active=reactive` 且 `app.backend-strategy=fullpower` 时激活；路由表配置与 **9 项 `NFR-04` 高频只读业务接口 + JWKS 公钥查询**（共 10 条响应式路由）的 `Handler` 方法物理分离，仅依赖 `ReactiveHighFrequencyQueryUseCase` 与 `JwtTokenPort`，并统一输出 `X-RBAC3-Plane: fullpower-reactive` 可观测响应头。
 
 |100% 纯契约入站/出站端口（`service.port`）
 |`com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase` +
@@ -206,7 +207,9 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 # （可选）单独以 FullPower WebFlux + R2DBC 纯响应式高频读模式在 8082 端口启动：
 .\mvnw.cmd -pl rbac-center spring-boot:run "-Dspring-boot.run.profiles=reactive"
 
-# 2) 启动前端并访问工作台：
+# 2) 启动前端并访问工作台（双平面联调时设置 RBAC_REACTIVE_API=http://localhost:8082 自动按方法+路径分流 9 个高频只读业务接口至 WebFlux 8082）：
+$env:RBAC_API = "http://localhost:8081"
+$env:RBAC_REACTIVE_API = "http://localhost:8082"
 npm --prefix D:\Scripts\OOAD\rbac-web run dev
 # 角色继承与约束工作台：http://localhost:5173/rbac3/hierarchy-constraints
 # 会话鉴权与运行日志工作台：http://localhost:5173/rbac3/session-authz

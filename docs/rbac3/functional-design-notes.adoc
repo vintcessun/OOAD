@@ -1,0 +1,150 @@
+= RBAC3 函数式设计建议与落地核对：高频查询与约束判定
+:lang: zh-CN
+:src: ../../rbac-center/src/main/java/com/xmu/rbac3
+
+== 只做一个 API 够吗
+
+*建议用一个 API 比较四种设计，用四组业务覆盖高频读取，再选一条写事务演示规则复用。*
+只做一个接口，很难解释课程系统登录、业务鉴权和人员选择中其余高频请求如何处理。
+
+* *课程要求*。评分办法 PDF 第 5 页表 3-1 要求“部分功能采用函数式设计完成”，未设最低接口数。第 7 页第三轮第 4～6 条要求高频 API 使用 Redis 读缓存，结构化和 DDD 都要实现缓存，WebFlux + R2DBC 只要求在满血模型实现。检查时还要比较四种设计。
+* *项目约定与闭环状态*。link:requirements.adoc#NFR-04[NFR-04] 列出 9 项高频只读业务操作。现 link:{src}/api/reactive/FullPowerReactiveRouterConfig.java[函数式路由表] 已 **9/9 完整覆盖**全部 9 项业务操作；另有公开公钥路由 `GET /.well-known/jwks.json`（不计入这 9 项业务操作，合计 10 条响应式路由）。
+
+[cols="2,3,3,1",options="header"]
+|===
+|业务 |输入与输出 |重点展示 |已接入
+|身份与鉴权 |同一会话 → 身份、操作列表、单项判断 |用不同函数转换同一类输入 |4/4
+|组织目录 |部门与用户记录 → 分页结果或个人档案 |`Flux` 逐行验签解密、筛选、有界累加 |3/3
+|会话恢复 |当前激活角色与规则 → 冲突原因 |组合依赖查询与并行独立查询 |1/1
+|模拟鉴权 |候选角色与目标操作 → 判定结果 |纯函数复用规则，零会话副作用 |1/1
+|===
+
+以下区分两种工作。*读取和写入* 由适配器、缓存与事务负责，*计算* 接收明确的输入并返回新结果。把数据库换成内存快照后，角色展开、约束判断和权限推导均可脱离 Web 与数据库独立单测。
+
+== 一、课程系统身份与鉴权（EXT-01，已实现 4 项）
+
+* 教师登录后，`GET /auth/me` 返回身份、角色和合并权限，`GET /auth/api-permissions` 只返回可调用的操作码。两者对同一会话对象做不同的 `map` 转换。
+* 前端路由守卫用 `GET /auth/permissions/{permission}` 判断菜单访问权，后端拦截器用 `GET /auth/api-permissions/{operationId}` 判断业务操作权限。两者分别检查 UI 短码和 API 操作码（必须原样回显 `operationId`）。
+
+=== 用同一个操作比较四种设计
+
+[cols="1,3",options="header"]
+|===
+|实现 |谁负责判断能否查看课程列表（`CV`） / 审核课程（`CR`）
+|link:{src}/service/structured/StructuredIdentitySessionService.java[结构化]
+|服务读取授权快照，过程式检查会话冲突和操作码集合。
+|link:{src}/service/ddd/application/DddIdentitySessionService.java[DDD]
+|仓储返回会话身份投影，应用服务协调投影完成判断。
+|link:{src}/service/fullpower/application/FullPowerIdentitySessionService.java[满血 MVC]
+|薄服务加载会话，由满血会话对象的 `isApiOperationAllowed` 判断。
+|link:{src}/service/fullpower/reactive/FullPowerReactiveQueryService.java[函数式 WebFlux]
+|从当前响应式请求上下文直接复用外层认证已验证的满血会话，`map` 调用同一个 `isApiOperationAllowed` 领域方法生成响应。
+|===
+
+=== 从请求到判定（含同请求会话复用与轻量版本查询优化）
+
+课程系统先用 `GET /auth/me` 取得当前身份，再对受保护请求调用 `GET /auth/api-permissions/CV`。函数式编程与非阻塞流水线用于三个环节：
+
+. *路由组合*。link:{src}/api/reactive/FullPowerReactiveRouterConfig.java[RouterFunction] 将路径绑定到 link:{src}/api/reactive/FullPowerReactiveQueryHandler.java[Handler]。Handler 提取路径变量并返回 `Mono<ServerResponse>`。
+. *异步读取与同请求零重复加载*。
+** 外层认证守门 link:{src}/config/ReactiveFullPowerSecurityConfig.java[ReactiveFullPowerSecurityConfig] 调用 link:{src}/infrastructure/security/ReactiveSessionAuthzResolver.java[会话解析器] 完成一次完整的 `jti` 撤销核验、用户行 HMAC 验签与作用域版本核对，并将已验证的 `FullPowerUserSession` 挂载到当前请求的 `ReactiveSecurityContextHolder`（同时在 MVC 侧 `ScopedSessionAuthzResolver` 对只读 `GET` 请求复用同请求已验证快照），**彻底消除同一次 HTTP 请求内过滤器与查询服务的二次会话读取**。
+** 轻量会话头部 `loadSessionHeaderForVerifiedUserReactive` 直接复用已验签用户身份，并通过 `sys_session_active_role LEFT JOIN sys_role` 按主键精准读取当前会话已激活角色的 `closure_version`，**彻底消除 Redis 命中路径上对 `sys_role` 的全表扫描与 `sys_user` 二次查询**。
+** 仅当作用域键未命中 Reactive Redis 时，才通过 `switchIfEmpty(Mono.defer(...))` 回源 R2DBC 加载三表验签快照并写回缓存。
+. *纯函数计算*。link:{src}/service/shared/policy/SessionAuthorizationPolicy.java[授权策略] 接收已验签的不可变快照，筛选激活角色、展开继承关系、检查动态约束、推导有效 API。相同输入严格得到相同输出，计算过程零数据库访问，MVC 与 WebFlux 共用同一规则。
+
+[source,java]
+----
+return loadCurrentSessionReactive()
+        .map(session -> new ApiPermissionCheckResult(
+                operationId, session.isApiOperationAllowed(operationId)));
+----
+
+*演示方法*：固定操作码 `CV`（或 `CR`），分别给出有权限、无权限、动态互斥冲突三份有效会话输入。预期 `allowed` 依次为 `true`、`false`、`false`，三次均原样回显操作码。
+
+== 二、添加教师时选部门、查成员、回填身份（EXT-02，已实现 3 项）
+
+link:{src}/infrastructure/persistence/r2dbc/R2dbcFullPowerSnapshotAndDirectoryAdapter.java[R2DBC 目录适配器] 展示了单条流转换与多行有界流式累加的区别：
+
+. `GET /auth/departments` 按父部门展开启用目录，用启用部门父节点集合推导 `hasChildren`，停用叶部门自动隐藏。
+. `GET /auth/departments/{departmentId}/users` 先用 `filter` + `switchIfEmpty` 校验启用部门，再在 `Flux` 上直接串联**逐行 HMAC 验签与 AES-256-GCM 解密（`verifyAndDecryptDepartmentUser`）→ 关键字纯谓词过滤（`matchesDepartmentUserKeyword`）→ 有界分页累加器（`ReactivePageAccumulator`）**：
+
+[source,java]
+----
+return rows
+        .map(u -> verifyAndDecryptDepartmentUser(u, dept))
+        .filter(item -> matchesDepartmentUserKeyword(item, lowerKw))
+        .collect(
+                () -> new ReactivePageAccumulator<DepartmentUserItemResult>(query.page(), query.pageSize()),
+                ReactivePageAccumulator::accept)
+        .map(acc -> new DepartmentUserPageResult(acc.page(), acc.pageSize(), acc.total(), acc.items()));
+----
+
+`ReactivePageAccumulator::accept` 对每个命中项精确计数 `total`，内存中仅保留落在目标页窗口 `[start, end)` 内的记录（`O(pageSize)` 内存占用），同时不提前 `take(pageSize)`，从而保证总条数准确且绝不漏检后续行的 `HMAC` 篡改。已通过页大小 `1`、`100` 及越界值 `0`、`101`（`400 INVALID_ARGUMENT`）契约测试验证。
+. `GET /auth/users/{userId}` 按 `subject` 查单人。缓存未命中时验签后用 `filter` 检查活跃态、`switchIfEmpty` 转 `404 USER_NOT_FOUND`、`map` 解密姓名与学工号（验签失败立即 `503 DATA_INTEGRITY_UNAVAILABLE`）。
+
+== 三、角色冲突后恢复访问（SES-01，已实现 1 项）
+
+`GET /auth/session/active-roles` 复用当前请求已验证会话，再通过 `Mono.zip` 并行合并角色字典与系统动态约束提示，最后经 `map` 转换为外部响应：
+
+[source,java]
+----
+return loadCurrentSessionReactive()
+        .flatMap(reactiveReadPort::buildSessionActiveRolesSnapshotReactive)
+        .map(FullPowerIdentitySessionService::toActiveRolesResult);
+----
+
+*演示方法*：已激活的提交与审核角色在后台开启 `DSD` 后触发动态互斥，普通受保护业务返回 `403 SESSION_ROLE_CONFLICT`，而自助白名单 `GET /auth/session/active-roles` 仍返回 `200` 与冲突规则详情；通过 MVC 写平面 `PUT /auth/session/active-roles` 在线重选合法直接角色子集后冲突消除，无需重新签发 JWT。
+
+== 四、模拟鉴权与五步决策路径解释（AUTHZ-01，已实现 1/1 响应式 + 三范式 MVC）
+
+* *零控制耦合双入口*：link:{src}/service/port/authz/AuthorizationSimulationUseCase.java[AuthorizationSimulationUseCase] 将轻量级检查 `POST /api/v1/authorization/evaluations`（返回 `allowed`、`reason`、`traceId`）与完整解释 `POST /api/v1/authorization/explanations`（返回五阶段轨迹、菱形继承路径、约束违规、顶层 `LOGIN` 根状态与 `UI ↔ API` 命中映射）拆为两个独立方法，零布尔标志参数。
+* *纯函数判定核与四范式共享*：link:{src}/service/shared/policy/AuthorizationSimulationPolicy.java[AuthorizationSimulationPolicy] 为 100% 纯 JDK 无状态策略，`traceId` 由 API 入口层统一生成传入，内部不依赖当前时间、随机数、MDC 或缓存状态：
+** `structured`：link:{src}/service/structured/StructuredAuthorizationSimulationService.java[StructuredAuthorizationSimulationService]
+** `ddd`：link:{src}/service/ddd/domain/AuthorizationSimulationAggregate.java[AuthorizationSimulationAggregate] + link:{src}/service/ddd/application/DddAuthorizationSimulationService.java[DddAuthorizationSimulationService]
+** `fullpower`（MVC）：link:{src}/service/fullpower/domain/FullPowerSimulatedSubject.java[FullPowerSimulatedSubject]（含 `transient` 窄协作者与 `reattachCollaborators`）+ 薄服务转发
+** `fullpower`（WebFlux + R2DBC 第 9 项高频接口）：`FullPowerReactiveRouterConfig` `POST /api/v1/authorization/evaluations` → `FullPowerReactiveQueryHandler::handleEvaluateAuthorization` → `FullPowerReactiveQueryService::evaluateAuthorizationReactive`
+* *一致性快照重试与异常语义区分*：读取快照前后核对 `(systemGrantVersion, userTokenVersion, userRoleVersion, roleClosureVersions)` 版本戳，并发漂移时最多重试 3 次（仍不稳定返回 `503`）；严格区分正常业务拒绝（`200` 且 `allowed=false`，覆盖祖先 `DIRECTORY` 停用、缺 `LOGIN` 根权限、触发 `DSD`/`DYNAMIC_CO`、缺 `UI ↔ API` 映射四类原因链）、越出部门子树代查（`403`）、未知系统或用户（`404`）、非法参数（`400`）与三表 HMAC 篡改（`503`），且模拟前后真实会话 `version` 与 `activeRoleIds` 完全不变。
+
+== 五、把函数式计算用在写事务里
+
+这三项写事务保留在 MVC + JPA 平面，将“本次变更是否合法”提炼为无副作用纯函数计算，由事务、行锁/协调锁与 AOP 切面负责原子落库和同事务审计：
+
+[cols="2,3,3",options="header"]
+|===
+|操作 |复用的纯函数计算 |自动化验证
+|`POST /api/v1/role-hierarchy/edges`
+|用 link:{src}/service/shared/role/RbacDerivationAlgorithms.java[RbacDerivationAlgorithms] 检测自环/有向环，展开候选继承闭包交由 `StaticConstraintCompliancePolicy` 检查全局静态约束。
+|已有继承链下反向加边返回 `409 ROLE_CYCLE`；双线程并发反向加边（`ConcurrencyWriteSkewTest`）严格 1 笔 `201`、1 笔 `409`。
+|`PUT /api/v1/roles/{roleId}/grants/{systemCode}`
+|合并直接与继承权限，按祖先目录与 `LOGIN` 根启用链裁剪后交由 link:{src}/service/shared/constraint/RolePermissionConstraintEvaluators.java[角色权限规则] 检查基数、互斥、共现。
+|过期 `If-Match` 返回 `412`；更新后仅递增受影响角色及上级祖先 `closure_version`，无关角色缓存保持 100% 命中。
+|`PUT /auth/session/active-roles`
+|link:{src}/service/fullpower/domain/FullPowerSystemAuthContext.java[会话校验] 将直接激活集合和展开后的有效集合分别传给 link:{src}/service/shared/constraint/UserRoleConstraintEvaluators.java[用户角色规则]。
+|可激活角色 A 同时继承提交和审核：只激活 A 时直接角色数为 1 通过基数，展开有效闭包命中 2 个互斥角色触发 `DSD` 拦截（`Rbac3ArchitectureRedlineTest` 已固化单测）。
+|===
+
+=== 答辩现场推演代码核对
+
+设会话最多直接激活 1 个角色，提交和审核最多同时生效 1 个。用户只激活 A，且 A 继承提交和审核：
+
+[source,java]
+----
+long hit = sessionEffective.stream().filter(rule.memberRoleIds()::contains).count();
+----
+
+直接激活集合只有 A，会话基数检查通过；展开后的有效集合包含 A、提交、审核，`filter` 命中两个互斥角色，`count` 得到 `2`，因此动态互斥检查失败。若 A 只继承提交，命中数降为 `1`，两条规则均通过。link:{src}/service/shared/constraint/ConstraintEvaluatorRegistry.java[ConstraintEvaluatorRegistry] 按 `(dimension, kind, scope)` 多态分派评估器，同时展现开闭原则（OCP）与纯函数规则可测性。
+
+== 六、双平面实际流量分流与验证方案
+
+为确保部署与联调时高频流量真实进入 WebFlux + R2DBC 平面而非仅停留在单测：
+
+. *可观测响应头与 MongoDB 标记*：Servlet MVC 平面统一输出响应头 `X-RBAC3-Plane: servlet-mvc`（MongoDB `backendStrategy` 为 `structured`/`ddd`/`fullpower`），WebFlux 响应式平面统一输出响应头 `X-RBAC3-Plane: fullpower-reactive`（MongoDB `backendStrategy` 为 `fullpower-reactive`）。
+. *开发态与生产网关按“HTTP 方法 + 路径”精确分流*：
+** 前端开发代理（`rbac-web/vite.config.ts` + `rbac-web/src/utils/reactiveProxyRoutes.ts`）：配置 `RBAC_API=http://localhost:8081` 与 `RBAC_REACTIVE_API=http://localhost:8082` 时，自动将 9 项 `NFR-04` 高频业务接口与 `GET /.well-known/jwks.json` 分流至 `8082`，而同路径写操作 `PUT /auth/session/active-roles`、`POST /api/v1/authorization/explanations` 及登录/管理写事务保留在 `8081`（单进程模式下未设 `RBAC_REACTIVE_API` 时自动回退至 `8081`）。
+** Docker Swarm / Nginx 生产编排（`deploy/rbac3-fullpower-stack.yml` + `deploy/rbac3-fullpower-nginx.conf`）：同时编排 `rbac-backend`（`8081` MVC）与 `rbac-reactive`（`8082` `SPRING_PROFILES_ACTIVE=reactive`），由 Nginx `map $request_method` 精确分流。
+. *实验五性能对比建议*：首选 `GET /auth/users/{userId}` 与 `GET /auth/api-permissions/{operationId}`，先关闭读缓存在相同连接池/线程资源下对比 Servlet MVC+JPA 与 WebFlux+R2DBC 的吞吐量、P95/P99 与错误率，再开启 Redis 对比作用域版本快照命中表现。
+
+== 七、当前分支覆盖范围说明
+
+* *架构底座与 NFR-04 响应式范围*：`rbac3/showcase-two-chains` 严格依据 `requirements.adoc` v4.0、`overview-design.adoc` v2.0、`design-examples.adoc` 与 `database-rbac3-final.adoc`（完整 20 张关系表 + 26 条外键、MongoDB 3 日志集合、Redis `Spring Cache` + `closure_version` 作用域增量快照、BCrypt 72 字节 + AES-256-GCM + 三表 HMAC、6 类 11 种 `scope` OCP 引擎、编译期 `CloneFactory`、四层 `@Order` AOP 切面）实现；**`NFR-04` 规定的 9 项 WebFlux + R2DBC 高频只读业务接口现已 9/9 全部落地并通过契约测试**。
+* *与全量 OpenAPI 73 项操作的关系*：当前分支聚焦两条非 MVP 核心全栈代表链路，MVC 控制器现覆盖 link:openapi-rbac3.yaml[OpenAPI] 73 项操作中的 **26 项**（原 24 项 + 本次补齐 `AUTHZ-01` 模拟检查与路径解释 2 项）。其余常规后台管理 CRUD（系统/部门/用户/角色基础增删改、用户角色指派、UI 树与 API 映射维护界面、`AUD-01`/`EXT-03` 审计接口）属于代表链路之外的待扩展范围。

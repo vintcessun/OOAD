@@ -14,6 +14,12 @@ import {
   utf8ByteLength,
 } from '@/api/rbac3'
 import SessionConflictRecoveryModal from '@/components/SessionConflictRecoveryModal.vue'
+import {
+  FULLPOWER_REACTIVE_BUSINESS_ENDPOINTS,
+  isFullPowerReactiveRoute,
+  normalizeProxyPath,
+  resolveBackendTarget,
+} from '@/utils/reactiveProxyRoutes'
 import Rbac3HierarchyConstraintView from '@/views/Rbac3HierarchyConstraintView.vue'
 import Rbac3SessionAuthzView from '@/views/Rbac3SessionAuthzView.vue'
 
@@ -434,6 +440,53 @@ describe('RBAC3 双代表链路 API 客户端与前端交互验证', () => {
       if (url === '/auth/users/sso-mock-teacher') {
         return { status: 200, statusText: 'OK', headers: {}, config, data: { userId: 'sso-mock-teacher', no: 'T1001', name: '张院长' } }
       }
+      if (url === '/api/v1/authorization/evaluations' && method === 'POST') {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: {
+            traceId: 't-sim-eval',
+            data: { allowed: true, reason: '鉴权通过：经 UI ↔ API 映射命中 MCOR -> CR', traceId: 't-sim-eval' },
+          },
+        }
+      }
+      if (url === '/api/v1/authorization/explanations' && method === 'POST') {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: {
+            traceId: 't-sim-exp',
+            data: {
+              allowed: false,
+              reason: '拒绝访问：触发 RBAC2 约束违规 — CPM_DSD_SUBMIT_AUDIT',
+              traceId: 't-sim-exp',
+              systemCode: 'course-project-management',
+              systemStatus: 'ENABLED',
+              userId: 3,
+              userSubject: 'sso-dual-teacher',
+              userStatus: 'ACTIVE',
+              integrityVerified: true,
+              activatableRoles: [{ id: 3, code: 'COURSE_AUDITOR', name: '学院课程审核员' }],
+              simulatedActiveRoleIds: [3, 6],
+              effectiveRoleCodes: ['COURSE_AUDITOR', 'COURSE_SUBMITTER', 'teacher'],
+              inheritancePathsByRole: { teacher: [['COURSE_AUDITOR', 'teacher']] },
+              userRoleConstraintViolations: ['CPM_DSD_SUBMIT_AUDIT [DSD]: 动态职责分离冲突'],
+              rolePermissionConstraintViolations: [],
+              loginRootSatisfied: true,
+              effectiveUiCodes: [],
+              matchedUiToApiMappings: [],
+              decisionSteps: [
+                { stepCode: 'STAGE_1_STATUS_AND_HMAC', stepTitle: '系统与用户状态及三表 HMAC 校验', passed: true, detail: '校验通过' },
+                { stepCode: 'STAGE_3_RBAC2_CONSTRAINTS', stepTitle: '系统 RBAC2 约束核验', passed: false, detail: '触发 DSD 动态互斥' },
+              ],
+            },
+          },
+        }
+      }
       if (url === '/api/v1/system-logs') {
         return {
           status: 200,
@@ -488,10 +541,19 @@ describe('RBAC3 双代表链路 API 客户端与前端交互验证', () => {
     expect(wrapper.get('[data-testid="dept-users-list"]').text()).toContain('张院长')
     expect(wrapper.get('[data-testid="lookup-subject-result"]').text()).toContain('"no":"T1001"')
 
-    // 4. 验证 MongoDB 分层运行日志检索
+    // 4. 验证 MongoDB 分层运行日志检索与 AUTHZ-01 模拟鉴权检查/五步路径解释
     await wrapper.get('[data-testid="query-mongo-btn"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="mongo-logs-table"]').text()).toContain('FullPowerIdentitySessionService')
+
+    await wrapper.get('[data-testid="run-authz-eval-btn"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sim-eval-summary"]').text()).toContain('MCOR -> CR')
+
+    await wrapper.get('[data-testid="sim-roles-input"]').setValue('3, 6')
+    await wrapper.get('[data-testid="run-authz-explain-btn"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="sim-explain-steps"]').text()).toContain('触发 DSD 动态互斥')
 
     // 5. 验证超 72 UTF-8 字节改密前端拦截
     await wrapper.get('[data-testid="new-password-input"]').setValue('汉'.repeat(25))
@@ -512,5 +574,40 @@ describe('RBAC3 双代表链路 API 客户端与前端交互验证', () => {
     await rbac3Chain2Api.logout()
     modal.unmount()
     wrapper.unmount()
+  })
+
+  it('FullPower 双平面代理分流器：精确将 9 项高频只读/模拟鉴权业务接口与 JWKS 分流至 WebFlux 8082，写与解释流量保留 MVC 8081', () => {
+    expect(FULLPOWER_REACTIVE_BUSINESS_ENDPOINTS).toHaveLength(9)
+    expect(normalizeProxyPath('')).toBe('/')
+    expect(normalizeProxyPath(undefined)).toBe('/')
+    expect(normalizeProxyPath('//auth//me/?ts=1')).toBe('/auth/me')
+
+    const mvc = 'http://localhost:8081'
+    const reactive = 'http://localhost:8082'
+
+    // 9 项 NFR-04 高频业务接口 + JWKS 均命中 WebFlux 8082
+    expect(resolveBackendTarget('GET', '/.well-known/jwks.json', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('GET', '/auth/me', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('GET', '/auth/api-permissions', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('GET', '/auth/api-permissions/CR', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('GET', '/auth/permissions/MCOR', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('GET', '/auth/session/active-roles', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('GET', '/auth/departments?page=1&pageSize=50', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('GET', '/auth/departments/1/users?keyword=张', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('GET', '/auth/users/sso-mock-teacher', mvc, reactive)).toBe(reactive)
+    expect(resolveBackendTarget('POST', '/api/v1/authorization/evaluations', mvc, reactive)).toBe(reactive)
+
+    // 同路径写方法 PUT /auth/session/active-roles、鉴权解释、登录与角色写操作一律走 MVC 8081
+    expect(resolveBackendTarget('PUT', '/auth/session/active-roles', mvc, reactive)).toBe(mvc)
+    expect(resolveBackendTarget('POST', '/auth/login', mvc, reactive)).toBe(mvc)
+    expect(resolveBackendTarget('POST', '/auth/logout', mvc, reactive)).toBe(mvc)
+    expect(resolveBackendTarget('PUT', '/auth/me/password', mvc, reactive)).toBe(mvc)
+    expect(resolveBackendTarget('POST', '/api/v1/authorization/explanations', mvc, reactive)).toBe(mvc)
+    expect(resolveBackendTarget('POST', '/api/v1/role-hierarchy/edges', mvc, reactive)).toBe(mvc)
+    expect(isFullPowerReactiveRoute('DELETE', '/auth/me')).toBe(false)
+
+    // 单进程 structured / ddd 模式未配置 RBAC_REACTIVE_API 时自动回退至 MVC 8081
+    expect(resolveBackendTarget('GET', '/auth/me', mvc, undefined)).toBe(mvc)
+    expect(resolveBackendTarget('GET', '/auth/me', mvc, '   ')).toBe(mvc)
   })
 })

@@ -14,16 +14,22 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Servlet 同步平面的作用域版本化会话授权快照解析与跨系统委派上界协调器。
  *
  * <p>职责边界：连接持久化原始数据加载器 {@link RbacSnapshotPersistenceLoader}、作用域缓存端口 {@link AuthzSnapshotCachePort}
- * 与纯领域会话推导策略 {@link SessionAuthorizationPolicy}，保证持久化层不掺杂动态约束判断与缓存管理。
+ * 与纯领域会话推导策略 {@link SessionAuthorizationPolicy}，保证持久化层不掺杂动态约束判断与缓存管理；
+ * 同时在幂等只读 HTTP {@code GET} 请求内直接复用外层认证守门过滤器已校验通过的快照，消除同请求二次加载。
  */
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class ScopedSessionAuthzResolver implements SessionAuthzSnapshotPort {
+
+    private static final String REQ_VERIFIED_SNAPSHOT_PREFIX = "rbac3.request.verifiedSnapshot.";
 
     private final RbacSnapshotPersistenceLoader snapshotLoader;
     private final AuthzSnapshotCachePort snapshotCachePort;
@@ -63,6 +69,15 @@ public class ScopedSessionAuthzResolver implements SessionAuthzSnapshotPort {
      */
     @Override
     public CachedSessionAuthzSnapshot loadOrComputeSessionSnapshot(long sessionId, String expectedSystemCode) {
+        ServletRequestAttributes readOnlyReqAttrs = currentIdempotentGetRequestAttributes();
+        String reqAttrKey = REQ_VERIFIED_SNAPSHOT_PREFIX + sessionId + ":" + expectedSystemCode;
+        if (readOnlyReqAttrs != null) {
+            Object existing = readOnlyReqAttrs.getAttribute(reqAttrKey, RequestAttributes.SCOPE_REQUEST);
+            if (existing instanceof CachedSessionAuthzSnapshot verifiedInSameRequest) {
+                return verifiedInSameRequest;
+            }
+        }
+
         SessionCacheKeyHeader header = snapshotLoader.validateAndLoadSessionHeader(sessionId, expectedSystemCode);
         String scopedKey = AuthzSnapshotCachePort.buildScopedKey(
                 header.systemCode(),
@@ -72,13 +87,30 @@ public class ScopedSessionAuthzResolver implements SessionAuthzSnapshotPort {
                 header.systemGrantVersion(),
                 header.activeRoleClosureVersions());
         Optional<CachedSessionAuthzSnapshot> cached = snapshotCachePort.getSync(scopedKey);
+        CachedSessionAuthzSnapshot resolved;
         if (cached.isPresent()) {
-            return cached.get();
+            resolved = cached.get();
+        } else {
+            SessionAuthzInputSnapshot inputs = snapshotLoader.loadAuthoritativeSessionAuthzInputs(sessionId, expectedSystemCode);
+            resolved = sessionAuthorizationPolicy.deriveSessionSnapshot(inputs);
+            snapshotCachePort.putSync(scopedKey, resolved);
         }
-        SessionAuthzInputSnapshot inputs = snapshotLoader.loadAuthoritativeSessionAuthzInputs(sessionId, expectedSystemCode);
-        CachedSessionAuthzSnapshot derived = sessionAuthorizationPolicy.deriveSessionSnapshot(inputs);
-        snapshotCachePort.putSync(scopedKey, derived);
-        return derived;
+        if (readOnlyReqAttrs != null) {
+            readOnlyReqAttrs.setAttribute(reqAttrKey, resolved, RequestAttributes.SCOPE_REQUEST);
+        }
+        return resolved;
+    }
+
+    /**
+     * 提取当前绑定的只读 {@code GET} HTTP 请求上下文（对 {@code PUT/POST/DELETE} 写操作返回 {@code null} 以确保提交后重算最新会话状态）。
+     */
+    private static ServletRequestAttributes currentIdempotentGetRequestAttributes() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes sra
+                && "GET".equalsIgnoreCase(sra.getRequest().getMethod())) {
+            return sra;
+        }
+        return null;
     }
 
     /**

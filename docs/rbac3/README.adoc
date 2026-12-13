@@ -34,8 +34,12 @@
 |可直接驱动前后端与契约测试开发的权威接口定义（54 条路径、73 个 HTTP 操作、29 个 Schema），外部 `/auth/*` 与 `course-project-mgt` `@HttpExchange` record 字节级对齐。
 
 |link:showcase-review-guide.adoc[showcase-review-guide.adoc]
-|v2.0（2026-12-09）
-|两条非 MVP 代表全栈链路（前端 `rbac-web` -> `CloneFactory` API -> `structured` / `ddd` / `fullpower` / `WebFlux+R2DBC` -> `Spring Cache` + 作用域 Redis -> 20 表关系库 + 3 集合 MongoDB）的人工代码审查走查指南与一键验证命令。
+|v2.3（2026-12-14）
+|两条非 MVP 代表全栈链路（前端 `rbac-web` -> `CloneFactory` API -> `structured` / `ddd` / `fullpower` / `WebFlux+R2DBC` -> `Spring Cache` + 作用域 Redis -> 20 表关系库 + 3 集合 MongoDB）的人工代码审查走查指南与双平面一键验证命令。
+
+|link:functional-design-notes.adoc[functional-design-notes.adoc]
+|v1.1（2026-12-14）
+|RBAC3 函数式设计选型与落地核对笔记：9/9 `NFR-04` 高频响应式业务接口选型依据、四范式横向对比、同请求已认证会话复用、`Flux` 有界流式分页累加器、`AUTHZ-01` 纯函数模拟鉴权及 Vite/Nginx 双平面流量分流方案。
 |===
 
 == 固定需求编号清单（共 32 项：26 项外部功能需求 + 6 项非功能需求）

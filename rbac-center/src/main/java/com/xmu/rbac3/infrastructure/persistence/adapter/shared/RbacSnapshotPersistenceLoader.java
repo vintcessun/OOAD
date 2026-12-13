@@ -40,10 +40,13 @@ import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.RoleSystemGrantViewResult;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.UiGrantNodeView;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.AuthorizationSimulationInputSnapshot;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.GlobalStaticComplianceSnapshot;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.OperableSuperAdminSnapshot;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.RootAdminCandidateSnapshot;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SessionAuthzInputSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SimulationApiRouteSpec;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SimulationRoleMeta;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SystemStaticConstraintSnapshot;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SystemUiGrantSnapshot;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.UserDirectRoleSnapshot;
@@ -515,8 +518,10 @@ public class RbacSnapshotPersistenceLoader {
                 .map(a -> a.getId().getRoleId())
                 .sorted()
                 .toList();
-        Map<Long, RoleEntity> rolesById = roleRepo.findAllByOrderByIdAsc().stream()
-                .collect(Collectors.toMap(RoleEntity::getId, r -> r, (a, b) -> a, LinkedHashMap::new));
+        Map<Long, RoleEntity> rolesById = activeDirectRoleIds.isEmpty()
+                ? Map.of()
+                : roleRepo.findAllById(activeDirectRoleIds).stream()
+                        .collect(Collectors.toMap(RoleEntity::getId, r -> r, (a, b) -> a, LinkedHashMap::new));
         Map<Long, Long> activeRoleClosureVersions = new LinkedHashMap<>();
         for (Long rid : activeDirectRoleIds) {
             RoleEntity role = rolesById.get(rid);
@@ -728,5 +733,165 @@ public class RbacSnapshotPersistenceLoader {
             roleRepo.bumpClosureVersions(affected);
         }
         return affected;
+    }
+
+    /**
+     * 承载单次模拟鉴权读取前后用于核对并发一致性的版本戳记。
+     */
+    private record SimulationVersionStamp(
+            long systemGrantVersion,
+            String systemStatus,
+            long userTokenVersion,
+            long userRoleVersion,
+            String userStatus,
+            Map<Long, Long> roleClosureVersions
+    ) {
+    }
+
+    /**
+     * 读取经三表 {@code HMAC-SHA256} 验签且前后版本号一致的鉴权模拟输入快照（若读取期间发生并发权限变更则最多重试 3 次，仍不一致返回 {@code 503}）。
+     *
+     * <p>职责：从关系数据库抓取纯粹的只读输入快照并校验一致性，不包含任何代查范围裁决或约束推导逻辑（遵守审查红线 5）。
+     * <p>GRASP：纯虚构（Pure Fabrication）与信息专家（Information Expert）。
+     *
+     * @param systemCode 目标业务系统唯一编码
+     * @param userId     被查目标用户主键 ID
+     * @param sessionId  可选参考会话主键 ID
+     * @return 版本一致且三表验签通过的纯内存模拟输入快照
+     */
+    public AuthorizationSimulationInputSnapshot loadConsistentSimulationSnapshot(
+            String systemCode,
+            long userId,
+            Long sessionId) {
+        final int maxAttempts = 3;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            SystemEntity preSystem = systemRepo.findByCode(systemCode.trim())
+                    .orElseThrow(() -> new BusinessException(
+                            BusinessErrorCode.SYSTEM_NOT_FOUND, "目标业务系统不存在: " + systemCode));
+            UserEntity preUser = userRepo.findById(userId)
+                    .orElseThrow(() -> new BusinessException(
+                            BusinessErrorCode.USER_NOT_FOUND, "被模拟用户不存在: " + userId));
+            hmacSupport.verifyUserIntegrity(preUser);
+            DepartmentEntity dept = departmentRepo.findById(preUser.getDepartmentId())
+                    .orElseThrow(() -> new BusinessException(
+                            BusinessErrorCode.DEPARTMENT_NOT_FOUND, "被模拟用户归属部门不存在"));
+
+            List<RoleEntity> preRoles = roleRepo.findAllByOrderByIdAsc();
+            SimulationVersionStamp preStamp = buildSimulationStamp(preSystem, preUser, preRoles);
+
+            List<Long> sessionRecordedRoleIds = null;
+            if (sessionId != null) {
+                SessionEntity refSession = sessionRepo.findById(sessionId)
+                        .orElseThrow(() -> new BusinessException(
+                                BusinessErrorCode.NOT_FOUND, "指定的参考会话不存在: " + sessionId));
+                if (!Objects.equals(refSession.getUserId(), preUser.getId())
+                        || !Objects.equals(refSession.getSystemId(), preSystem.getId())) {
+                    throw new BusinessException(
+                            BusinessErrorCode.INVALID_ARGUMENT, "参考 sessionId 与被查 userId 或目标 systemCode 不归属同一会话");
+                }
+                sessionRecordedRoleIds = sessionActiveRoleRepo.findByIdSessionId(sessionId).stream()
+                        .map(a -> a.getId().getRoleId())
+                        .sorted()
+                        .toList();
+            }
+
+            Map<Long, SimulationRoleMeta> rolesById = new LinkedHashMap<>();
+            Set<Long> enabledRoleIds = new LinkedHashSet<>();
+            for (RoleEntity r : preRoles) {
+                rolesById.put(r.getId(), new SimulationRoleMeta(
+                        r.getId(), r.getCode(), r.getName(), r.getStatus(), r.getClosureVersion()));
+                if ("ENABLED".equals(r.getStatus())) {
+                    enabledRoleIds.add(r.getId());
+                }
+            }
+
+            Map<Long, Set<Long>> adj = loadGlobalAdjacency();
+            List<Long> verifiedUserDirectRoles = hmacSupport.loadVerifiedUserRoles(preUser.getId()).stream()
+                    .map(UserRoleEntity::getRoleId)
+                    .toList();
+            Map<Long, UiNodeSpec> uiNodes = loadSystemUiNodes(preSystem.getId());
+            Map<Long, Set<Long>> verifiedDirectGrants = hmacSupport.loadVerifiedDirectGrantsBySystem(preSystem.getId());
+            List<SimulationApiRouteSpec> apiRoutes = loadSystemSimulationApiRoutes(preSystem.getId());
+            Set<String> enabledSwitches = loadEnabledSwitchCategories(preSystem.getId());
+            List<ConstraintRuleSpec> systemRules = loadSystemConstraintSpecs(preSystem);
+
+            SystemEntity postSystem = systemRepo.findById(preSystem.getId())
+                    .orElseThrow(() -> new BusinessException(
+                            BusinessErrorCode.SYSTEM_NOT_FOUND, "目标业务系统不存在: " + systemCode));
+            UserEntity postUser = userRepo.findById(preUser.getId())
+                    .orElseThrow(() -> new BusinessException(
+                            BusinessErrorCode.USER_NOT_FOUND, "被模拟用户不存在: " + userId));
+            List<RoleEntity> postRoles = roleRepo.findAllByOrderByIdAsc();
+            SimulationVersionStamp postStamp = buildSimulationStamp(postSystem, postUser, postRoles);
+
+            if (preStamp.equals(postStamp)) {
+                return new AuthorizationSimulationInputSnapshot(
+                        preSystem.getId(),
+                        preSystem.getCode(),
+                        preSystem.getStatus(),
+                        preSystem.getSystemGrantVersion(),
+                        preUser.getId(),
+                        preUser.getSubject(),
+                        preUser.getStatus(),
+                        dept.getPath(),
+                        rolesById,
+                        enabledRoleIds,
+                        adj,
+                        verifiedUserDirectRoles,
+                        sessionRecordedRoleIds,
+                        uiNodes,
+                        verifiedDirectGrants,
+                        apiRoutes,
+                        enabledSwitches,
+                        systemRules);
+            }
+        }
+        throw new BusinessException(
+                BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE,
+                "授权数据正发生高频并发变更，连续重试 3 次仍未能获取一致版本快照");
+    }
+
+    /**
+     * 读取目标业务系统已登记的全部受控 API（含 HTTP 方法与路径模板）及关联的 UI 资源映射列表。
+     *
+     * @param systemId 业务系统主键 ID
+     * @return 受控 API 路由与 UI 映射规约列表
+     */
+    public List<SimulationApiRouteSpec> loadSystemSimulationApiRoutes(long systemId) {
+        List<ApiOperationEntity> apis = apiOperationRepo.findBySystemIdOrderByIdAsc(systemId);
+        Map<Long, Set<Long>> uiByApi = new HashMap<>();
+        for (UiApiMappingEntity mapping : uiApiMappingRepo.findByIdSystemId(systemId)) {
+            uiByApi.computeIfAbsent(mapping.getId().getApiOperationId(), k -> new LinkedHashSet<>())
+                    .add(mapping.getId().getUiResourceId());
+        }
+        return apis.stream()
+                .map(a -> new SimulationApiRouteSpec(
+                        a.getOperationId(),
+                        a.getMethod(),
+                        a.getPathTemplate(),
+                        a.isEnabled(),
+                        a.getAccessPolicy(),
+                        uiByApi.getOrDefault(a.getId(), Set.of())))
+                .toList();
+    }
+
+    /**
+     * 构造模拟快照一致性比对所需的轻量版本戳记。
+     */
+    private static SimulationVersionStamp buildSimulationStamp(
+            SystemEntity system,
+            UserEntity user,
+            List<RoleEntity> roles) {
+        Map<Long, Long> closureMap = new LinkedHashMap<>();
+        for (RoleEntity r : roles) {
+            closureMap.put(r.getId(), r.getClosureVersion());
+        }
+        return new SimulationVersionStamp(
+                system.getSystemGrantVersion(),
+                system.getStatus(),
+                user.getTokenVersion(),
+                user.getUserRoleVersion(),
+                user.getStatus(),
+                Map.copyOf(closureMap));
     }
 }

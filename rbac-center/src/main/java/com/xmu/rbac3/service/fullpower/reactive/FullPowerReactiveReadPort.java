@@ -7,6 +7,7 @@ import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentP
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentUserPageResult;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentUserQuery;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.LookupUserResult;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.AuthorizationSimulationInputSnapshot;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SessionAuthzInputSnapshot;
 import java.time.Instant;
 import java.util.List;
@@ -25,10 +26,11 @@ public interface FullPowerReactiveReadPort {
      * 已通过响应式 {@code jti} 撤销名单校验、用户行 HMAC 验签与 {@code tokenVersion} 核对的用户基础身份快照。
      *
      * @param userId         用户主键 ID
+     * @param tokenVersion   已核对通过的用户令牌世代号
      * @param departmentId   所属部门主键 ID
      * @param departmentPath 所属部门物化路径
      */
-    record ReactiveVerifiedTokenUser(long userId, long departmentId, String departmentPath) {
+    record ReactiveVerifiedTokenUser(long userId, long tokenVersion, long departmentId, String departmentPath) {
     }
 
     /**
@@ -84,12 +86,38 @@ public interface FullPowerReactiveReadPort {
     Mono<ReactiveSessionHeader> loadSessionHeaderReactive(long sessionId, String expectedSystemCode);
 
     /**
+     * 在外层已校验通过令牌用户后直接复用该用户身份加载轻量会话头部（消除同一次认证内对 {@code sys_user} 的重复查询与重复验签）。
+     *
+     * @param verifiedUser       已验签通过的令牌用户身份
+     * @param sessionId          会话主键 ID
+     * @param expectedSystemCode 令牌受众系统编码
+     * @return 单元素响应式会话头部流
+     */
+    Mono<ReactiveSessionHeader> loadSessionHeaderForVerifiedUserReactive(
+            ReactiveVerifiedTokenUser verifiedUser,
+            long sessionId,
+            String expectedSystemCode);
+
+    /**
      * 在作用域版本化缓存未命中时，回源 R2DBC 读取并逐行校验三表 HMAC 后的权威会话授权原始输入快照。
      *
      * @param header 已校验通过的响应式会话头部
      * @return 单元素会话授权原始输入快照流
      */
     Mono<SessionAuthzInputSnapshot> loadAuthoritativeSessionInputsReactive(ReactiveSessionHeader header);
+
+    /**
+     * 通过 R2DBC 非阻塞读取经三表 {@code HMAC-SHA256} 验签且前后版本号一致的模拟鉴权快照（并发版本漂移时非阻塞重试最多 3 次）。
+     *
+     * @param systemCode 目标业务系统唯一编码
+     * @param userId     被查目标用户主键 ID
+     * @param sessionId  可选参考会话主键 ID
+     * @return 单元素一致性模拟鉴权输入快照流
+     */
+    Mono<AuthorizationSimulationInputSnapshot> loadConsistentSimulationSnapshotReactive(
+            String systemCode,
+            long userId,
+            Long sessionId);
 
     /**
      * 基于满血会话对象与 R2DBC 非阻塞补齐角色中文名称与已启用动态约束提示快照。

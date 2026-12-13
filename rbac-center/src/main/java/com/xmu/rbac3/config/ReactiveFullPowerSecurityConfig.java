@@ -14,8 +14,10 @@ import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -115,7 +117,7 @@ public class ReactiveFullPowerSecurityConfig {
      * @return 响应式运行日志 WebFilter
      */
     @Bean
-    @Order(-10)
+    @Order(-200)
     public WebFilter reactiveMongoOperationLoggingFilter() {
         return (exchange, chain) -> {
             String headerTrace = exchange.getRequest().getHeaders().getFirst("X-Trace-Id");
@@ -124,6 +126,7 @@ public class ReactiveFullPowerSecurityConfig {
                     : headerTrace.trim();
             exchange.getAttributes().put(EXCHANGE_TRACE_ID_ATTR, traceId);
             exchange.getResponse().getHeaders().set("X-Trace-Id", traceId);
+            exchange.getResponse().getHeaders().set("X-RBAC3-Plane", "fullpower-reactive");
 
             long startNs = System.nanoTime();
             AtomicReference<Throwable> capturedError = new AtomicReference<>();
@@ -148,6 +151,9 @@ public class ReactiveFullPowerSecurityConfig {
             if (ex instanceof BusinessException bex) {
                 int status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
                 return writeReactiveErrorJson(exchange, status, bex.errorCode().name(), bex.getMessage());
+            }
+            if (ex instanceof org.springframework.web.server.ServerWebInputException) {
+                return writeReactiveErrorJson(exchange, 400, BusinessErrorCode.INVALID_ARGUMENT.name(), "请求体 JSON 格式或参数不合法");
             }
             return writeReactiveErrorJson(exchange, 500, "INTERNAL_ERROR", "服务器响应式处理异常");
         };
@@ -201,6 +207,7 @@ public class ReactiveFullPowerSecurityConfig {
                                 .toList();
                         UsernamePasswordAuthenticationToken authentication =
                                 new UsernamePasswordAuthenticationToken(ctx.operator(), rawJwt, authorities);
+                        authentication.setDetails(ctx.session());
                         return chain.filter(exchange)
                                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(authentication));
                     })
@@ -220,6 +227,10 @@ public class ReactiveFullPowerSecurityConfig {
      * @return 校验通过时完成，被拒绝时发出业务异常的 {@link Mono}
      */
     private Mono<Void> enforceReactiveRouteGate(String method, String path, FullPowerUserSession session) {
+        if (path.startsWith("/api/v1/") && !"rbac-center".equals(session.systemCode())) {
+            return Mono.error(new BusinessException(
+                    BusinessErrorCode.CROSS_SYSTEM_AUDIENCE_MISMATCH, "外部业务系统令牌不能访问权限中心管理接口"));
+        }
         if (isSelfServiceReadRoute(method, path)) {
             return Mono.empty();
         }
@@ -232,6 +243,13 @@ public class ReactiveFullPowerSecurityConfig {
             if (!session.effectiveApiOperationIds().contains("UL")
                     && !session.effectiveUiCodes().contains("USER_VIEW")) {
                 return Mono.error(new BusinessException(BusinessErrorCode.FORBIDDEN, "缺少组织目录与用户查询（UL）权限"));
+            }
+            return Mono.empty();
+        }
+        if ("POST".equalsIgnoreCase(method) && "/api/v1/authorization/evaluations".equals(path)) {
+            if (!session.effectiveApiOperationIds().contains("evaluateAuthorization")) {
+                return Mono.error(new BusinessException(
+                        BusinessErrorCode.FORBIDDEN, "当前会话缺少调用操作「evaluateAuthorization」对应的有效菜单/按钮授权"));
             }
             return Mono.empty();
         }
@@ -294,7 +312,8 @@ public class ReactiveFullPowerSecurityConfig {
     }
 
     /**
-     * 非阻塞写出与外部 {@code /auth/*} 错误契约对齐的 {@code {code, message}} JSON 响应。
+     * 按请求路径分层写出错误 JSON：管理端 {@code /api/v1/*} 返回 {@code {error: {code, message, status}, traceId}} 信封，
+     * 外部 {@code /auth/*} 返回扁平 {@code {code, message}}，与 Servlet MVC 平面保持字节级一致。
      */
     private Mono<Void> writeReactiveErrorJson(
             ServerWebExchange exchange, int status, String code, String message) {
@@ -304,9 +323,32 @@ public class ReactiveFullPowerSecurityConfig {
         }
         resp.setStatusCode(HttpStatus.valueOf(status));
         resp.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        String rawPath = exchange.getRequest().getURI().getPath();
+        Object attrTrace = exchange.getAttributes().get(EXCHANGE_TRACE_ID_ATTR);
+        String traceId = attrTrace != null ? attrTrace.toString() : "";
+        if (traceId.isBlank()) {
+            String headerTrace = resp.getHeaders().getFirst("X-Trace-Id");
+            traceId = (headerTrace == null || headerTrace.isBlank())
+                    ? UUID.randomUUID().toString().replace("-", "").substring(0, 16)
+                    : headerTrace;
+            exchange.getAttributes().put(EXCHANGE_TRACE_ID_ATTR, traceId);
+            resp.getHeaders().set("X-Trace-Id", traceId);
+        }
+        Map<String, Object> payload;
+        if (rawPath != null && rawPath.startsWith("/api/v1/")) {
+            Map<String, Object> errObj = new LinkedHashMap<>();
+            errObj.put("code", code);
+            errObj.put("message", message);
+            errObj.put("status", status);
+            payload = new LinkedHashMap<>();
+            payload.put("error", errObj);
+            payload.put("traceId", traceId);
+        } else {
+            payload = Map.of("code", code, "message", message);
+        }
         byte[] bytes;
         try {
-            bytes = objectMapper.writeValueAsBytes(Map.of("code", code, "message", message));
+            bytes = objectMapper.writeValueAsBytes(payload);
         } catch (JsonProcessingException ex) {
             bytes = ("{\"code\":\"" + code + "\",\"message\":\"error\"}").getBytes(StandardCharsets.UTF_8);
         }

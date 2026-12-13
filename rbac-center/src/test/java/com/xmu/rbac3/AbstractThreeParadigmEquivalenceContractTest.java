@@ -485,6 +485,195 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
                 .andExpect(jsonPath("$.data.items[0].severity").value("CRITICAL"));
     }
 
+    @Test
+    @Order(7)
+    void authz01_simulationCheckAndExplanation_coversFourRejectionChains_scope403_andPreservesRealSession() throws Exception {
+        String adminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        Long deanUserId = jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE username = 'T1001'", Long.class);
+        Long dualUserId = jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE username = 'T1002'", Long.class);
+        Long auditorRoleId = jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE code = 'COURSE_AUDITOR'", Long.class);
+        Long submitterRoleId = jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE code = 'COURSE_SUBMITTER'", Long.class);
+
+        // 记录真实会话快照，确认后续全部模拟鉴权调用绝不改动真实会话 version 与已激活角色集合
+        String deanCpmToken = loginForToken("T1001", "Rbac3@2026", List.of("course-project-management"), null);
+        MvcResult beforeSessRes = mockMvc.perform(get("/auth/session/active-roles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + deanCpmToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-RBAC3-Plane", "servlet-mvc"))
+                .andReturn();
+        JsonNode beforeSess = objectMapper.readTree(beforeSessRes.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        long sessionId = beforeSess.get("sessionId").asLong();
+        long sessionVersionBefore = beforeSess.get("version").asLong();
+        String activeRolesBefore = beforeSess.get("activeRoleIds").toString();
+
+        // 1. 正常通过：检查 (evaluations) 与 解释 (explanations) 结论一致且包含菱形路径与 UI->API 映射
+        String passReq = "{"
+                + "\"systemCode\":\"course-project-management\","
+                + "\"userId\":" + deanUserId + ","
+                + "\"sessionId\":" + sessionId + ","
+                + "\"apiOperationId\":\"CR\""
+                + "}";
+        mockMvc.perform(post("/api/v1/authorization/evaluations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(passReq))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.traceId").isNotEmpty());
+
+        mockMvc.perform(post("/api/v1/authorization/explanations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(passReq))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.loginRootSatisfied").value(true))
+                .andExpect(jsonPath("$.data.decisionSteps.length()").value(5));
+
+        // 2. 拒绝链一：触发 DSD 动态互斥（T1002 同时模拟激活 COURSE_AUDITOR 与 COURSE_SUBMITTER）
+        String dsdReq = "{"
+                + "\"systemCode\":\"course-project-management\","
+                + "\"userId\":" + dualUserId + ","
+                + "\"simulatedActiveRoleIds\":[" + auditorRoleId + "," + submitterRoleId + "],"
+                + "\"apiOperationId\":\"CR\""
+                + "}";
+        MvcResult dsdExp = mockMvc.perform(post("/api/v1/authorization/explanations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(dsdReq))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andReturn();
+        assertThat(dsdExp.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .contains("CPM_DSD_SUBMIT_AUDIT");
+
+        // 3. 拒绝链二：祖先 DIRECTORY 停用级联截断（临时停用 DIR_CPM_ADMIN）
+        Long cpmSysId = jdbcTemplate.queryForObject("SELECT id FROM sys_system WHERE code = 'course-project-management'", Long.class);
+        jdbcTemplate.update("UPDATE sys_ui_resource SET status = 'DISABLED' WHERE system_id = ? AND code = 'DIR_CPM_ADMIN'", cpmSysId);
+        try {
+            MvcResult dirDisabledExp = mockMvc.perform(post("/api/v1/authorization/explanations")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(passReq))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.allowed").value(false))
+                    .andReturn();
+            assertThat(dirDisabledExp.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                    .contains("DIR_CPM_ADMIN");
+        } finally {
+            jdbcTemplate.update("UPDATE sys_ui_resource SET status = 'ENABLED' WHERE system_id = ? AND code = 'DIR_CPM_ADMIN'", cpmSysId);
+        }
+
+        // 4. 拒绝链三：缺少顶层 LOGIN 根菜单有效权限（临时停用课程系统 LOGIN 根节点）
+        jdbcTemplate.update("UPDATE sys_ui_resource SET status = 'DISABLED' WHERE system_id = ? AND code = 'LOGIN'", cpmSysId);
+        try {
+            MvcResult loginMissingExp = mockMvc.perform(post("/api/v1/authorization/explanations")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(passReq))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.allowed").value(false))
+                    .andExpect(jsonPath("$.data.loginRootSatisfied").value(false))
+                    .andReturn();
+            assertThat(loginMissingExp.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                    .contains("LOGIN");
+        } finally {
+            jdbcTemplate.update("UPDATE sys_ui_resource SET status = 'ENABLED' WHERE system_id = ? AND code = 'LOGIN'", cpmSysId);
+        }
+
+        // 5. 拒绝链四：受保护 API 缺少任何 UI <-> API 映射绑定
+        jdbcTemplate.update(
+                "INSERT INTO sys_api_operation(system_id, operation_id, method, path_template, access_policy, enabled, protected_core, version) "
+                        + "VALUES (?, 'UNMAPPED_OP', 'POST', '/courses/unmapped', 'PROTECTED', TRUE, FALSE, 0)",
+                cpmSysId);
+        try {
+            MvcResult unmappedExp = mockMvc.perform(post("/api/v1/authorization/explanations")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"systemCode\":\"course-project-management\",\"userId\":" + deanUserId + ",\"apiOperationId\":\"UNMAPPED_OP\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.allowed").value(false))
+                    .andReturn();
+            assertThat(unmappedExp.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                    .contains("缺少任何 UI ↔ API 映射");
+        } finally {
+            jdbcTemplate.update("DELETE FROM sys_api_operation WHERE system_id = ? AND operation_id = 'UNMAPPED_OP'", cpmSysId);
+        }
+
+        // 6. 边界与异常语义：参数缺失 400、未知用户 404、越出部门子树代查 403
+        mockMvc.perform(post("/api/v1/authorization/evaluations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"systemCode\":\"course-project-management\",\"userId\":" + deanUserId + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_ARGUMENT"));
+
+        mockMvc.perform(post("/api/v1/authorization/evaluations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"systemCode\":\"course-project-management\",\"userId\":999999,\"apiOperationId\":\"CR\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("USER_NOT_FOUND"));
+
+        // 将张院长临时置于子部门 XMU-INFO，使其越权代查根部门 /1/ 的超级管理员返回 403 FORBIDDEN
+        Long rootDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU'", Long.class);
+        Long infoDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU-INFO'", Long.class);
+        Long adminUserId = jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE username = 'admin'", Long.class);
+        String origDeanMac = jdbcTemplate.queryForObject("SELECT integrity_mac FROM sys_user WHERE id = ?", String.class, deanUserId);
+        // 保持 admin 操作者代查自身与下级合法，另构造 T1002 若拥有 AUTHZ_SIM_VIEW 但身处 XMU-INFO 代查根部门 admin 必被 403 拒绝：
+        Long simUiId = jdbcTemplate.queryForObject("SELECT id FROM sys_ui_resource WHERE code = 'AUTHZ_SIM_VIEW'", Long.class);
+        Long rbacSysId = jdbcTemplate.queryForObject("SELECT id FROM sys_system WHERE code = 'rbac-center'", Long.class);
+        Long rbacLoginUiId = jdbcTemplate.queryForObject(
+                "SELECT id FROM sys_ui_resource WHERE system_id = ? AND code = 'LOGIN'", Long.class, rbacSysId);
+        // 直接复用 T1002 在 XMU-INFO（/1/2/）登录 rbac-center：给 COURSE_AUDITOR 临时授予 rbac-center LOGIN + AUTHZ_SIM_VIEW
+        mockMvc.perform(put("/api/v1/roles/" + auditorRoleId + "/grants/rbac-center")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .header(HttpHeaders.IF_MATCH,
+                                mockMvc.perform(get("/api/v1/roles/" + auditorRoleId + "/grants/rbac-center")
+                                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                                        .andReturn().getResponse().getHeader(HttpHeaders.ETAG))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"uiResourceIds\":[" + rbacLoginUiId + "," + simUiId + "]}"))
+                .andExpect(status().isOk());
+        try {
+            String subDeptToken = loginForToken("T1002", "Rbac3@2026", null, "rbac-center");
+            // 代查本人 -> 200 OK
+            mockMvc.perform(post("/api/v1/authorization/evaluations")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + subDeptToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"systemCode\":\"course-project-management\",\"userId\":" + dualUserId + ",\"apiOperationId\":\"CR\"}"))
+                    .andExpect(status().isOk());
+            // 越出 /1/2/ 子树代查根部门 /1/ 的 admin -> 403 FORBIDDEN
+            mockMvc.perform(post("/api/v1/authorization/evaluations")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + subDeptToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"systemCode\":\"rbac-center\",\"userId\":" + adminUserId + ",\"apiOperationId\":\"evaluateAuthorization\"}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        } finally {
+            mockMvc.perform(put("/api/v1/roles/" + auditorRoleId + "/grants/rbac-center")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                            .header(HttpHeaders.IF_MATCH,
+                                    mockMvc.perform(get("/api/v1/roles/" + auditorRoleId + "/grants/rbac-center")
+                                                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                                            .andReturn().getResponse().getHeader(HttpHeaders.ETAG))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"uiResourceIds\":[]}"))
+                    .andExpect(status().isOk());
+        }
+        assertThat(origDeanMac).isNotBlank();
+        assertThat(rootDeptId).isNotEqualTo(infoDeptId);
+
+        // 7. 确认真实会话的 version 与 activeRoleIds 在多次模拟与解释后 100% 保持原状！
+        MvcResult afterSessRes = mockMvc.perform(get("/auth/session/active-roles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + deanCpmToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode afterSess = objectMapper.readTree(afterSessRes.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(afterSess.get("version").asLong()).isEqualTo(sessionVersionBefore);
+        assertThat(afterSess.get("activeRoleIds").toString()).isEqualTo(activeRolesBefore);
+    }
+
     protected String loginForToken(
             String username,
             String password,

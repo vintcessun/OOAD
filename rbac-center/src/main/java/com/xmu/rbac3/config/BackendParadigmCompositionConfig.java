@@ -2,10 +2,12 @@ package com.xmu.rbac3.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xmu.rbac3.infrastructure.persistence.adapter.ddd.JpaDddAccountAdapter;
+import com.xmu.rbac3.infrastructure.persistence.adapter.ddd.JpaDddAuthorizationSimulationAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.ddd.JpaDddDirectoryAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.ddd.JpaDddRoleConstraintAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.ddd.JpaDddSessionAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.fullpower.JpaFullPowerAccountAdapter;
+import com.xmu.rbac3.infrastructure.persistence.adapter.fullpower.JpaFullPowerAuthorizationSimulationAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.fullpower.JpaFullPowerDirectoryAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.fullpower.JpaFullPowerRoleConstraintAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.fullpower.JpaFullPowerSessionAdapter;
@@ -27,15 +29,19 @@ import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepos
 import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.SystemJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.UserJpaRepository;
 import com.xmu.rbac3.infrastructure.security.ReactiveSessionAuthzResolver;
+import com.xmu.rbac3.service.ddd.application.DddAuthorizationSimulationService;
 import com.xmu.rbac3.service.ddd.application.DddConstraintManagementService;
 import com.xmu.rbac3.service.ddd.application.DddExternalDirectoryService;
 import com.xmu.rbac3.service.ddd.application.DddIdentitySessionService;
 import com.xmu.rbac3.service.ddd.application.DddRoleHierarchyService;
+import com.xmu.rbac3.service.ddd.domain.DddAuthorizationSimulationRepository;
 import com.xmu.rbac3.service.ddd.domain.DddConstraintRuleRepository;
 import com.xmu.rbac3.service.ddd.domain.DddExternalDirectoryRepository;
 import com.xmu.rbac3.service.ddd.domain.DddRoleHierarchyRepository;
 import com.xmu.rbac3.service.ddd.domain.DddUserAccountRepository;
 import com.xmu.rbac3.service.ddd.domain.DddUserSessionRepository;
+import com.xmu.rbac3.service.fullpower.application.FullPowerAuthorizationCatalogService;
+import com.xmu.rbac3.service.fullpower.application.FullPowerAuthorizationSimulationService;
 import com.xmu.rbac3.service.fullpower.application.FullPowerComplianceService;
 import com.xmu.rbac3.service.fullpower.application.FullPowerConstraintManagementService;
 import com.xmu.rbac3.service.fullpower.application.FullPowerExternalDirectoryService;
@@ -44,6 +50,7 @@ import com.xmu.rbac3.service.fullpower.application.FullPowerIdentitySessionServi
 import com.xmu.rbac3.service.fullpower.application.FullPowerRoleCatalogService;
 import com.xmu.rbac3.service.fullpower.application.FullPowerRoleHierarchyService;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerAccountPersistencePort;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerAuthorizationSimulationPort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerComplianceGateway;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerDirectoryQueryPort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort;
@@ -59,9 +66,11 @@ import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.PasswordCryptoPor
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.RowIntegrityMacPort;
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
 import com.xmu.rbac3.service.port.security.SessionAuthzSnapshotPort;
+import com.xmu.rbac3.service.shared.policy.AuthorizationSimulationPolicy;
 import com.xmu.rbac3.service.shared.policy.OperatorPrivilegeCeilingPolicy;
 import com.xmu.rbac3.service.shared.policy.SessionAuthorizationPolicy;
 import com.xmu.rbac3.service.shared.policy.StaticConstraintCompliancePolicy;
+import com.xmu.rbac3.service.structured.StructuredAuthorizationSimulationService;
 import com.xmu.rbac3.service.structured.StructuredConstraintManagementService;
 import com.xmu.rbac3.service.structured.StructuredExternalDirectoryService;
 import com.xmu.rbac3.service.structured.StructuredIdentitySessionService;
@@ -171,6 +180,15 @@ public class BackendParadigmCompositionConfig {
                 UserJpaRepository userRepo,
                 HmacIntegrityPersistenceSupport hmacSupport) {
             return new StructuredExternalDirectoryService(departmentRepo, userRepo, hmacSupport);
+        }
+
+        /** 装配结构化鉴权模拟检查与五步决策路径解释用例服务。 */
+        @Bean
+        public StructuredAuthorizationSimulationService structuredAuthorizationSimulationService(
+                RbacSnapshotPersistenceLoader snapshotLoader,
+                AuthorizationSimulationPolicy simulationPolicy,
+                CurrentOperatorProvider operatorProvider) {
+            return new StructuredAuthorizationSimulationService(snapshotLoader, simulationPolicy, operatorProvider);
         }
     }
 
@@ -290,6 +308,22 @@ public class BackendParadigmCompositionConfig {
         public DddExternalDirectoryService dddExternalDirectoryService(
                 DddExternalDirectoryRepository directoryRepository) {
             return new DddExternalDirectoryService(directoryRepository);
+        }
+
+        /** 装配 DDD 鉴权模拟单一职责持久化适配器。 */
+        @Bean
+        public JpaDddAuthorizationSimulationAdapter jpaDddAuthorizationSimulationAdapter(
+                RbacSnapshotPersistenceLoader snapshotLoader) {
+            return new JpaDddAuthorizationSimulationAdapter(snapshotLoader);
+        }
+
+        /** 装配 DDD 鉴权模拟检查与五步决策路径解释应用服务。 */
+        @Bean
+        public DddAuthorizationSimulationService dddAuthorizationSimulationService(
+                DddAuthorizationSimulationRepository repository,
+                AuthorizationSimulationPolicy simulationPolicy,
+                CurrentOperatorProvider operatorProvider) {
+            return new DddAuthorizationSimulationService(repository, simulationPolicy, operatorProvider);
         }
     }
 
@@ -432,6 +466,29 @@ public class BackendParadigmCompositionConfig {
                 FullPowerDirectoryQueryPort directoryQueryPort) {
             return new FullPowerExternalDirectoryService(directoryQueryPort);
         }
+
+        /** 装配 FullPower 鉴权模拟单一职责持久化适配器。 */
+        @Bean
+        public JpaFullPowerAuthorizationSimulationAdapter jpaFullPowerAuthorizationSimulationAdapter(
+                RbacSnapshotPersistenceLoader snapshotLoader) {
+            return new JpaFullPowerAuthorizationSimulationAdapter(snapshotLoader);
+        }
+
+        /** 装配 FullPower 鉴权模拟目录服务。 */
+        @Bean
+        public FullPowerAuthorizationCatalogService fullPowerAuthorizationCatalogService(
+                FullPowerAuthorizationSimulationPort simulationPort,
+                AuthorizationSimulationPolicy simulationPolicy) {
+            return new FullPowerAuthorizationCatalogService(simulationPort, simulationPolicy);
+        }
+
+        /** 装配 FullPower 鉴权模拟检查与五步决策路径解释超薄用例服务。 */
+        @Bean
+        public FullPowerAuthorizationSimulationService fullPowerAuthorizationSimulationService(
+                FullPowerAuthorizationCatalogService catalogService,
+                CurrentOperatorProvider operatorProvider) {
+            return new FullPowerAuthorizationSimulationService(catalogService, operatorProvider);
+        }
     }
 
     /**
@@ -468,12 +525,13 @@ public class BackendParadigmCompositionConfig {
                     reactiveReadPort, snapshotCachePort, sessionAuthorizationPolicy);
         }
 
-        /** 装配响应式高频只读查询用例服务。 */
+        /** 装配响应式高频只读查询用例服务（覆盖 NFR-04 全部 9 项高频只读业务接口）。 */
         @Bean
         public FullPowerReactiveQueryService fullPowerReactiveQueryService(
                 FullPowerReactiveReadPort reactiveReadPort,
-                FullPowerReactiveSessionPort reactiveSessionPort) {
-            return new FullPowerReactiveQueryService(reactiveReadPort, reactiveSessionPort);
+                FullPowerReactiveSessionPort reactiveSessionPort,
+                AuthorizationSimulationPolicy simulationPolicy) {
+            return new FullPowerReactiveQueryService(reactiveReadPort, reactiveSessionPort, simulationPolicy);
         }
     }
 }

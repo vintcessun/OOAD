@@ -199,6 +199,52 @@ export interface MongoSystemLogPageVO {
   items: Record<string, unknown>[]
 }
 
+export interface AuthorizationSimulationPayload {
+  systemCode: string
+  userId: number
+  sessionId?: number | null
+  simulatedActiveRoleIds?: number[]
+  uiPermissionCode?: string | null
+  apiOperationId?: string | null
+  httpMethod?: string | null
+  requestPath?: string | null
+}
+
+export interface AuthorizationEvaluationVO {
+  allowed: boolean
+  reason: string
+  traceId: string
+}
+
+export interface DecisionStepTraceVO {
+  stepCode: string
+  stepTitle: string
+  passed: boolean
+  detail: string
+}
+
+export interface AuthorizationExplanationVO {
+  allowed: boolean
+  reason: string
+  traceId: string
+  systemCode: string
+  systemStatus: string
+  userId: number
+  userSubject: string
+  userStatus: string
+  integrityVerified: boolean
+  activatableRoles: ActivatableRoleVO[]
+  simulatedActiveRoleIds: number[]
+  effectiveRoleCodes: string[]
+  inheritancePathsByRole: Record<string, string[][]>
+  userRoleConstraintViolations: string[]
+  rolePermissionConstraintViolations: string[]
+  loginRootSatisfied: boolean
+  effectiveUiCodes: string[]
+  matchedUiToApiMappings: string[]
+  decisionSteps: DecisionStepTraceVO[]
+}
+
 export interface AdminEnvelopeResponse<T> {
   data: T
   traceId: string
@@ -470,5 +516,19 @@ export const rbac3Chain2Api = {
       method: 'GET',
       url: '/api/v1/system-logs',
       params,
+    }),
+
+  evaluateAuthorization: (payload: AuthorizationSimulationPayload) =>
+    requestAdmin<AuthorizationEvaluationVO>({
+      method: 'POST',
+      url: '/api/v1/authorization/evaluations',
+      data: payload,
+    }),
+
+  explainAuthorization: (payload: AuthorizationSimulationPayload) =>
+    requestAdmin<AuthorizationExplanationVO>({
+      method: 'POST',
+      url: '/api/v1/authorization/explanations',
+      data: payload,
     }),
 }

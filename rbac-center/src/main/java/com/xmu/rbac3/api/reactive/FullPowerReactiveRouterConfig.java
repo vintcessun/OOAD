@@ -42,7 +42,7 @@ public class FullPowerReactiveRouterConfig {
     }
 
     /**
-     * 声明 {@code fullpower} 响应式平面全部 9 个高频只读端点的函数式路由表。
+     * 声明 {@code fullpower} 响应式平面全部 9 项高频只读业务端点（{@code NFR-04}）及公开 JWKS 公钥端点的函数式路由表。
      *
      * <p>职责：集中声明 URL 路径与 HTTP 动词到 {@link FullPowerReactiveQueryHandler} 处理函数的绑定关系。
      *
@@ -61,6 +61,7 @@ public class FullPowerReactiveRouterConfig {
                 .GET("/auth/departments", handler::handleListDepartments)
                 .GET("/auth/departments/{departmentId}/users", handler::handleListDepartmentUsers)
                 .GET("/auth/users/{userId}", handler::handleLookupUserBySubject)
+                .POST("/api/v1/authorization/evaluations", handler::handleEvaluateAuthorization)
                 .build();
     }
 }

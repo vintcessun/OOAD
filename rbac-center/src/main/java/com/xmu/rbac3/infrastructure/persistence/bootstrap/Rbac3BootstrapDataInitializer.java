@@ -224,6 +224,7 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         UiResourceEntity rbacBtnConEdit = createUi(rbacSys.getId(), rbacMenuCon.getId(), "BUTTON", "CONSTRAINT_EDIT", "创建与启停约束规则", null, true);
         UiResourceEntity rbacBtnConDel = createUi(rbacSys.getId(), rbacMenuCon.getId(), "BUTTON", "CONSTRAINT_DEL", "删除已停用约束", null, true);
         UiResourceEntity rbacMenuLog = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "MONGO_LOG_VIEW", "MongoDB运行与安全日志", "/rbac3/session-authz", true);
+        UiResourceEntity rbacMenuSim = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "AUTHZ_SIM_VIEW", "鉴权模拟与决策路径解释", "/rbac3/session-authz", true);
 
         ApiOperationEntity opGetHier = createApi(rbacSys.getId(), "getGlobalRoleHierarchy", "GET", "/api/v1/role-hierarchy", "PROTECTED", true);
         ApiOperationEntity opAddEdge = createApi(rbacSys.getId(), "addRoleInheritanceEdge", "POST", "/api/v1/role-hierarchy/edges", "PROTECTED", true);
@@ -236,6 +237,8 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         ApiOperationEntity opDelCon = createApi(rbacSys.getId(), "deleteDisabledConstraintRule", "DELETE", "/api/v1/constraints/{constraintId}", "PROTECTED", true);
         ApiOperationEntity opSwitch = createApi(rbacSys.getId(), "toggleSystemConstraintSwitch", "PUT", "/api/v1/systems/{systemId}/constraint-switches/{category}", "PROTECTED", true);
         ApiOperationEntity opMongoLog = createApi(rbacSys.getId(), "queryMongoSystemLogs", "GET", "/api/v1/system-logs", "PROTECTED", true);
+        ApiOperationEntity opEvalAuthz = createApi(rbacSys.getId(), "evaluateAuthorization", "POST", "/api/v1/authorization/evaluations", "PROTECTED", true);
+        ApiOperationEntity opExplainAuthz = createApi(rbacSys.getId(), "explainAuthorization", "POST", "/api/v1/authorization/explanations", "PROTECTED", true);
 
         mapUiApi(rbacSys.getId(), rbacMenuHier.getId(), opGetHier.getId());
         mapUiApi(rbacSys.getId(), rbacMenuHier.getId(), opGetGrant.getId());
@@ -248,6 +251,8 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         mapUiApi(rbacSys.getId(), rbacBtnConEdit.getId(), opSwitch.getId());
         mapUiApi(rbacSys.getId(), rbacBtnConDel.getId(), opDelCon.getId());
         mapUiApi(rbacSys.getId(), rbacMenuLog.getId(), opMongoLog.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opEvalAuthz.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opExplainAuthz.getId());
 
         UiResourceEntity cpmLogin = createUi(cpmSys.getId(), null, "MENU", "LOGIN", "登录课程项目管理系统", "/entry", false);
         UiResourceEntity cpmDirAdmin = createUi(cpmSys.getId(), cpmLogin.getId(), "DIRECTORY", "DIR_CPM_ADMIN", "课程管理后台", null, false);
@@ -281,10 +286,10 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
 
         for (UiResourceEntity ui : List.of(
                 rbacLogin, rbacMenuHier, rbacBtnEdgeAdd, rbacBtnEdgeDel, rbacBtnGrantSave,
-                rbacMenuCon, rbacBtnConEdit, rbacBtnConDel, rbacMenuLog)) {
+                rbacMenuCon, rbacBtnConEdit, rbacBtnConDel, rbacMenuLog, rbacMenuSim)) {
             grantRoleUiWithHmac(rbacSys.getId(), superAdmin.getId(), ui.getId(), now);
         }
-        for (UiResourceEntity ui : List.of(rbacLogin, rbacMenuHier, rbacMenuCon, rbacMenuLog)) {
+        for (UiResourceEntity ui : List.of(rbacLogin, rbacMenuHier, rbacMenuCon, rbacMenuLog, rbacMenuSim)) {
             grantRoleUiWithHmac(rbacSys.getId(), collegeDean.getId(), ui.getId(), now);
         }
         for (UiResourceEntity ui : List.of(cpmLogin, cpmMenuCourse, cpmMenuAudit)) {

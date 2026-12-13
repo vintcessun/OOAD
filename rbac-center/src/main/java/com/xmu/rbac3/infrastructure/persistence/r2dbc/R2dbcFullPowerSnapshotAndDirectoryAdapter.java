@@ -20,7 +20,10 @@ import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.FieldEncryptionPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.RowIntegrityMacPort;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.AuthorizationSimulationInputSnapshot;
 import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SessionAuthzInputSnapshot;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SimulationApiRouteSpec;
+import com.xmu.rbac3.service.shared.policy.RbacComplianceSnapshots.SimulationRoleMeta;
 import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.ApiMappingSpec;
 import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
 import io.r2dbc.spi.Row;
@@ -38,6 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -173,12 +177,19 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                         return Mono.error(new BusinessException(BusinessErrorCode.TOKEN_REVOKED, "账号口令或状态已变更，旧令牌已失效"));
                     }
                     return findDepartmentByIdReactive(user.departmentId())
-                            .map(dept -> new ReactiveVerifiedTokenUser(user.id(), dept.id(), dept.path()));
+                            .map(dept -> new ReactiveVerifiedTokenUser(
+                                    user.id(), user.tokenVersion(), dept.id(), dept.path()));
                 });
     }
 
     /**
-     * 非阻塞校验会话活跃有效且受众匹配，并读取用于计算作用域版本化缓存键的轻量会话头部。
+     * 承载会话已激活直接角色 ID 列表及对应角色 {@code closure_version} 的轻量元组（避免全表扫描 {@code sys_role}）。
+     */
+    private record ActiveRoleClosures(List<Long> activeDirectRoleIds, Map<Long, Long> closureVersions) {
+    }
+
+    /**
+     * 非阻塞校验会话活跃有效且受众匹配，并读取用于计算作用域版本化缓存键的轻量会话头部（按需精准联表读取已激活角色 {@code closure_version}，零全表扫描）。
      */
     @Override
     public Mono<ReactiveSessionHeader> loadSessionHeaderReactive(long sessionId, String expectedSystemCode) {
@@ -190,13 +201,11 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                     return Mono.zip(
                                     findSystemByIdReactive(session.systemId()),
                                     findVerifiedUserByIdReactive(session.userId()),
-                                    loadSessionActiveDirectRoleIdsReactive(session.id()),
-                                    loadAllRolesMapReactive())
+                                    loadSessionActiveRoleClosuresReactive(session.id()))
                             .flatMap(tuple -> {
                                 R2dbcSystemRow system = tuple.getT1();
                                 R2dbcUserRow user = tuple.getT2();
-                                List<Long> activeDirectRoleIds = tuple.getT3();
-                                Map<Long, R2dbcRoleRow> rolesById = tuple.getT4();
+                                ActiveRoleClosures closures = tuple.getT3();
                                 if (!Objects.equals(system.code(), expectedSystemCode)) {
                                     return Mono.error(new BusinessException(
                                             BusinessErrorCode.CROSS_SYSTEM_AUDIENCE_MISMATCH, "访问令牌目标系统受众不匹配"));
@@ -206,11 +215,6 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                                 }
                                 if (!"ACTIVE".equals(user.status())) {
                                     return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "用户账号已停用或已注销"));
-                                }
-                                Map<Long, Long> activeClosureVersions = new LinkedHashMap<>();
-                                for (Long rid : activeDirectRoleIds) {
-                                    R2dbcRoleRow r = rolesById.get(rid);
-                                    activeClosureVersions.put(rid, r != null ? r.closureVersion() : -1L);
                                 }
                                 return Mono.just(new ReactiveSessionHeader(
                                         user.id(),
@@ -222,8 +226,53 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                                         system.id(),
                                         system.code(),
                                         system.systemGrantVersion(),
-                                        activeDirectRoleIds,
-                                        Map.copyOf(activeClosureVersions)));
+                                        closures.activeDirectRoleIds(),
+                                        closures.closureVersions()));
+                            });
+                });
+    }
+
+    /**
+     * 在认证过滤器已完成令牌用户验签后，直接复用该用户身份加载轻量会话头部（消除对 {@code sys_user} 的二次查询及对 {@code sys_role} 的全表扫描）。
+     */
+    @Override
+    public Mono<ReactiveSessionHeader> loadSessionHeaderForVerifiedUserReactive(
+            ReactiveVerifiedTokenUser verifiedUser,
+            long sessionId,
+            String expectedSystemCode) {
+        return findSessionByIdReactive(sessionId)
+                .flatMap(session -> {
+                    if (!"ACTIVE".equals(session.status()) || !session.expiresAt().isAfter(Instant.now())) {
+                        return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话已撤销或已过期"));
+                    }
+                    if (session.userId() != verifiedUser.userId()) {
+                        return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话归属用户与访问令牌主体不一致"));
+                    }
+                    return Mono.zip(
+                                    findSystemByIdReactive(session.systemId()),
+                                    loadSessionActiveRoleClosuresReactive(session.id()))
+                            .flatMap(tuple -> {
+                                R2dbcSystemRow system = tuple.getT1();
+                                ActiveRoleClosures closures = tuple.getT2();
+                                if (!Objects.equals(system.code(), expectedSystemCode)) {
+                                    return Mono.error(new BusinessException(
+                                            BusinessErrorCode.CROSS_SYSTEM_AUDIENCE_MISMATCH, "访问令牌目标系统受众不匹配"));
+                                }
+                                if (!"ENABLED".equals(system.status())) {
+                                    return Mono.error(new BusinessException(BusinessErrorCode.FORBIDDEN, "目标业务系统已停用"));
+                                }
+                                return Mono.just(new ReactiveSessionHeader(
+                                        verifiedUser.userId(),
+                                        verifiedUser.tokenVersion(),
+                                        session.id(),
+                                        session.status(),
+                                        session.expiresAt(),
+                                        session.version(),
+                                        system.id(),
+                                        system.code(),
+                                        system.systemGrantVersion(),
+                                        closures.activeDirectRoleIds(),
+                                        closures.closureVersions()));
                             });
                 });
     }
@@ -386,11 +435,13 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     }
 
     /**
-     * 响应式查询指定启用部门下的活动用户，逐行核验 {@code sys_user.integrity_mac} 并执行 {@code AES-256-GCM} 解密。
+     * 响应式流式查询指定启用部门下的活动用户：在 {@code Flux} 上逐行执行 {@code HMAC-SHA256} 验签、{@code AES-256-GCM} 解密、
+     * 关键字过滤与有界 {@link ReactivePageAccumulator} 分页累加（仅保留目标页记录，精确累计总数且不漏检尾部验签异常）。
      */
     @Override
     public Mono<DepartmentUserPageResult> queryEnabledDepartmentUsersReactive(DepartmentUserQuery query) {
         String kw = query.keyword() == null ? "" : query.keyword().trim();
+        String lowerKw = kw.toLowerCase(Locale.ROOT);
         String cacheKey = "rbac:reactive:dept-users:" + query.departmentId() + ":" + kw + ":" + query.page() + ":" + query.pageSize();
         return getOrComputeReactiveCache(cacheKey, DepartmentUserPageResult.class, () ->
                 findDepartmentByIdReactive(query.departmentId())
@@ -401,31 +452,100 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                                 .bind("deptId", dept.id())
                                 .map((row, meta) -> mapUserRow(row))
                                 .all()
-                                .collectList()
-                                .map(users -> {
-                                    String lowerKw = kw.toLowerCase(Locale.ROOT);
-                                    List<DepartmentUserItemResult> matched = new ArrayList<>();
-                                    for (R2dbcUserRow u : users) {
-                                        verifyUserMac(u);
-                                        String name = fieldEncryptionPort.decryptUserPii(
-                                                u.subject(), "name", u.nameCiphertext(), u.nameNonce(), u.piiKeyVersion());
-                                        String no = fieldEncryptionPort.decryptUserPii(
-                                                u.subject(), "no", u.noCiphertext(), u.noNonce(), u.piiKeyVersion());
-                                        String safeNo = no == null ? u.username() : no;
-                                        if (lowerKw.isEmpty()
-                                                || u.subject().toLowerCase(Locale.ROOT).contains(lowerKw)
-                                                || safeNo.toLowerCase(Locale.ROOT).contains(lowerKw)
-                                                || (name != null && name.toLowerCase(Locale.ROOT).contains(lowerKw))) {
-                                            matched.add(new DepartmentUserItemResult(
-                                                    u.subject(), safeNo, name, dept.id(), dept.name()));
-                                        }
-                                    }
-                                    int total = matched.size();
-                                    int from = Math.min((query.page() - 1) * query.pageSize(), total);
-                                    int to = Math.min(from + query.pageSize(), total);
-                                    return new DepartmentUserPageResult(
-                                            query.page(), query.pageSize(), total, List.copyOf(matched.subList(from, to)));
-                                })));
+                                .map(u -> verifyAndDecryptDepartmentUser(u, dept))
+                                .filter(item -> matchesDepartmentUserKeyword(item, lowerKw))
+                                .collect(
+                                        () -> new ReactivePageAccumulator<DepartmentUserItemResult>(
+                                                query.page(), query.pageSize()),
+                                        ReactivePageAccumulator::accept)
+                                .map(acc -> new DepartmentUserPageResult(
+                                        acc.page(), acc.pageSize(), acc.total(), acc.items()))));
+    }
+
+    /**
+     * 单行函数式转换：核验用户行 {@code HMAC-SHA256} 并解密真实姓名与学工号，生成不可变部门成员视图项。
+     */
+    private DepartmentUserItemResult verifyAndDecryptDepartmentUser(R2dbcUserRow u, R2dbcDeptRow dept) {
+        verifyUserMac(u);
+        String name = fieldEncryptionPort.decryptUserPii(
+                u.subject(), "name", u.nameCiphertext(), u.nameNonce(), u.piiKeyVersion());
+        String no = fieldEncryptionPort.decryptUserPii(
+                u.subject(), "no", u.noCiphertext(), u.noNonce(), u.piiKeyVersion());
+        String safeNo = no == null ? u.username() : no;
+        return new DepartmentUserItemResult(u.subject(), safeNo, name, dept.id(), dept.name());
+    }
+
+    /**
+     * 单行纯谓词：判断已解密的部门成员条目是否匹配小写搜索关键字。
+     */
+    private static boolean matchesDepartmentUserKeyword(DepartmentUserItemResult item, String lowerKw) {
+        if (lowerKw.isEmpty()) {
+            return true;
+        }
+        return item.userId().toLowerCase(Locale.ROOT).contains(lowerKw)
+                || item.no().toLowerCase(Locale.ROOT).contains(lowerKw)
+                || (item.name() != null && item.name().toLowerCase(Locale.ROOT).contains(lowerKw));
+    }
+
+    /**
+     * 供 {@code Flux.collect} 每次订阅独立创建的有界流式分页累加器：精确累计全部命中总数，仅在内存中保留落在目标页窗口内的元素。
+     *
+     * @param <T> 分页元素类型
+     */
+    private static final class ReactivePageAccumulator<T> {
+        private final int page;
+        private final int pageSize;
+        private final long startInclusive;
+        private final long endExclusive;
+        private final List<T> pageBuffer;
+        private long matchedCount;
+
+        /**
+         * 构造绑定目标页号与页大小的有界流式累加器。
+         *
+         * @param page     从 1 开始的页码
+         * @param pageSize 每页条数
+         */
+        private ReactivePageAccumulator(int page, int pageSize) {
+            this.page = page;
+            this.pageSize = pageSize;
+            this.startInclusive = (long) (page - 1) * pageSize;
+            this.endExclusive = this.startInclusive + pageSize;
+            this.pageBuffer = new ArrayList<>(Math.min(pageSize, 100));
+            this.matchedCount = 0L;
+        }
+
+        /**
+         * 消费单条命中元素：递增命中总数，且仅当当前序号处于目标页窗口内时收集进缓冲列表。
+         *
+         * @param item 命中过滤条件的元素
+         */
+        private void accept(T item) {
+            long idx = matchedCount++;
+            if (idx >= startInclusive && idx < endExclusive) {
+                pageBuffer.add(item);
+            }
+        }
+
+        /** 读取请求页码。 */
+        private int page() {
+            return page;
+        }
+
+        /** 读取请求每页大小。 */
+        private int pageSize() {
+            return pageSize;
+        }
+
+        /** 读取流式遍历统计出的完整命中总数。 */
+        private long total() {
+            return matchedCount;
+        }
+
+        /** 读取当前页不可变结果列表。 */
+        private List<T> items() {
+            return List.copyOf(pageBuffer);
+        }
     }
 
     /**
@@ -528,6 +648,32 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                 .map((row, meta) -> mapDeptRow(row))
                 .one()
                 .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.DEPARTMENT_NOT_FOUND, "部门不存在")));
+    }
+
+    /**
+     * 通过 R2DBC 按索引精准联表查询当前会话已激活直接角色 ID 及其各自最新的 {@code closure_version}（消除缓存命中路径上的 {@code sys_role} 全表扫描）。
+     */
+    private Mono<ActiveRoleClosures> loadSessionActiveRoleClosuresReactive(long sessionId) {
+        return db.sql("SELECT sar.role_id AS role_id, r.closure_version AS closure_version "
+                        + "FROM sys_session_active_role sar "
+                        + "LEFT JOIN sys_role r ON r.id = sar.role_id "
+                        + "WHERE sar.session_id = :sid ORDER BY sar.role_id ASC")
+                .bind("sid", sessionId)
+                .map((row, meta) -> new long[] {
+                    readLong(row, "role_id"),
+                    row.get("closure_version", Number.class) == null ? -1L : readLong(row, "closure_version")
+                })
+                .all()
+                .collectList()
+                .map(pairs -> {
+                    List<Long> ids = new ArrayList<>(pairs.size());
+                    Map<Long, Long> closureMap = new LinkedHashMap<>();
+                    for (long[] p : pairs) {
+                        ids.add(p[0]);
+                        closureMap.put(p[0], p[1]);
+                    }
+                    return new ActiveRoleClosures(List.copyOf(ids), Map.copyOf(closureMap));
+                });
     }
 
     /**
@@ -814,6 +960,216 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                     }
                     return List.copyOf(specs);
                 });
+    }
+
+    /**
+     * 响应式模拟鉴权前后版本一致性比对戳记。
+     */
+    private record ReactiveSimulationStamp(
+            long systemGrantVersion,
+            String systemStatus,
+            long userTokenVersion,
+            long userRoleVersion,
+            String userStatus,
+            Map<Long, Long> roleClosureVersions
+    ) {
+    }
+
+    /**
+     * 通过 R2DBC 非阻塞读取经三表 {@code HMAC-SHA256} 验签且前后版本号一致的模拟鉴权快照（并发版本变化时非阻塞重试最多 3 次）。
+     */
+    @Override
+    public Mono<AuthorizationSimulationInputSnapshot> loadConsistentSimulationSnapshotReactive(
+            String systemCode,
+            long userId,
+            Long sessionId) {
+        return loadConsistentSimulationSnapshotAttemptReactive(systemCode.trim(), userId, sessionId, 1, 3);
+    }
+
+    /**
+     * 执行第 {@code attempt} 次响应式一致性模拟快照读取尝试，前后版本不一致时自动递归重试至 {@code maxAttempts}。
+     */
+    private Mono<AuthorizationSimulationInputSnapshot> loadConsistentSimulationSnapshotAttemptReactive(
+            String systemCode,
+            long userId,
+            Long sessionId,
+            int attempt,
+            int maxAttempts) {
+        return Mono.zip(
+                        findSystemByCodeReactive(systemCode),
+                        findTargetUserForSimulationReactive(userId),
+                        loadAllRolesMapReactive())
+                .flatMap(preTuple -> {
+                    R2dbcSystemRow preSystem = preTuple.getT1();
+                    R2dbcUserRow preUser = preTuple.getT2();
+                    Map<Long, R2dbcRoleRow> preRoles = preTuple.getT3();
+                    ReactiveSimulationStamp preStamp = buildReactiveSimulationStamp(preSystem, preUser, preRoles);
+
+                    Mono<Optional<List<Long>>> refSessionRolesMono = sessionId == null
+                            ? Mono.just(Optional.empty())
+                            : loadReferenceSessionRolesReactive(sessionId, preUser.id(), preSystem.id())
+                                    .map(Optional::of);
+
+                    return Mono.zip(
+                                    findDepartmentByIdReactive(preUser.departmentId()),
+                                    refSessionRolesMono,
+                                    loadGlobalAdjacencyReactive(),
+                                    loadVerifiedUserRoleIdsReactive(preUser.id()),
+                                    loadSystemUiNodesReactive(preSystem.id()),
+                                    loadVerifiedDirectGrantsBySystemReactive(preSystem.id()),
+                                    loadSystemSimulationApiRoutesReactive(preSystem.id()),
+                                    Mono.zip(
+                                            loadEnabledSwitchesReactive(preSystem.id()),
+                                            loadSystemConstraintSpecsReactive(preSystem.id(), preSystem.code())))
+                            .flatMap(body -> Mono.zip(
+                                            findSystemByIdReactive(preSystem.id()),
+                                            findTargetUserForSimulationReactive(preUser.id()),
+                                            loadAllRolesMapReactive())
+                                    .flatMap(postTuple -> {
+                                        ReactiveSimulationStamp postStamp = buildReactiveSimulationStamp(
+                                                postTuple.getT1(), postTuple.getT2(), postTuple.getT3());
+                                        if (!preStamp.equals(postStamp)) {
+                                            if (attempt < maxAttempts) {
+                                                return loadConsistentSimulationSnapshotAttemptReactive(
+                                                        systemCode, userId, sessionId, attempt + 1, maxAttempts);
+                                            }
+                                            return Mono.error(new BusinessException(
+                                                    BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE,
+                                                    "授权数据正发生高频并发变更，连续重试 3 次仍未能获取一致版本快照"));
+                                        }
+                                        Map<Long, SimulationRoleMeta> roleMetaMap = new LinkedHashMap<>();
+                                        Set<Long> enabledRoleIds = new LinkedHashSet<>();
+                                        for (R2dbcRoleRow r : preRoles.values()) {
+                                            roleMetaMap.put(r.id(), new SimulationRoleMeta(
+                                                    r.id(), r.code(), r.name(), r.status(), r.closureVersion()));
+                                            if ("ENABLED".equals(r.status())) {
+                                                enabledRoleIds.add(r.id());
+                                            }
+                                        }
+                                        return Mono.just(new AuthorizationSimulationInputSnapshot(
+                                                preSystem.id(),
+                                                preSystem.code(),
+                                                preSystem.status(),
+                                                preSystem.systemGrantVersion(),
+                                                preUser.id(),
+                                                preUser.subject(),
+                                                preUser.status(),
+                                                body.getT1().path(),
+                                                roleMetaMap,
+                                                enabledRoleIds,
+                                                body.getT3(),
+                                                body.getT4(),
+                                                body.getT2().orElse(null),
+                                                body.getT5(),
+                                                body.getT6(),
+                                                body.getT7(),
+                                                body.getT8().getT1(),
+                                                body.getT8().getT2()));
+                                    }));
+                });
+    }
+
+    /**
+     * 按用户主键查询模拟目标用户（不存在时返回 {@code 404 USER_NOT_FOUND}，签名被篡改时返回 {@code 503 DATA_INTEGRITY_UNAVAILABLE}）。
+     */
+    private Mono<R2dbcUserRow> findTargetUserForSimulationReactive(long userId) {
+        return db.sql("SELECT * FROM sys_user WHERE id = :id")
+                .bind("id", userId)
+                .map((row, meta) -> mapUserRow(row))
+                .one()
+                .switchIfEmpty(Mono.error(new BusinessException(
+                        BusinessErrorCode.USER_NOT_FOUND, "被模拟用户不存在: " + userId)))
+                .doOnNext(this::verifyUserMac);
+    }
+
+    /**
+     * 非阻塞加载并核对模拟鉴权指定的参考会话及其已激活角色列表。
+     */
+    private Mono<List<Long>> loadReferenceSessionRolesReactive(long sessionId, long expectedUserId, long expectedSystemId) {
+        return db.sql("SELECT id, user_id, system_id, status, expires_at, version FROM sys_session WHERE id = :id")
+                .bind("id", sessionId)
+                .map((row, meta) -> new R2dbcSessionRow(
+                        readLong(row, "id"),
+                        readLong(row, "user_id"),
+                        readLong(row, "system_id"),
+                        row.get("status", String.class),
+                        readInstant(row, "expires_at"),
+                        readLong(row, "version")))
+                .one()
+                .switchIfEmpty(Mono.error(new BusinessException(
+                        BusinessErrorCode.NOT_FOUND, "指定的参考会话不存在: " + sessionId)))
+                .flatMap(ref -> {
+                    if (ref.userId() != expectedUserId || ref.systemId() != expectedSystemId) {
+                        return Mono.error(new BusinessException(
+                                BusinessErrorCode.INVALID_ARGUMENT,
+                                "参考 sessionId 与被查 userId 或目标 systemCode 不归属同一会话"));
+                    }
+                    return loadSessionActiveDirectRoleIdsReactive(sessionId);
+                });
+    }
+
+    /**
+     * 通过 R2DBC 非阻塞读取指定系统的受控 API 完整路由规约（含 HTTP 方法、路径模板与关联 UI 资源映射）。
+     */
+    private Mono<List<SimulationApiRouteSpec>> loadSystemSimulationApiRoutesReactive(long systemId) {
+        Mono<List<Map<String, Object>>> apisMono = db.sql(
+                        "SELECT id, operation_id, method, path_template, enabled, access_policy "
+                                + "FROM sys_api_operation WHERE system_id = :sid ORDER BY id ASC")
+                .bind("sid", systemId)
+                .map((row, meta) -> Map.<String, Object>of(
+                        "id", readLong(row, "id"),
+                        "operationId", Objects.requireNonNull(row.get("operation_id", String.class)),
+                        "method", Objects.requireNonNull(row.get("method", String.class)),
+                        "pathTemplate", Objects.requireNonNull(row.get("path_template", String.class)),
+                        "enabled", readBoolean(row, "enabled"),
+                        "accessPolicy", Objects.requireNonNull(row.get("access_policy", String.class))))
+                .all()
+                .collectList();
+        Mono<List<long[]>> mappingsMono = db.sql(
+                        "SELECT ui_resource_id, api_operation_id FROM sys_ui_api_mapping WHERE system_id = :sid")
+                .bind("sid", systemId)
+                .map((row, meta) -> new long[] { readLong(row, "ui_resource_id"), readLong(row, "api_operation_id") })
+                .all()
+                .collectList();
+        return Mono.zip(apisMono, mappingsMono)
+                .map(tuple -> {
+                    Map<Long, Set<Long>> uiByApi = new HashMap<>();
+                    for (long[] pair : tuple.getT2()) {
+                        uiByApi.computeIfAbsent(pair[1], k -> new LinkedHashSet<>()).add(pair[0]);
+                    }
+                    List<SimulationApiRouteSpec> result = new ArrayList<>();
+                    for (Map<String, Object> a : tuple.getT1()) {
+                        long apiId = (Long) a.get("id");
+                        result.add(new SimulationApiRouteSpec(
+                                (String) a.get("operationId"),
+                                (String) a.get("method"),
+                                (String) a.get("pathTemplate"),
+                                (Boolean) a.get("enabled"),
+                                (String) a.get("accessPolicy"),
+                                uiByApi.getOrDefault(apiId, Set.of())));
+                    }
+                    return List.copyOf(result);
+                });
+    }
+
+    /**
+     * 构造响应式模拟快照一致性比对版本戳记。
+     */
+    private static ReactiveSimulationStamp buildReactiveSimulationStamp(
+            R2dbcSystemRow system,
+            R2dbcUserRow user,
+            Map<Long, R2dbcRoleRow> roles) {
+        Map<Long, Long> closureMap = new LinkedHashMap<>();
+        for (R2dbcRoleRow r : roles.values()) {
+            closureMap.put(r.id(), r.closureVersion());
+        }
+        return new ReactiveSimulationStamp(
+                system.systemGrantVersion(),
+                system.status(),
+                user.tokenVersion(),
+                user.userRoleVersion(),
+                user.status(),
+                Map.copyOf(closureMap));
     }
 
     /**

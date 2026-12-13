@@ -2,6 +2,7 @@ package com.xmu.rbac3;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveSessionPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.EncryptedField;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.FieldEncryptionPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.IssuedAccessToken;
@@ -10,6 +11,8 @@ import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.PasswordCryptoPor
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.RowIntegrityMacPort;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -29,6 +32,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
@@ -36,6 +40,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -61,7 +66,9 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
             "jdbc:h2:mem:rbac3_reactive_shared;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
     private static final AtomicBoolean SEEDED = new AtomicBoolean(false);
     private static String issuedBearerToken;
+    private static String issuedCenterAdminToken;
     private static long seededUserId;
+    private static long seededSecondUserId;
     private static long seededRootDeptId;
     private static String originalUserMac;
 
@@ -88,6 +95,9 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
 
     @Autowired
     private ReactiveMongoTemplate reactiveMongoTemplate;
+
+    @SpyBean
+    private FullPowerReactiveSessionPort reactiveSessionPortSpy;
 
     @BeforeEach
     void seedSharedH2SchemaOnceOutsideReactiveContext() throws Exception {
@@ -244,6 +254,93 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
 
             IssuedAccessToken issued = jwtTokenPort.issueToken(subject, sessionId, "course-project-management", 0L);
             issuedBearerToken = issued.accessToken();
+
+            // 增补第二名同部门活动教师以验证 Flux 流式分页累加器（pageSize=1 时 total=2 且仅返回当前页 1 条）
+            String subject2 = "sso-reactive-teacher-2";
+            EncryptedField encName2 = fieldEncryptionPort.encryptUserPii(subject2, "name", "陈流式讲师");
+            EncryptedField encNo2 = fieldEncryptionPort.encryptUserPii(subject2, "no", "R2027");
+            EncryptedField encPhone2 = fieldEncryptionPort.encryptUserPii(subject2, "phone", "13900002222");
+            String mac2 = rowIntegrityMacPort.signUserRow(
+                    subject2, "R2027", pwdHash,
+                    encName2.ciphertextBase64(), encName2.nonceBase64(),
+                    encNo2.ciphertextBase64(), encNo2.nonceBase64(),
+                    encPhone2.ciphertextBase64(), encPhone2.nonceBase64(),
+                    piiVer, seededRootDeptId, "ACTIVE", 0L, 0L, false, 0, null, now, macVer);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO sys_user(subject, username, password_hash, name_ciphertext, name_nonce, name_lookup_hmac, "
+                            + "no_ciphertext, no_nonce, no_lookup_hmac, phone_ciphertext, phone_nonce, phone_lookup_hmac, "
+                            + "pii_key_version, department_id, status, token_version, user_role_version, must_change_password, "
+                            + "failed_login_count, locked_until, version, created_at, integrity_mac, mac_key_version) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', 0, 0, FALSE, 0, NULL, 0, ?, ?, ?)",
+                    Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, subject2);
+                ps.setString(2, "R2027");
+                ps.setString(3, pwdHash);
+                ps.setString(4, encName2.ciphertextBase64());
+                ps.setString(5, encName2.nonceBase64());
+                ps.setString(6, encName2.blindIndexHmac());
+                ps.setString(7, encNo2.ciphertextBase64());
+                ps.setString(8, encNo2.nonceBase64());
+                ps.setString(9, encNo2.blindIndexHmac());
+                ps.setString(10, encPhone2.ciphertextBase64());
+                ps.setString(11, encPhone2.nonceBase64());
+                ps.setString(12, encPhone2.blindIndexHmac());
+                ps.setString(13, piiVer);
+                ps.setLong(14, seededRootDeptId);
+                ps.setTimestamp(15, Timestamp.from(now));
+                ps.setString(16, mac2);
+                ps.setString(17, macVer);
+                ps.executeUpdate();
+                try (ResultSet rs = ps.getGeneratedKeys()) {
+                    rs.next();
+                    seededSecondUserId = rs.getLong(1);
+                }
+            }
+
+            // 初始化 rbac-center 系统与 evaluateAuthorization 映射，以验证第 9 个响应式高频接口 POST /api/v1/authorization/evaluations
+            long rbacSysId = insertAndReturnId(conn,
+                    "INSERT INTO sys_system(code, name, status, system_grant_version, version) VALUES ('rbac-center', '统一身份与权限中心', 'ENABLED', 1, 0)");
+            for (String cat : new String[] {
+                "USER_ROLE_CARDINALITY", "USER_ROLE_MUTUAL_EXCLUSION", "USER_ROLE_CO_OCCURRENCE",
+                "ROLE_PERMISSION_CARDINALITY", "ROLE_PERMISSION_MUTUAL_EXCLUSION", "ROLE_PERMISSION_CO_OCCURRENCE"
+            }) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO sys_system_constraint_switch(system_id, category, enabled, version) VALUES (?, ?, TRUE, 0)")) {
+                    ps.setLong(1, rbacSysId);
+                    ps.setString(2, cat);
+                    ps.executeUpdate();
+                }
+            }
+            long centerLoginUi = insertAndReturnId(conn,
+                    "INSERT INTO sys_ui_resource(system_id, parent_id, type, code, frontend_name, label_zh, frontend_path, description_zh, status, protected_core, version) "
+                            + "VALUES (" + rbacSysId + ", NULL, 'MENU', 'LOGIN', 'LOGIN', '登录中心', '/login', '登录中心', 'ENABLED', TRUE, 0)");
+            long centerSimUi = insertAndReturnId(conn,
+                    "INSERT INTO sys_ui_resource(system_id, parent_id, type, code, frontend_name, label_zh, frontend_path, description_zh, status, protected_core, version) "
+                            + "VALUES (" + rbacSysId + ", " + centerLoginUi + ", 'MENU', 'AUTHZ_SIM_VIEW', 'AUTHZ_SIM_VIEW', '鉴权模拟检查', '/rbac3/session-authz', '鉴权模拟', 'ENABLED', TRUE, 0)");
+            long centerEvalApi = insertAndReturnId(conn,
+                    "INSERT INTO sys_api_operation(system_id, operation_id, method, path_template, access_policy, enabled, protected_core, version) "
+                            + "VALUES (" + rbacSysId + ", 'evaluateAuthorization', 'POST', '/api/v1/authorization/evaluations', 'PROTECTED', TRUE, TRUE, 0)");
+            stmt.executeUpdate("INSERT INTO sys_ui_api_mapping(system_id, ui_resource_id, api_operation_id) VALUES ("
+                    + rbacSysId + "," + centerSimUi + "," + centerEvalApi + ")");
+            insertSignedGrant(conn, rbacSysId, deanRole, centerLoginUi, now, macVer);
+            insertSignedGrant(conn, rbacSysId, deanRole, centerSimUi, now, macVer);
+
+            long centerSessionId;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO sys_session(user_id, system_id, status, expires_at, created_at, version) VALUES (?, ?, 'ACTIVE', ?, ?, 0)",
+                    Statement.RETURN_GENERATED_KEYS)) {
+                ps.setLong(1, seededUserId);
+                ps.setLong(2, rbacSysId);
+                ps.setTimestamp(3, Timestamp.from(exp));
+                ps.setTimestamp(4, Timestamp.from(now));
+                ps.executeUpdate();
+                try (ResultSet rs = ps.getGeneratedKeys()) {
+                    rs.next();
+                    centerSessionId = rs.getLong(1);
+                }
+            }
+            stmt.executeUpdate("INSERT INTO sys_session_active_role(session_id, role_id) VALUES (" + centerSessionId + "," + deanRole + ")");
+            issuedCenterAdminToken = jwtTokenPort.issueToken(subject, centerSessionId, "rbac-center", 0L).accessToken();
         }
     }
 
@@ -310,21 +407,55 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
                 .jsonPath("$.conflict").isEqualTo(false)
                 .jsonPath("$.activatableRoles[0].code").isEqualTo("COLLEGE_DEAN");
 
-        // 5. 外部组织目录三接口（R2DBC + AES-256-GCM 解密 + Reactive Redis 读缓存）
+        // 5. 外部组织目录三接口（R2DBC + AES-256-GCM 解密 + Flux 流式有界分页累加器 + Reactive Redis 读缓存）
         webTestClient.get().uri("/auth/departments")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
                 .exchange()
                 .expectStatus().isOk()
+                .expectHeader().valueEquals("X-RBAC3-Plane", "fullpower-reactive")
                 .expectBody()
                 .jsonPath("$.items[0].code").isEqualTo("XMU");
 
-        webTestClient.get().uri("/auth/departments/" + seededRootDeptId + "/users")
+        webTestClient.get().uri("/auth/departments/" + seededRootDeptId + "/users?page=1&pageSize=1")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
+                .jsonPath("$.total").isEqualTo(2)
+                .jsonPath("$.items.length()").isEqualTo(1)
                 .jsonPath("$.items[0].name").isEqualTo("林响应式院长")
                 .jsonPath("$.items[0].no").isEqualTo("R2026");
+
+        webTestClient.get().uri("/auth/departments/" + seededRootDeptId + "/users?page=2&pageSize=1")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(2)
+                .jsonPath("$.items.length()").isEqualTo(1)
+                .jsonPath("$.items[0].name").isEqualTo("陈流式讲师");
+
+        // 分页边界值测试：pageSize=100 合法，pageSize=0 与 pageSize=101 快速拒绝 400 INVALID_ARGUMENT
+        webTestClient.get().uri("/auth/departments/" + seededRootDeptId + "/users?page=1&pageSize=100")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.total").isEqualTo(2);
+
+        webTestClient.get().uri("/auth/departments/" + seededRootDeptId + "/users?page=1&pageSize=0")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("INVALID_ARGUMENT");
+
+        webTestClient.get().uri("/auth/departments/" + seededRootDeptId + "/users?page=1&pageSize=101")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("INVALID_ARGUMENT");
 
         webTestClient.get().uri("/auth/users/sso-reactive-dean")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
@@ -334,7 +465,53 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
                 .jsonPath("$.userId").isEqualTo("sso-reactive-dean")
                 .jsonPath("$.name").isEqualTo("林响应式院长");
 
-        // 6. 使用 StepVerifier 校验 Reactive Redis 已写入作用域快照键与目录缓存键，且 ReactiveMongoTemplate 已非阻塞落库运行日志
+        // 6. 第 9 个 NFR-04 高频业务接口：POST /api/v1/authorization/evaluations（AUTHZ-01 响应式无状态模拟鉴权）
+        webTestClient.post().uri("/api/v1/authorization/evaluations")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedCenterAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"systemCode\":\"course-project-management\",\"userId\":" + seededUserId + ",\"apiOperationId\":\"CR\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-RBAC3-Plane", "fullpower-reactive")
+                .expectBody()
+                .jsonPath("$.data.allowed").isEqualTo(true)
+                .jsonPath("$.data.traceId").isNotEmpty()
+                .jsonPath("$.traceId").isNotEmpty();
+
+        // 业务拒绝（200 OK + allowed=false）vs 跨系统受众令牌越权（403 AdminErrorEnvelope）vs 用户不存在（404）
+        webTestClient.post().uri("/api/v1/authorization/evaluations")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedCenterAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"systemCode\":\"course-project-management\",\"userId\":" + seededSecondUserId + ",\"apiOperationId\":\"CR\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.data.allowed").isEqualTo(false);
+
+        webTestClient.post().uri("/api/v1/authorization/evaluations")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"systemCode\":\"course-project-management\",\"userId\":" + seededUserId + ",\"apiOperationId\":\"CR\"}")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("CROSS_SYSTEM_AUDIENCE_MISMATCH")
+                .jsonPath("$.traceId").isNotEmpty();
+
+        webTestClient.post().uri("/api/v1/authorization/evaluations")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedCenterAdminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"systemCode\":\"course-project-management\",\"userId\":999999,\"apiOperationId\":\"CR\"}")
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.error.code").isEqualTo("USER_NOT_FOUND");
+
+        // 7. 验证同一次 WebFlux 请求内直接复用认证过滤器已校验的 FullPowerUserSession，查询服务层 0 次重复调用 loadFullPowerSessionReactive！
+        org.mockito.Mockito.verify(reactiveSessionPortSpy, org.mockito.Mockito.never())
+                .loadFullPowerSessionReactive(org.mockito.Mockito.anyLong(), org.mockito.Mockito.anyString());
+
+        // 8. 使用 StepVerifier 校验 Reactive Redis 已写入作用域快照键与目录缓存键，且 ReactiveMongoTemplate 已非阻塞落库运行日志
         StepVerifier.create(reactiveRedisTemplate.keys("rbac:authz:v2:course-project-management:*").collectList())
                 .assertNext(keys -> assertThat(keys).isNotEmpty())
                 .verifyComplete();
@@ -370,6 +547,27 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
                 ps.executeUpdate();
             }
         }
+    }
+
+    @Test
+    @Order(4)
+    void dualPlaneDeploymentConfigs_routeAll9ReactiveEndpointsToWebFluxPlane_andKeepWritesOnMvcPlane() throws Exception {
+        Path repoRoot = Path.of("..").toAbsolutePath().normalize();
+        String nginxConf = Files.readString(repoRoot.resolve("deploy/rbac3-fullpower-nginx.conf"), StandardCharsets.UTF_8);
+        String stackYml = Files.readString(repoRoot.resolve("deploy/rbac3-fullpower-stack.yml"), StandardCharsets.UTF_8);
+
+        assertThat(nginxConf)
+                .contains("rbac-reactive:${RBAC_REACTIVE_PORT}")
+                .contains("auth/session/active-roles")
+                .contains("$rbac3_session_active_roles_upstream")
+                .contains("api/v1/authorization/evaluations")
+                .contains("$rbac3_authz_evaluations_upstream")
+                .contains("proxy_pass http://rbac-backend:${RBAC_PORT};");
+        assertThat(stackYml)
+                .contains("rbac-reactive:")
+                .contains("SPRING_PROFILES_ACTIVE: reactive")
+                .contains("REACTIVE_SERVER_PORT: '8082'")
+                .contains("rbac3-fullpower-nginx.conf");
     }
 
     private void insertSignedGrant(

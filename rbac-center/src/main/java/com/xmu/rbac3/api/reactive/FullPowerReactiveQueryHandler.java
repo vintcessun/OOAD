@@ -1,11 +1,16 @@
 package com.xmu.rbac3.api.reactive;
 
+import cn.edu.xmu.clonefactory.CopyTo;
+import cn.edu.xmu.clonefactory.util.CloneFactory;
+import com.xmu.rbac3.api.common.AdminEnvelope;
+import com.xmu.rbac3.service.port.authz.AuthorizationSimulationUseCase.AuthorizationSimulationCommand;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentDirectoryQuery;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentUserQuery;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.reactive.ReactiveHighFrequencyQueryUseCase;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.server.ServerRequest;
@@ -150,6 +155,52 @@ public class FullPowerReactiveQueryHandler {
         String subject = request.pathVariable("userId");
         return reactiveQueryUseCase.lookupUserBySubjectReactive(subject)
                 .flatMap(res -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(res));
+    }
+
+    /**
+     * 响应式鉴权模拟检查请求体 DTO（经编译期 {@code CloneFactory} 转换为 {@link AuthorizationSimulationCommand}）。
+     */
+    @CopyTo(AuthorizationSimulationCommand.class)
+    public record ReactiveSimulationRequestDto(
+            String systemCode,
+            Long userId,
+            Long sessionId,
+            List<Long> simulatedActiveRoleIds,
+            String uiPermissionCode,
+            String apiOperationId,
+            String httpMethod,
+            String requestPath
+    ) {
+    }
+
+    /**
+     * 非阻塞处理 {@code POST /api/v1/authorization/evaluations} 无状态鉴权模拟检查（{@code AUTHZ-01} &amp; {@code NFR-04} 第 9 项高频业务接口）。
+     *
+     * <p>职责：从 {@link ServerRequest} 异步反序列化请求体并绑定当前响应式请求的 {@code rbac3.traceId}，
+     * 委托 {@link ReactiveHighFrequencyQueryUseCase#evaluateAuthorizationReactive} 执行只读模拟并封装为管理端 {@link AdminEnvelope}。
+     * <p>GRASP：控制器（Controller）与保护变化（Protected Variations）。保持与 Servlet MVC 平面 100% 相同的信封结构与错误码语义。
+     *
+     * @param request WebFlux 请求对象
+     * @return 200 管理端信封 JSON 响应流
+     */
+    public Mono<ServerResponse> handleEvaluateAuthorization(ServerRequest request) {
+        String traceId = request.attribute("rbac3.traceId").map(Object::toString).orElse("");
+        return request.bodyToMono(ReactiveSimulationRequestDto.class)
+                .switchIfEmpty(Mono.error(new BusinessException(
+                        BusinessErrorCode.INVALID_ARGUMENT, "模拟鉴权请求体不能为空")))
+                .flatMap(dto -> {
+                    if (dto.userId() == null) {
+                        return Mono.error(new BusinessException(
+                                BusinessErrorCode.INVALID_ARGUMENT, "userId 不能为空且必须为正整数"));
+                    }
+                    AuthorizationSimulationCommand seed = new AuthorizationSimulationCommand(
+                            null, dto.userId(), null, null, null, null, null, null, traceId);
+                    AuthorizationSimulationCommand cmd = CloneFactory.copy(seed, dto);
+                    return reactiveQueryUseCase.evaluateAuthorizationReactive(cmd);
+                })
+                .flatMap(res -> ServerResponse.ok()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(new AdminEnvelope<>(res, traceId)));
     }
 
     /**

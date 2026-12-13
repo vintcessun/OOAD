@@ -70,8 +70,11 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
             String audienceSystemCode,
             long tokenVersion) {
         return reactiveReadPort.verifyRevocationAndLoadUserReactive(jti, subject, tokenVersion)
-                .flatMap(verifiedUser -> loadOrDeriveSessionPairReactive(sessionId, audienceSystemCode)
-                        .map(pair -> buildAuthenticatedContext(verifiedUser, pair.header(), pair.snapshot(), audienceSystemCode, tokenVersion)));
+                .flatMap(verifiedUser -> resolveHeaderToSnapshotPairReactive(
+                                reactiveReadPort.loadSessionHeaderForVerifiedUserReactive(
+                                        verifiedUser, sessionId, audienceSystemCode))
+                        .map(pair -> buildAuthenticatedContext(
+                                verifiedUser, pair.header(), pair.snapshot(), audienceSystemCode, tokenVersion)));
     }
 
     /**
@@ -83,7 +86,8 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
      */
     @Override
     public Mono<FullPowerUserSession> loadFullPowerSessionReactive(long sessionId, String expectedSystemCode) {
-        return loadOrDeriveSessionPairReactive(sessionId, expectedSystemCode)
+        return resolveHeaderToSnapshotPairReactive(
+                        reactiveReadPort.loadSessionHeaderReactive(sessionId, expectedSystemCode))
                 .map(pair -> toFullPowerSession(pair.header(), pair.snapshot()));
     }
 
@@ -94,14 +98,13 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
     }
 
     /**
-     * 先加载轻量会话头部计算作用域缓存键，命中 Reactive Redis 直接返回，否则回源 R2DBC 原始输入经纯策略推导并回填。
+     * 基于给定的轻量会话头部流计算作用域缓存键，命中 Reactive Redis 直接返回，否则回源 R2DBC 原始输入经纯策略推导并回填。
      *
-     * @param sessionId          会话主键 ID
-     * @param expectedSystemCode 受众业务系统编码
+     * @param headerMono 轻量会话头部流
      * @return 会话头部与授权快照配对流
      */
-    private Mono<HeaderAndSnapshot> loadOrDeriveSessionPairReactive(long sessionId, String expectedSystemCode) {
-        return reactiveReadPort.loadSessionHeaderReactive(sessionId, expectedSystemCode)
+    private Mono<HeaderAndSnapshot> resolveHeaderToSnapshotPairReactive(Mono<ReactiveSessionHeader> headerMono) {
+        return headerMono
                 .flatMap(header -> {
                     String scopedKey = AuthzSnapshotCachePort.buildScopedKey(
                             header.systemCode(),

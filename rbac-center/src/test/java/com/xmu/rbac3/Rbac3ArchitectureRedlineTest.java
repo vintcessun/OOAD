@@ -12,20 +12,31 @@ import com.xmu.rbac3.config.BackendStrategyValidator;
 import com.xmu.rbac3.infrastructure.cache.ScopedAuthzSnapshotCacheAdapter;
 import com.xmu.rbac3.infrastructure.crypto.Rs256JwtTokenAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.AfterCommitCacheEvictionSupport;
+import com.xmu.rbac3.service.ddd.domain.DddAuthorizationSimulationRepository;
 import com.xmu.rbac3.service.ddd.domain.DddConstraintRuleRepository;
 import com.xmu.rbac3.service.ddd.domain.DddExternalDirectoryRepository;
 import com.xmu.rbac3.service.ddd.domain.DddRoleHierarchyRepository;
 import com.xmu.rbac3.service.ddd.domain.DddUserAccountRepository;
 import com.xmu.rbac3.service.ddd.domain.DddUserSessionRepository;
+import com.xmu.rbac3.service.fullpower.application.FullPowerAuthorizationCatalogService;
 import com.xmu.rbac3.service.fullpower.application.FullPowerIdentityCatalogService;
 import com.xmu.rbac3.service.fullpower.application.FullPowerRoleCatalogService;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerAccountPersistencePort;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerAuthorizationSimulationPort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerDirectoryQueryPort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerRolePersistencePort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerSimulatedSubject;
 import com.xmu.rbac3.service.port.auth.IdentitySessionUseCase;
+import com.xmu.rbac3.service.port.authz.AuthorizationSimulationUseCase;
 import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase;
 import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
+import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
+import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintEvaluationContext;
+import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintKind;
+import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
+import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintViolationDetail;
+import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
@@ -35,6 +46,9 @@ import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.IssuedAccessToken;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims;
 import com.xmu.rbac3.service.shared.constraint.ConstraintEvaluatorRegistry;
+import com.xmu.rbac3.service.shared.constraint.RolePermissionConstraintEvaluators;
+import com.xmu.rbac3.service.shared.constraint.UserRoleConstraintEvaluators;
+import com.xmu.rbac3.service.shared.policy.AuthorizationSimulationPolicy;
 import com.xmu.rbac3.service.shared.policy.OperableSuperAdminPolicy;
 import com.xmu.rbac3.service.shared.policy.OperatorPrivilegeCeilingPolicy;
 import com.xmu.rbac3.service.shared.policy.SessionAuthorizationPolicy;
@@ -221,6 +235,7 @@ class Rbac3ArchitectureRedlineTest {
                 .orShould().dependOnClassesThat().areAssignableTo(OperableSuperAdminPolicy.class)
                 .orShould().dependOnClassesThat().areAssignableTo(OperatorPrivilegeCeilingPolicy.class)
                 .orShould().dependOnClassesThat().areAssignableTo(SessionAuthorizationPolicy.class)
+                .orShould().dependOnClassesThat().areAssignableTo(AuthorizationSimulationPolicy.class)
                 .orShould().dependOnClassesThat().areAssignableTo(ScopedAuthzSnapshotCacheAdapter.class)
                 .check(productionClasses);
 
@@ -241,17 +256,21 @@ class Rbac3ArchitectureRedlineTest {
                 ConstraintManagementUseCase.class,
                 IdentitySessionUseCase.class,
                 ExternalDirectoryUseCase.class,
+                AuthorizationSimulationUseCase.class,
                 DddRoleHierarchyRepository.class,
                 DddConstraintRuleRepository.class,
                 DddUserAccountRepository.class,
                 DddUserSessionRepository.class,
                 DddExternalDirectoryRepository.class,
+                DddAuthorizationSimulationRepository.class,
                 FullPowerRolePersistencePort.class,
                 FullPowerAccountPersistencePort.class,
                 FullPowerSessionPersistencePort.class,
                 FullPowerDirectoryQueryPort.class,
+                FullPowerAuthorizationSimulationPort.class,
                 FullPowerIdentityCatalogService.class,
                 FullPowerRoleCatalogService.class,
+                FullPowerAuthorizationCatalogService.class,
                 GrantMutation.class,
                 PreserveOperableSuperAdmin.class);
 
@@ -380,5 +399,58 @@ class Rbac3ArchitectureRedlineTest {
         assertThat(demoA.activeKid()).matches("rbac3-demo-ephemeral-[0-9a-f]{8}");
         assertThat(demoB.activeKid()).matches("rbac3-demo-ephemeral-[0-9a-f]{8}");
         assertThat(demoA.activeKid()).isNotEqualTo(demoB.activeKid());
+    }
+
+    @Test
+    void pureFunctionalConstraintEvaluation_handlesSingleDirectRoleInheritingDualDsdRoles_andFullPowerSimulatedSubjectStripsTransient() throws Exception {
+        // 验证 functional-design-notes.adoc 第五节答辩推演用例：
+        // 会话最多直接激活 1 个角色，且提交(20)与审核(30)最多同时生效 1 个；
+        // 当角色 A(10) 同时继承提交(20)与审核(30)时，只激活 A(10)：直接激活数为 1 通过基数，展开闭包命中 2 个互斥角色触发 DSD 失败；
+        // 当角色 A(10) 只继承提交(20)时，命中数降为 1，两条规则全部通过。
+        ConstraintEvaluatorRegistry registry = new ConstraintEvaluatorRegistry(List.of(
+                new UserRoleConstraintEvaluators.SessionRoleCountEvaluator(),
+                new UserRoleConstraintEvaluators.DsdMutualExclusionEvaluator(),
+                new RolePermissionConstraintEvaluators.UiCoOccurrenceEvaluator()));
+        List<ConstraintRuleSpec> rules = List.of(
+                new ConstraintRuleSpec(
+                        1L, 1L, "cpm", "SESSION_MAX_1", "单会话最多激活1个直接角色", null,
+                        ConstraintDimension.USER_ROLE, ConstraintKind.CARDINALITY, "SESSION_ROLE_COUNT",
+                        null, 1, true, 0L, null, Set.of(), null, Set.of(), null, Set.of(), null, Set.of()),
+                new ConstraintRuleSpec(
+                        2L, 1L, "cpm", "DSD_SUBMIT_AUDIT", "提交与审核动态互斥", null,
+                        ConstraintDimension.USER_ROLE, ConstraintKind.MUTUAL_EXCLUSION, "DSD",
+                        null, 1, true, 0L, null, Set.of(20L, 30L), null, Set.of(), null, Set.of(), null, Set.of()));
+        Set<String> switches = Set.of("USER_ROLE_CARDINALITY", "USER_ROLE_MUTUAL_EXCLUSION");
+
+        ConstraintEvaluationContext inheritsBothCtx = new ConstraintEvaluationContext(
+                "cpm", Set.of(10L, 20L, 30L), Map.of(), Map.of(), Map.of(), Set.of(10L), Set.of(10L, 20L, 30L));
+        List<ConstraintViolationDetail> violationsWhenInheritsBoth =
+                registry.evaluateRules(switches, rules, EnforcementPhase.DYNAMIC_SESSION, inheritsBothCtx);
+        assertThat(violationsWhenInheritsBoth).hasSize(1);
+        assertThat(violationsWhenInheritsBoth.get(0).ruleCode()).isEqualTo("DSD_SUBMIT_AUDIT");
+
+        ConstraintEvaluationContext inheritsSubmitOnlyCtx = new ConstraintEvaluationContext(
+                "cpm", Set.of(10L, 20L, 30L), Map.of(), Map.of(), Map.of(), Set.of(10L), Set.of(10L, 20L));
+        assertThat(registry.evaluateRules(switches, rules, EnforcementPhase.DYNAMIC_SESSION, inheritsSubmitOnlyCtx)).isEmpty();
+
+        // 验证新增满血对象 FullPowerSimulatedSubject 序列化自动剥离 transient 窄协作者并支持 reattachCollaborators
+        AuthorizationSimulationPolicy simPolicy = new AuthorizationSimulationPolicy(registry);
+        FullPowerAuthorizationCatalogService simCatalog =
+                new FullPowerAuthorizationCatalogService((sys, uid, sid) -> null, simPolicy);
+        FullPowerSimulatedSubject attached = simCatalog.openSimulatedSubject("cpm", 2L);
+        assertThat(attached.hasCollaboratorsAttached()).isTrue();
+
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        try (java.io.ObjectOutputStream oos = new java.io.ObjectOutputStream(bos)) {
+            oos.writeObject(attached);
+        }
+        FullPowerSimulatedSubject deserialized;
+        try (java.io.ObjectInputStream ois = new java.io.ObjectInputStream(
+                new java.io.ByteArrayInputStream(bos.toByteArray()))) {
+            deserialized = (FullPowerSimulatedSubject) ois.readObject();
+        }
+        assertThat(deserialized.hasCollaboratorsAttached()).isFalse();
+        simCatalog.reattach(deserialized);
+        assertThat(deserialized.hasCollaboratorsAttached()).isTrue();
     }
 }

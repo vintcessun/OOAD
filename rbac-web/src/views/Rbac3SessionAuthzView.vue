@@ -12,6 +12,8 @@ import {
   Rbac3ApiError,
   setRbac3Token,
   utf8ByteLength,
+  type AuthorizationEvaluationVO,
+  type AuthorizationExplanationVO,
   type ExternalCurrentIdentityVO,
   type ExternalDepartmentItemVO,
   type ExternalDepartmentUserVO,
@@ -63,6 +65,16 @@ const logFilter = reactive({
   minDurationMs: undefined as number | undefined,
 })
 const mongoLogs = ref<MongoSystemLogPageVO | null>(null)
+
+const simForm = reactive({
+  systemCode: 'course-project-management',
+  userId: 2,
+  simulatedRolesCsv: '',
+  apiOperationId: 'CR',
+  uiPermissionCode: '',
+})
+const simEvalResult = ref<AuthorizationEvaluationVO | null>(null)
+const simExplainResult = ref<AuthorizationExplanationVO | null>(null)
 
 function parseOptionalRoleIds(csv: string): number[] | undefined {
   const trimmed = csv.trim()
@@ -220,6 +232,42 @@ async function handleQueryMongoLogs() {
     mongoLogs.value = res.data
   } catch (err) {
     errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '查询系统日志失败'
+  }
+}
+
+function buildSimulationPayload() {
+  const simulatedActiveRoleIds = parseOptionalRoleIds(simForm.simulatedRolesCsv)
+  return {
+    systemCode: simForm.systemCode,
+    userId: Number(simForm.userId),
+    simulatedActiveRoleIds,
+    apiOperationId: simForm.apiOperationId.trim() || undefined,
+    uiPermissionCode: simForm.uiPermissionCode.trim() || undefined,
+  }
+}
+
+async function handleRunSimulationCheck() {
+  errorBanner.value = ''
+  try {
+    const res = await rbac3Chain2Api.evaluateAuthorization(buildSimulationPayload())
+    simEvalResult.value = res.data
+  } catch (err) {
+    errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '模拟鉴权检查失败'
+  }
+}
+
+async function handleRunSimulationExplain() {
+  errorBanner.value = ''
+  try {
+    const res = await rbac3Chain2Api.explainAuthorization(buildSimulationPayload())
+    simExplainResult.value = res.data
+    simEvalResult.value = {
+      allowed: res.data.allowed,
+      reason: res.data.reason,
+      traceId: res.data.traceId,
+    }
+  } catch (err) {
+    errorBanner.value = err instanceof Rbac3ApiError ? `${err.code}: ${err.message}` : '鉴权路径解释失败'
   }
 }
 
@@ -471,7 +519,76 @@ onMounted(() => {
       </section>
     </div>
 
-    <!-- 4. 系统运行与安全日志 -->
+    <!-- 4. 无状态鉴权模拟检查与五步决策路径解释（AUTHZ-01） -->
+    <section class="surface">
+      <div class="padded panel-header">
+        <div class="section-heading">
+          <h2>鉴权模拟检查与五步决策路径解释</h2>
+          <NTag size="small" :bordered="false">AUTHZ-01 · 零会话副作用</NTag>
+        </div>
+        <p class="help-text">
+          在不改动任何真实在线会话版本与已激活角色的前提下，对指定用户与候选直接激活角色执行模拟检查（FullPower 下由 WebFlux + R2DBC 非阻塞承载）与五阶段决策路径解释。
+        </p>
+      </div>
+
+      <div class="toolbar panel-toolbar">
+        <div class="field wide">
+          <label for="sim-sys">目标业务系统</label>
+          <select id="sim-sys" v-model="simForm.systemCode" data-testid="sim-system-select">
+            <option value="course-project-management">课程项目管理系统</option>
+            <option value="rbac-center">统一身份与权限中心</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sim-uid">被查用户 ID</label>
+          <input id="sim-uid" v-model.number="simForm.userId" type="number" min="1" data-testid="sim-user-id" />
+        </div>
+        <div class="field">
+          <label for="sim-roles">模拟激活角色 ID（可选）</label>
+          <input id="sim-roles" v-model="simForm.simulatedRolesCsv" placeholder="如 3,6（留空取全部直接启用角色）" data-testid="sim-roles-input" />
+        </div>
+        <div class="field">
+          <label for="sim-op">目标接口操作码</label>
+          <input id="sim-op" v-model="simForm.apiOperationId" placeholder="如 CR" data-testid="sim-api-op-input" />
+        </div>
+        <div class="field">
+          <label for="sim-ui">目标界面权限码（可选）</label>
+          <input id="sim-ui" v-model="simForm.uiPermissionCode" placeholder="如 MCOR" data-testid="sim-ui-code-input" />
+        </div>
+        <NButton type="primary" data-testid="run-authz-eval-btn" @click="handleRunSimulationCheck">模拟鉴权检查</NButton>
+        <NButton data-testid="run-authz-explain-btn" @click="handleRunSimulationExplain">五步决策路径解释</NButton>
+      </div>
+
+      <div v-if="simEvalResult" class="padded" data-testid="sim-eval-summary">
+        <div class="verify-row">
+          <NTag :type="simEvalResult.allowed ? 'success' : 'error'" :bordered="false">
+            {{ simEvalResult.allowed ? '允许放行 (ALLOWED)' : '拒绝访问 (DENIED)' }}
+          </NTag>
+          <span>{{ simEvalResult.reason }}</span>
+          <code class="echo-pill">traceId={{ simEvalResult.traceId }}</code>
+        </div>
+      </div>
+
+      <div v-if="simExplainResult" class="padded sim-steps-box" data-testid="sim-explain-steps">
+        <div class="summary-label">
+          五阶段决策轨迹（有效角色闭包：{{ simExplainResult.effectiveRoleCodes.join(', ') || '空' }} ·
+          命中映射：{{ simExplainResult.matchedUiToApiMappings.join('; ') || '无' }}）
+        </div>
+        <ul class="compact-list">
+          <li v-for="step in simExplainResult.decisionSteps" :key="step.stepCode">
+            <div>
+              <strong>{{ step.stepTitle }}</strong>
+              <span class="muted"> · {{ step.detail }}</span>
+            </div>
+            <NTag size="small" :type="step.passed ? 'success' : 'error'" :bordered="false">
+              {{ step.passed ? '通过' : '阻断' }}
+            </NTag>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 5. 系统运行与安全日志 -->
     <section class="surface">
       <div class="padded panel-header">
         <div class="section-heading">

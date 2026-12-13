@@ -124,6 +124,7 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
         }
         MDC.put("traceId", traceId);
         response.setHeader("X-Trace-Id", traceId);
+        response.setHeader("X-RBAC3-Plane", "servlet-mvc");
 
         try {
             if (HttpMethod.OPTIONS.matches(request.getMethod())) {

@@ -1,5 +1,6 @@
 package com.xmu.rbac3.api.common;
 
+import com.xmu.rbac3.api.authz.AuthorizationSimulationController;
 import com.xmu.rbac3.api.constraint.ConstraintRuleController;
 import com.xmu.rbac3.api.log.SystemAndAuditLogController;
 import com.xmu.rbac3.api.role.RoleHierarchyGrantController;
@@ -28,7 +29,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(assignableTypes = {
     RoleHierarchyGrantController.class,
     ConstraintRuleController.class,
-    SystemAndAuditLogController.class
+    SystemAndAuditLogController.class,
+    AuthorizationSimulationController.class
 })
 @Order(1)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)

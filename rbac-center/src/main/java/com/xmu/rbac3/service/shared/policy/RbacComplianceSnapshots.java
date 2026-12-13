@@ -186,4 +186,124 @@ public final class RbacComplianceSnapshots {
             systemRules = List.copyOf(systemRules);
         }
     }
+
+    /**
+     * 供鉴权模拟与解释使用的轻量角色元数据快照。
+     *
+     * @param id             角色主键 ID
+     * @param code           角色唯一编码
+     * @param name           角色中文名称
+     * @param status         角色持久化启用状态
+     * @param closureVersion 角色当前闭包版本号
+     */
+    public record SimulationRoleMeta(
+            long id,
+            String code,
+            String name,
+            String status,
+            long closureVersion
+    ) {
+        /**
+         * 校验模拟角色关键字段非空。
+         */
+        public SimulationRoleMeta {
+            Objects.requireNonNull(code, "code must not be null");
+            Objects.requireNonNull(name, "name must not be null");
+            Objects.requireNonNull(status, "status must not be null");
+        }
+    }
+
+    /**
+     * 供鉴权模拟按 {@code operationId} 或 {@code method + pathTemplate} 匹配的受控 API 路由与 UI 映射规约。
+     *
+     * @param operationId  API 操作唯一标识
+     * @param method       HTTP 动词
+     * @param pathTemplate 路由模板
+     * @param enabled      API 是否启用
+     * @param accessPolicy 访问策略（{@code PUBLIC} / {@code AUTHENTICATED} / {@code PROTECTED}）
+     * @param mappedUiIds  绑定的同系统 UI 资源 ID 集合
+     */
+    public record SimulationApiRouteSpec(
+            String operationId,
+            String method,
+            String pathTemplate,
+            boolean enabled,
+            String accessPolicy,
+            Set<Long> mappedUiIds
+    ) {
+        /**
+         * 防御性封装受控 API 映射关联的 UI 资源 ID 集合。
+         */
+        public SimulationApiRouteSpec {
+            Objects.requireNonNull(operationId, "operationId must not be null");
+            Objects.requireNonNull(method, "method must not be null");
+            Objects.requireNonNull(pathTemplate, "pathTemplate must not be null");
+            Objects.requireNonNull(accessPolicy, "accessPolicy must not be null");
+            mappedUiIds = Set.copyOf(mappedUiIds);
+        }
+    }
+
+    /**
+     * 经版本一致性核验与三表 {@code HMAC-SHA256} 验签后的鉴权模拟/解释纯内存输入快照（{@code AUTHZ-01}）。
+     *
+     * @param systemId                   目标系统主键 ID
+     * @param systemCode                 目标系统编码
+     * @param systemStatus               目标系统状态
+     * @param systemGrantVersion         目标系统授权版本号
+     * @param userId                     被查用户主键 ID
+     * @param userSubject                被查用户永久主体标识
+     * @param userStatus                 被查用户状态
+     * @param userDepartmentPath         被查用户归属部门物化路径
+     * @param rolesById                  全局角色元数据字典
+     * @param enabledRoleIds             全局启用角色 ID 集合
+     * @param globalAdjacency            全局角色继承邻接表
+     * @param verifiedUserDirectRoleIds  经 HMAC 验签的用户直接指派角色 ID 列表
+     * @param sessionRecordedRoleIds     可选参考会话已记录的激活直接角色 ID 列表（未传 {@code sessionId} 时为 {@code null}）
+     * @param uiNodes                    目标系统完整 UI 资源树字典
+     * @param verifiedDirectGrantsByRole 经 HMAC 验签的目标系统角色直接 UI 授权映射
+     * @param apiRoutes                  目标系统已登记的受控 API 与 UI 映射列表
+     * @param enabledSwitchCategories    目标系统已开启的 6 类约束开关集合
+     * @param systemRules                目标系统的约束规则规约列表
+     */
+    public record AuthorizationSimulationInputSnapshot(
+            long systemId,
+            String systemCode,
+            String systemStatus,
+            long systemGrantVersion,
+            long userId,
+            String userSubject,
+            String userStatus,
+            String userDepartmentPath,
+            Map<Long, SimulationRoleMeta> rolesById,
+            Set<Long> enabledRoleIds,
+            Map<Long, Set<Long>> globalAdjacency,
+            List<Long> verifiedUserDirectRoleIds,
+            List<Long> sessionRecordedRoleIds,
+            Map<Long, UiNodeSpec> uiNodes,
+            Map<Long, Set<Long>> verifiedDirectGrantsByRole,
+            List<SimulationApiRouteSpec> apiRoutes,
+            Set<String> enabledSwitchCategories,
+            List<ConstraintRuleSpec> systemRules
+    ) {
+        /**
+         * 对鉴权模拟快照的全部集合与字典执行防御性不可变复制。
+         */
+        public AuthorizationSimulationInputSnapshot {
+            Objects.requireNonNull(systemCode, "systemCode must not be null");
+            Objects.requireNonNull(systemStatus, "systemStatus must not be null");
+            Objects.requireNonNull(userSubject, "userSubject must not be null");
+            Objects.requireNonNull(userStatus, "userStatus must not be null");
+            Objects.requireNonNull(userDepartmentPath, "userDepartmentPath must not be null");
+            rolesById = Map.copyOf(rolesById);
+            enabledRoleIds = Set.copyOf(enabledRoleIds);
+            globalAdjacency = Map.copyOf(globalAdjacency);
+            verifiedUserDirectRoleIds = List.copyOf(verifiedUserDirectRoleIds);
+            sessionRecordedRoleIds = sessionRecordedRoleIds == null ? null : List.copyOf(sessionRecordedRoleIds);
+            uiNodes = Map.copyOf(uiNodes);
+            verifiedDirectGrantsByRole = Map.copyOf(verifiedDirectGrantsByRole);
+            apiRoutes = List.copyOf(apiRoutes);
+            enabledSwitchCategories = Set.copyOf(enabledSwitchCategories);
+            systemRules = List.copyOf(systemRules);
+        }
+    }
 }
