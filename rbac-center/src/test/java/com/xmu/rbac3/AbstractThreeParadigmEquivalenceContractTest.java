@@ -674,6 +674,106 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
         assertThat(afterSess.get("activeRoleIds").toString()).isEqualTo(activeRolesBefore);
     }
 
+    @Test
+    @Order(8)
+    void chain2_courseCenterIntegration_idempotentExternalAudit_trustedServiceEndpoints_andAdminAuditQuery() throws Exception {
+        String cpmTeacherToken = loginForToken("T1001", "Rbac3@2026", List.of("course-project-management"), null);
+        Long submitterRoleId = jdbcTemplate.queryForObject(
+                "SELECT id FROM sys_role WHERE code = 'COURSE_SUBMITTER'", Long.class);
+        String cpmNoAuditPermToken = loginForToken(
+                "T1002", "Rbac3@2026", List.of("course-project-management"), List.of(submitterRoleId));
+        String rbacAdminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String serviceKey = environment.getProperty("app.integration.service-key");
+
+        // 1. 内网可信接口：无服务密钥头 -> 403；携带正确 X-Audit-Service-Key -> 200 返回精确结构
+        mockMvc.perform(get("/identity/users/sso-mock-teacher")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmTeacherToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/identity/users/sso-mock-teacher")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmTeacherToken)
+                        .header("X-Audit-Service-Key", serviceKey))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value("sso-mock-teacher"))
+                .andExpect(jsonPath("$.no").value("T1001"))
+                .andExpect(jsonPath("$.name").value("张院长"));
+
+        MvcResult authSnapRes = mockMvc.perform(get("/integration/authorities")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmTeacherToken)
+                        .header("X-Audit-Service-Key", serviceKey))
+                .andExpect(status().isOk())
+                .andReturn();
+        List<String> authorities = objectMapper.convertValue(
+                objectMapper.readTree(authSnapRes.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("authorities"),
+                List.class);
+        assertThat(authorities).contains("ROLE_teacher", "CC", "CR", "AV", "copyCourse", "reviewCourse");
+
+        // 2. EXT-03 外部同步幂等审计写入：首次 201 Created，自动提取 courseId/classId；同 requestId 同载荷 200 OK 重放；异载荷 400 拒绝
+        String reqId = "cpm-oral-" + expectedStrategyName() + "-001";
+        String auditPayload = """
+                {
+                  "requestId": "%s",
+                  "type": "score_changed",
+                  "objectType": "oral_record",
+                  "objectId": "cpm-oral_record-610001",
+                  "target": "updateOralRecord",
+                  "before": {"score": 70},
+                  "after": {"score": 88, "courseId": "610001", "classId": "cpm-class-610011"}
+                }
+                """.formatted(reqId);
+
+        MvcResult firstWrite = mockMvc.perform(post("/auth/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmTeacherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(auditPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("score_changed"))
+                .andExpect(jsonPath("$.actor.name").value("张院长"))
+                .andExpect(jsonPath("$.actor.deleted").value(false))
+                .andExpect(jsonPath("$.courseId").value("cpm-course-610001"))
+                .andExpect(jsonPath("$.classId").value("cpm-class-610011"))
+                .andReturn();
+        long createdAuditId = objectMapper.readTree(firstWrite.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .get("id").asLong();
+
+        mockMvc.perform(post("/auth/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmTeacherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(auditPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(createdAuditId));
+
+        String tamperedReplay = auditPayload.replace("88", "99");
+        mockMvc.perform(post("/auth/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmTeacherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(tamperedReplay))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("AUDIT_DUPLICATE_CONFLICT"));
+
+        // 3. 外部审计查询：缺少 AV 权限的会话返回 403；拥有 AV 权限的教师返回扁平分页且含刚才的 70->88 事件
+        mockMvc.perform(get("/auth/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmNoAuditPermToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/auth/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmTeacherToken)
+                        .param("courseId", "cpm-course-610001")
+                        .param("type", "score_changed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(createdAuditId))
+                .andExpect(jsonPath("$.items[0].after.score").value(88));
+
+        // 4. AUD-01 内部管理端 /api/v1/audit-logs 信封分页查询
+        mockMvc.perform(get("/api/v1/audit-logs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + rbacAdminToken)
+                        .param("sourceSystemCode", "course-project-management"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(createdAuditId))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+    }
+
     protected String loginForToken(
             String username,
             String password,

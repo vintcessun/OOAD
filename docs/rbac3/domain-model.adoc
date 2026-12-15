@@ -1,0 +1,165 @@
+= 统一身份与权限中心 · 领域模型说明书（RBAC3）
+:doctype: article
+:lang: zh-CN
+:toc:
+:toc-title: 目录
+:toclevels: 3
+:sectnums:
+:icons: font
+
+版本 1.0 · 2026-12-15 · 厦门大学面向对象分析与设计课程设计（3-1 组）
+
+> 对齐课程项目管理系统 `domain-model` 文档结构与 `uml-class-sequence-diagrams` 绘图规范。
+> 设计顺序：**需求规格 → 领域模型与生命周期状态机 → 多存储数据模型 → 四范式概要与详细设计**。
+> 本文回答“统一身份与 RBAC3 权限治理业务由哪些领域概念、不变量、动作和状态组成”。
+
+---
+
+== 1. 核心建模结论
+
+. **单一权限治理业务域，聚合用于守护一致性边界而非拆碎微服务**：统一身份、组织准入、全局角色继承、RBAC2 约束与会话权限推导同属一个高内聚业务域，部署于单一工程 `rbac-center` 中，拒绝将二十张强关联权限表拆成碎片服务。
+. **RBAC3 = RBAC0（基础授权）+ RBAC1（全局跨系统角色继承 DAG）+ RBAC2（双维度六类参数化约束）**：
+** *角色全局共享、授权按系统隔离*：`Role` 与 `RoleHierarchyGraph` 不绑定单一业务系统，使“学院教学院长 → 课程审核员 / 课程组长 → 任课教师”这类组织职务继承只需定义一次，即可在不同接入系统映射各自的界面能力。
+** *单轨 UI 赋权自动推导 API*：领域模型中不存在独立的“角色-API 直接授权”实体；角色仅绑定业务系统的 `MENU` / `BUTTON` 节点，受保护 `ApiOperation` 的调用资格在领域推导期由 `UI ↔ API` 多对多映射唯一决定。
+. **部门仅承担管理管辖范围与角色准入白名单，不进入核心授权链**：`Department` 的物化路径（如 `/1/2/3/`）用于判定管理员管辖子树，`DepartmentAllowedRole` 限定该部门允许直接指派的角色集合；用户的有效权限仅由其激活角色及继承闭包决定。
+. **会话仅存储“直接指派角色”激活子集，有效角色与有效权限均为实时派生结果**：禁止跳过上级角色单独激活未直接持有的继承子角色；菱形继承中的停用断路、祖先目录/菜单启用链截断以及动态职责分离（DSD）冲突均按实时状态推导，不持久化冗余派生权限副本。
+. **DDD 纯内存聚合与 FullPower 满血领域对象并列对照**：
+** 在 `ddd` 范式中，聚合根（如 `RoleHierarchyGraph`、`UserAccountAggregate`、`UserSessionAggregate`）保持 100% 纯内存计算，不持有任何仓储或网关引用；
+** 在 `fullpower`（满血模型）范式中，领域对象（`FullPowerRoleHierarchy`、`FullPowerRole`、`FullPowerConstraintRule`、`FullPowerUserAccount`、`FullPowerUserSession`、`FullPowerSimulatedSubject`）通过 `private transient` 字段持有按消费方窄化的协作端口，自主完成规则校验与持久化编排，并在从缓存或序列化恢复后通过 `reattachCollaborators(...)` 重新挂载协作者。
+
+---
+
+== 2. 领域概念分组与概念类图
+
+image::diagrams/domain-model-rbac3.png[RBAC3 核心领域模型类图]
+
+可编辑矢量文件：link:diagrams/domain-model-rbac3.svg[domain-model-rbac3.svg]
+
+> 说明：上图严格按 `uml-class-sequence-diagrams` 领域类图规范生成，统一使用 `«Aggregate Root»`、`«Aggregate Entity»`、`«Value Object»`、`«Domain Policy»` 标准构造型（stereotype），省略普通 getter/setter，只保留承载业务不变量的领域行为与真实属性。
+
+=== 2.1 领域对象阅读分组
+
+[cols="1,2,2",options="header"]
+|===
+|对象组（仅阅读分组） |业务责任 |核心领域模型（DDD / FullPower 对照）
+
+|身份、组织与会话组
+|账号口令鉴别与连续失败锁定、跨部门管辖子树与角色准入、按目标系统建立独立会话及在线切换激活角色
+|`UserAccountAggregate` / `FullPowerUserAccount`、`UserSessionAggregate` / `FullPowerUserSession`、`SessionIdentityProjection`、`OperatorContext`
+
+|全局角色与跨系统赋权组
+|全局角色生命周期、有向无环继承图（自环/环路检测、菱形多路径传递闭包、祖先闭包版本推进）、按系统 `ETag` 强并发界面赋权
+|`RoleHierarchyGraph` / `FullPowerRoleHierarchy`、`RoleSystemGrantAggregate` / `FullPowerRole`、`DomainRoleNode`
+
+|RBAC2 多态约束与策略组
+|双维度（`USER_ROLE` / `ROLE_PERMISSION`）× 三语义（基数 / 互斥 / 共现）= 6 类 11 种 `scope` 规则定义校验与运行期开闭原则（OCP）评估，以及授权上界、最后可操作超管、动态会话授权与沙盒模拟策略
+|`ConstraintRuleAggregate` / `FullPowerConstraintRule`、`ConstraintEvaluatorRegistry`、`OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`、`OperableSuperAdminPolicy`、`SessionAuthorizationPolicy`、`AuthorizationSimulationPolicy`
+
+|系统资源与多存储审计组
+|业务系统与六类约束开关、以 `LOGIN` 为根的 UI 资源树、受控 API 操作与映射、关系库同事务权威审计与 MongoDB 分层运行/安全告警日志
+|`SystemSessionPolicyContext` / `FullPowerSystemAuthContext`、`AuthorizationSimulationAggregate` / `FullPowerSimulatedSubject`
+|===
+
+=== 2.2 核心概念多重性速查
+
+[cols="2,1,3",options="header"]
+|===
+|概念关系 |多重性 |业务不变量说明
+
+|`Department` — `Department`（父子） |`0..1 : 0..*` |全局唯一单根部门（`parentId = null`），停用父部门前其子部门必须全部停用
+|`Department` — `UserAccount` |`1 : 0..*` |每名用户同一时刻归属唯一部门；跨部门调动清空原直接角色并撤销全部会话
+|`Department` — `Role`（部门准入） |`0..* : 0..*` |限定非超管管理员可向该部门成员直接指派的角色白名单
+|`UserAccount` — `Role`（直接指派） |`0..* : 0..*` |受 `USER_ROLE` 静态基数、SSD 互斥与 `STATIC_CO` 共现约束保护，持久化关系级 HMAC
+|`Role` — `Role`（全局继承 `senior → junior`） |`0..* : 0..*` |严格有向无环图（DAG）；上级继承下级权限，任一端点停用时该边暂停生效
+|`BusinessSystem` — `SystemConstraintSwitch` |`1 : 6` |每个接入系统固定拥有 6 条约束类别开关
+|`BusinessSystem` — `UiResource` |`1 : 1..*` |每系统以唯一顶层 `LOGIN` 菜单为根；`BUTTON` 只能挂在 `MENU` 下
+|`BusinessSystem` — `ApiOperation` |`1 : 0..*` |同系统内 `operationId` 唯一、`(method, pathTemplate)` 唯一；未登记默认拒绝
+|`UiResource` — `ApiOperation`（映射） |`0..* : 0..*` |仅允许同系统的 `MENU` / `BUTTON` 与 `ApiOperation` 建立多对多映射（禁绑 `DIRECTORY`）
+|`Role` — `UiResource`（按系统直接赋权） |`0..* : 0..*` |受 `ROLE_PERMISSION` 基数、互斥、共现约束与 `If-Match` 乐观并发保护，持久化关系级 HMAC
+|`UserAccount` — `UserSession` |`1 : 0..*` |同一用户可在不同业务系统同时拥有独立会话；改密或停用用户时一键撤销全部会话
+|`UserSession` — `Role`（会话激活） |`0..* : 0..*` |必须为当前用户直接指派启用角色的子集，受 `SESSION_ROLE_COUNT`、`DSD`、`DYNAMIC_CO` 约束
+|`BusinessSystem` — `ConstraintRule` |`1 : 0..*` |同系统内规则 `code` 唯一；启用态规则禁止直接删除，停用删除后编码可复用
+|===
+
+---
+
+== 3. 聚合边界与 RBAC2 六类 11 种约束矩阵
+
+=== 3.1 聚合强一致性边界
+
+[cols="1,2,3",options="header"]
+|===
+|聚合 / 核心领域对象 |包含内部值对象与实体 |强一致性与并发保护责任
+
+|`UserAccountAggregate` / `FullPowerUserAccount`
+|`AccountStatus`、加密身份属性、密码哈希、`tokenVersion`、失败计数与锁定截止时间
+|口令 72 UTF-8 字节守卫、连续 5 次失败独立事务锁定 15 分钟、改密推进 `tokenVersion` 并联动撤销全部会话、单用户赋权按用户行加锁防并发穿透 `SSD`
+
+|`UserSessionAggregate` / `FullPowerUserSession`
+|`SessionStatus`、`activeDirectRoleIds`、`effectiveRoleIds`、`effectiveUiCodes`、`effectiveApiOperationIds`
+|校验激活角色属于直接指派启用角色、校验 `LOGIN` 根入口、评估会话动态约束冲突与在线自救重选、计算有效 UI/API 权限并集
+
+|`RoleHierarchyGraph` / `FullPowerRoleHierarchy`
+|`DomainRoleNode` / `RoleNode`（含 `RoleStatus`、`closureVersion`）、有向继承边集合
+|拒绝自环与有向环（全局图锁防止并发双向加边成环）、停用节点路径截断、菱形多路径溯源、精确计算受影响角色及其全部上级祖先以推进 `closureVersion`
+
+|`RoleSystemGrantAggregate` / `FullPowerRole`
+|目标系统直接勾选 `uiResourceIds`、强版本标签 `ETag`
+|拒绝勾选 `DIRECTORY` 节点、守护内置角色核心自举权限、`If-Match` 防多人覆盖（`412`）、触发角色-权限约束合规核验
+
+|`ConstraintRuleAggregate` / `FullPowerConstraintRule`
+|`ConstraintDimension`、`ConstraintKind`、开放 `scope`、阈值 `[minCount, maxCount]`、角色/UI 成员集合
+|委托多态 `ConstraintEvaluatorRegistry` 校验规则定义合法性、启用前核验全量存量数据合规、守护“先停用后删除”生命周期不变量
+|===
+
+=== 3.2 RBAC2 双维度六类（11 种 `scope`）约束与触发时机总表
+
+[cols="1,1,2,2,2",options="header"]
+|===
+|关系维度 |约束类别 |具体 `scope` |计算对象 |触发检查的写操作与鉴权时机
+
+.3+|`USER_ROLE` +
+（用户-角色）
+|基数 (`CARDINALITY`)
+|`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SESSION_ROLE_COUNT`
+|角色有效持有人数 / 用户在目标系统静态有效角色闭包数 / 单会话激活直接角色数
+.3+|*静态规则*（`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SSD`、`STATIC_CO`）：用户单条增删/整组替换角色、用户恢复/调动/停用、添加/移除角色继承边、角色重开、启用静态约束或重开系统静态约束开关。 +
+*动态规则*（`SESSION_ROLE_COUNT`、`DSD`、`DYNAMIC_CO`）：`POST /auth/login`、`PUT /auth/session/active-roles`，以及每次受保护请求加载会话快照时实时复核（违规则标记 `SESSION_ROLE_CONFLICT`）。
+
+|互斥 (`MUTUAL_EXCLUSION`)
+|`SSD`（静态职责分离）、`DSD`（动态职责分离）
+|用户静态有效角色闭包（`SSD`） / 单次会话有效角色闭包（`DSD`）命中互斥角色集个数 `<= maxCount`
+
+|共现 (`CO_OCCURRENCE`)
+|`STATIC_CO`（静态共现）、`DYNAMIC_CO`（动态共现）
+|命中前提角色时，对应静态/会话有效角色闭包必须包含全部必配目标角色
+
+.3+|`ROLE_PERMISSION` +
+（角色-权限）
+|基数 (`CARDINALITY`)
+|`ROLE_PERMISSION_COUNT`、`PERMISSION_ROLE_COUNT`
+|单启用角色在目标系统有效 UI 权限数 / 单 UI 权限在目标系统被启用角色有效拥有的角色数
+.3+|角色在某系统整组替换直接 UI 授权（`ROLE-02`）、添加/移除全局角色继承边（`ROLE-03`）、角色启用/停用（`ROLE-01`）、启用角色-权限约束规则（`CON-02`）或重新打开系统角色-权限约束类别开关（`ID-01`）。
+
+|互斥 (`MUTUAL_EXCLUSION`)
+|`UI_MUTUAL_EXCLUSION`
+|任意启用角色在目标系统直接或经继承展开的有效 UI 权限集中命中互斥节点数 `<= maxCount`
+
+|共现 (`CO_OCCURRENCE`)
+|`UI_CO_OCCURRENCE`
+|任意启用角色在目标系统有效拥有前提 UI 节点时，必须同时有效拥有全部依赖 UI 节点
+|===
+
+---
+
+== 4. 真实代码生命周期状态机
+
+严格遵循 `uml-class-sequence-diagrams` 状态机规范：**只为源码中真实存在状态枚举或状态字段的领域对象建模生命周期**，状态名称与枚举常量（`AccountStatus`、`RoleStatus`、`SessionStatus`、`ConstraintRuleEntity.status`）严格一致；可逆启停状态不虚构终态，不可逆撤销/删除迁移明确标注业务守卫条件。
+
+image::diagrams/state-machines-rbac3.png[RBAC3 核心领域对象生命周期状态机]
+
+可编辑矢量文件：link:diagrams/state-machines-rbac3.svg[state-machines-rbac3.svg]
+
+* *用户账号状态（`AccountStatus`：`ACTIVE` / `DISABLED` / `SUSPENDED` / `DELETED`，附 `lockedUntil` 锁定期守卫）*：新建用户进入 `ACTIVE`；连续 5 次密码错误写入 `lockedUntil`（15 分钟内拒绝登录），锁定期满或成功登录清零计数；`ACTIVE` 与 `DISABLED` / `SUSPENDED` 可在满足最后可操作超级管理员与最少角色持有人数守卫下可逆切换；`deleteUser` 进入不可逆逻辑删除终态 `DELETED`（同步撤销全部会话并递增 `tokenVersion`）。
+* *全局角色与约束规则状态（`RoleStatus` / `ConstraintTargetStatus`：`ENABLED` / `DISABLED`）*：启用与停用为可逆状态切换（内置角色禁停，重开角色与重开静态约束须通过存量合规守卫 `[existingDataCompliant]`）；仅在 `DISABLED` 且满足无外部关联守卫时，`deleteDisabledRule` / `deleteRole` 物理移除对象进入终态 `[*]`。
+* *单系统登录会话状态（`SessionStatus`：`ACTIVE` / `REVOKED`，附查询期动态冲突与过期判定）*：登录通过动态约束守卫后创建 `ACTIVE` 会话；若运行期管理员新增动态约束导致当前激活集违规，会话派生出动态冲突子态（普通接口返回 `403 SESSION_ROLE_CONFLICT`），用户可通过 `replaceSessionActiveRoles [validSubset]` 在线恢复正常，或因 `logout`、`changeMyPassword`、用户停用/调动迁移至不可逆终态 `REVOKED`。

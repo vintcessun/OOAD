@@ -5,8 +5,8 @@
 :sectnums:
 :icons: font
 :source-highlighter: highlight.js
-:revnumber: v2.3
-:revdate: 2026-12-14
+:revnumber: v2.4
+:revdate: 2026-12-15
 
 == 交付定位与审查范围总览
 
@@ -75,7 +75,7 @@
 `com.xmu.rbac3.api.authz.AuthorizationSimulationController` +
 `com.xmu.rbac3.api.common.ExternalAuthExceptionAdvice` +
 `com.xmu.rbac3.api.log.SystemAndAuditLogController`
-|`/auth/*` 与 `/.well-known/jwks.json` 由独立的 `ExternalAuthExceptionAdvice` 守护顶层无包裹扁平契约，字节级兼容 `course-project-management`；`AUTHZ-01` 模拟鉴权检查（`/api/v1/authorization/evaluations`）与五步路径解释（`/api/v1/authorization/explanations`）零控制耦合物理拆离；`/api/v1/system-logs` 包装为 `AdminEnvelope` 分页查询 `Spring Data MongoDB`。
+|`/auth/*`、`/.well-known/jwks.json`、`/identity/users/{userId}` 与 `/integration/authorities` 由独立的 `ExternalAuthExceptionAdvice` 守护顶层无包裹扁平契约，含按 `requestId` 幂等的 `POST/GET /auth/audit-logs`，字节级兼容 `course-project-management`；`AUTHZ-01` 模拟鉴权检查（`/api/v1/authorization/evaluations`）与五步路径解释（`/api/v1/authorization/explanations`）零控制耦合物理拆离；`/api/v1/audit-logs` 与 `/api/v1/system-logs` 包装为 `AdminEnvelope` 分页查询。
 
 |`FullPower` 专属 WebFlux 函数式路由与处理器
 |`com.xmu.rbac3.api.reactive.FullPowerReactiveRouterConfig` +
@@ -87,7 +87,7 @@
 `ConstraintManagementUseCase` / `ConstraintRuleEngine` +
 `IdentitySessionUseCase` / `ExternalDirectoryUseCase` +
 `AuthzSnapshotCachePort` / `SessionAuthzSnapshotPort` +
-`service.port.log.GrantMutation` / `PreserveOperableSuperAdmin` / `MutationAuditRecorder`
+`service.port.log.AuditLogPort` / `GrantMutation` / `PreserveOperableSuperAdmin` / `MutationAuditRecorder`
 |① `service.port..` 100% 纯接口、纯记录与声明式业务注解（零 Spring 组件注解、零 HTTP 状态码）；② 全部公开用例、内部窄端口与切面注解零 `boolean` 控制耦合（红线 1）；③ 业务写服务仅依赖 `service.port.log.*`，零 `infrastructure.aop` 反向耦合。
 
 |100% 纯 JDK 共享领域算法、多态约束引擎与策略（`service.shared`）
@@ -144,7 +144,7 @@
 ** `rbac-center/src/main/resources/db/migration/V1__rbac3_baseline_schema.sql` 与 `schema.sql`（完整 20 张表、26 条外键及检查约束，配合 `${SPRING_SQL_INIT_MODE:always}` 同时兼容生产 Flyway 迁移与零 `DataSource` 的 WebFlux+R2DBC / H2 契约测试）；
 ** `Rbac3BootstrapDataInitializer`（初始化 `rbac-center` 与 `course-project-management` 双系统、菱形继承 DAG、DSD 动态职责分离规则及 4 名完整加密签名的演示账号）；
 ** `infrastructure.persistence.adapter.shared` 按单一内聚职责拆分为 4 个聚焦组件：`HmacIntegrityPersistenceSupport`（三表行级验签与签名）、`RbacSnapshotPersistenceLoader`（100% 纯数据快照读取与闭包版本推进，零约束引擎、零缓存适配器、零业务裁决异常）、`AfterCommitCacheEvictionSupport`（分离单键淘汰与整区清空）、`TransactionalAuditPersistenceSupport`（同事务写 `sys_audit_log` 与提交后异步投影 MongoDB）；
-** `infrastructure.security` 独立承载外层认证与会话快照协调：`ServletJwtApiGateFilter`（直接复用快照 `effectiveRoleIds()`，消除每请求全表扫 `sys_role`）、`ScopedSessionAuthzResolver`（MVC 会话缓存与 `SessionAuthorizationPolicy` 协调）、`ReactiveSessionAuthzResolver`（WebFlux 会话缓存与纯策略协调）；
+** `infrastructure.security` 与 `infrastructure.integration` 独立承载外层认证、会话快照协调与课程中心网关代理：`ServletJwtApiGateFilter`（直接复用快照 `effectiveRoleIds()`，消除每请求全表扫 `sys_role`）、`CourseIntegrationProxyFilter`（加载 `course-integration-routes.tsv` 80 条固定课程路由执行前置操作鉴权并剥离客户端伪造密钥头）、`ScopedSessionAuthzResolver`（MVC 会话缓存与 `SessionAuthorizationPolicy` 协调）、`ReactiveSessionAuthzResolver`（WebFlux 会话缓存与纯策略协调）；
 ** `Rs256JwtTokenAdapter`：支持持久 PKCS#8/X.509 PEM 密钥对加载（代码默认 `allowEphemeralKey=false` 生产缺失即快速失败）、`previous-public-keys` 按 Header `kid` 平滑轮换验签与多公钥 JWKS 发布，以及显式演示模式下的公钥 SHA-256 指纹 `kid` 绑定；
 ** `SharedDomainPolicyConfig` 与 `BackendParadigmCompositionConfig`：在组合根集中装配跨范式纯领域策略与 4 个范式/运行时切片。
 * **密码学与三表 `HMAC-SHA256` 防篡改（成绩办法 V8 第 2 条）**：
@@ -176,7 +176,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\mvnw.cmd -pl rbac-center test
 ----
 
-自动化测试套件清单（全部连接真实 TCP 协议嵌入式 MongoDB 与真实 RESP 协议 Redis Server，共 34 项测试）：
+自动化测试套件清单（全部连接真实 TCP 协议嵌入式 MongoDB 与真实 RESP 协议 Redis Server，覆盖三范式等价、课程中心幂等审计集成、WebFlux+R2DBC、OCP、并发防写偏斜与 ArchUnit 红线）：
 
 1. `StructuredEquivalenceContractTest`：`structured` 范式全链路契约验证；
 2. `DddEquivalenceContractTest`：`ddd` 范式全链路契约验证（与 `structured`、`fullpower` 共享同一契约断言基类 `AbstractThreeParadigmEquivalenceContractTest`）；

@@ -26,7 +26,7 @@ async function login() {
     <section class="login-brand" aria-label="统一权限中心">
       <div class="login-wordmark"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span> 统一权限中心</div>
       <div class="login-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><span></span><b></b><i></i></div>
-      <span class="login-model">RBAC1</span>
+      <span class="login-model">RBAC3</span>
     </section>
     <section class="login-content">
       <form class="login-form" @submit.prevent="login">
@@ -36,7 +36,7 @@ async function login() {
         <label for="username">账号</label>
         <input id="username" v-model="username" autocomplete="username" maxlength="128" placeholder="输入登录账号" required />
         <label for="password">密码</label>
-        <input id="password" v-model="password" type="password" autocomplete="current-password" maxlength="256" placeholder="输入密码" required />
+        <input id="password" v-model="password" type="password" autocomplete="current-password" maxlength="64" placeholder="输入密码" required />
         <p v-if="error" class="field-error" role="alert">{{ error }}</p>
         <NButton type="primary" size="large" attr-type="submit" block :loading="busy">{{ busy ? '登录中…' : '登录' }}</NButton>
       </form>

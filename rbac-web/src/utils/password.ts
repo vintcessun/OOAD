@@ -1,5 +1,10 @@
-/** 与后端 AuthenticationService.meetsPolicy 相同的口令策略，只用于提前提示；以后端校验为准。 */
-export function meetsPolicy(pw: string | null | undefined): boolean {
-  if (!pw || pw.length < 8) return false
-  return /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)
+/** 前端口令复杂度即时校验辅助（与后端密码规则对齐），最终以服务端校验为准。 */
+export function meetsPolicy(password: string | null | undefined): boolean {
+  if (!password || password.length < 8) return false
+  return (
+    /[A-Z]/.test(password) &&
+    /[a-z]/.test(password) &&
+    /\d/.test(password) &&
+    /[^A-Za-z0-9]/.test(password)
+  )
 }

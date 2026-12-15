@@ -9,11 +9,11 @@
 :icons: font
 :source-highlighter: rouge
 
-版本 2.0（对齐成绩办法 V8 MongoDB/Spring Cache/R2DBC、course-project-mgt 源码契约与分级锁决议） · 2026-12-08 · 课程设计 3-1 组
+版本 2.1（对齐需求规格 v5.0、详细设计 v1.0、course-project-mgt 源码契约与多存储 ER 图集） · 2026-12-15 · 课程设计 3-1 组
 
 == 1. 文档定位与最终决议
 
-本文档在《RBAC3 权限管理系统·第二次检查后数据库 ER 图》（18 表基线）与 12-04 v1.0 决议基础上，结合《统一身份与权限中心需求规格说明书（RBAC3）v4.0》、《面向对象分析与设计课程成绩计算办法 V8》（`OOAD_Grading_2026(8).pdf`）及 `course-project-mgt` 真实源码联调契约，冻结编码阶段采用的完整多存储物理与逻辑结构。
+本文档结合 link:requirements.adoc[统一身份与权限中心需求规格说明书（RBAC3）v5.0]、link:overview-design.adoc[概要设计说明书 v3.0] 及 `course-project-mgt` 真实源码联调契约，冻结编码阶段采用的完整多存储物理与逻辑结构。
 
 **最终存储架构由三部分协同组成：**
 
@@ -617,213 +617,16 @@ rbac:authz:v2:{systemCode}:{sessionId}:{tokenVersion}:{sessionVersion}:{systemGr
 |锁目标 `sys_session` 行并校验 `session.version`
 |消除同一会话并发切换竞态
 
-|全局继承边增删、系统级静态/角色权限约束启用收紧、角色启停删除、`checkLastAdmin = true` 超管缩权
+|全局继承边增删、系统级静态/角色权限约束启用收紧、角色启停删除、`@PreserveOperableSuperAdmin` 超管缩权
 |固定顺序：① `SELECT version FROM sys_grant_version WHERE id = 1 FOR UPDATE` → ② 按主键升序锁目标行 → ③ 重读图/闭包校验 → ④ 写入并重算 `HMAC` → ⑤ 同事务写 `sys_audit_log`
 |可证明消除全局双向加边成环（`A->B` vs `B->A`）与并发停用最后两名 `SUPER_ADMIN` 写偏斜，且无死锁
 |===
 
-== 9. 最终关系数据库 ER 图（20 表完整摘要）
+== 9. 最终多存储关系数据库 ER 图（20 张关系表 + MongoDB 3 集合 + Redis 键空间）
 
-[plantuml]
-....
-@startuml
-hide methods
-hide stereotypes
-skinparam linetype ortho
+image::diagrams/database-er-rbac3.png[RBAC3 20 表关系数据库与多存储 ER 总览图,width=940]
 
-entity sys_system {
-  * id : BIGINT <<PK>>
-  --
-  code : VARCHAR <<UQ>>
-  status : VARCHAR
-  system_grant_version : BIGINT
-  version : BIGINT
-}
-entity sys_system_constraint_switch {
-  * system_id : BIGINT <<PK,FK>>
-  * category : VARCHAR <<PK>>
-  --
-  enabled : BOOLEAN
-  version : BIGINT
-}
-entity sys_department {
-  * id : BIGINT <<PK>>
-  --
-  parent_id : BIGINT <<FK>>
-  code : VARCHAR <<UQ>>
-  path : VARCHAR
-  status : VARCHAR
-  version : BIGINT
-}
-entity sys_user {
-  * id : BIGINT <<PK>>
-  --
-  subject : VARCHAR <<UQ>>
-  username : VARCHAR <<UQ>>
-  password_hash : VARCHAR
-  name_ciphertext : VARCHAR
-  phone_ciphertext : VARCHAR
-  department_id : BIGINT <<FK>>
-  token_version : BIGINT
-  user_role_version : BIGINT
-  integrity_mac : CHAR(64)
-  version : BIGINT
-}
-entity sys_department_allowed_role {
-  * id : BIGINT <<PK>>
-  --
-  department_id : BIGINT <<FK>>
-  role_id : BIGINT <<FK>>
-}
-entity sys_user_role {
-  * id : BIGINT <<PK>>
-  --
-  user_id : BIGINT <<FK>>
-  role_id : BIGINT <<FK>>
-  assigned_by : BIGINT <<FK>>
-  integrity_mac : CHAR(64)
-}
-entity sys_role {
-  * id : BIGINT <<PK>>
-  --
-  code : VARCHAR <<UQ>>
-  status : VARCHAR
-  builtin : BOOLEAN
-  closure_version : BIGINT
-  version : BIGINT
-}
-entity sys_role_hierarchy {
-  * senior_role_id : BIGINT <<PK,FK>>
-  * junior_role_id : BIGINT <<PK,FK>>
-}
-entity sys_role_ui_resource {
-  * system_id : BIGINT <<PK,FK>>
-  * role_id : BIGINT <<PK,FK>>
-  * ui_resource_id : BIGINT <<PK,FK>>
-  --
-  integrity_mac : CHAR(64)
-}
-entity sys_constraint_rule {
-  * id : BIGINT <<PK>>
-  --
-  system_id : BIGINT <<FK>>
-  code : VARCHAR
-  dimension : VARCHAR
-  kind : VARCHAR
-  scope : VARCHAR
-  min_count : INTEGER
-  max_count : INTEGER
-  status : VARCHAR
-  version : BIGINT
-}
-entity sys_constraint_role_member {
-  * constraint_id : BIGINT <<PK,FK>>
-  * role_id : BIGINT <<PK,FK>>
-  --
-  member_role : VARCHAR
-}
-entity sys_constraint_ui_member {
-  * constraint_id : BIGINT <<PK,FK>>
-  * ui_resource_id : BIGINT <<PK,FK>>
-  --
-  system_id : BIGINT
-  member_role : VARCHAR
-}
-entity sys_session {
-  * id : BIGINT <<PK>>
-  --
-  user_id : BIGINT <<FK>>
-  system_id : BIGINT <<FK>>
-  status : VARCHAR
-  expires_at : TIMESTAMP
-  version : BIGINT
-}
-entity sys_session_active_role {
-  * session_id : BIGINT <<PK,FK>>
-  * role_id : BIGINT <<PK,FK>>
-}
-entity sys_ui_resource {
-  * id : BIGINT <<PK>>
-  --
-  system_id : BIGINT <<FK>>
-  parent_id : BIGINT <<FK>>
-  type : VARCHAR
-  code : VARCHAR
-  label_zh : VARCHAR
-  status : VARCHAR
-  protected_core : BOOLEAN
-  version : BIGINT
-}
-entity sys_api_operation {
-  * id : BIGINT <<PK>>
-  --
-  system_id : BIGINT <<FK>>
-  operation_id : VARCHAR
-  method : VARCHAR
-  path_template : VARCHAR
-  access_policy : VARCHAR
-  enabled : BOOLEAN
-  protected_core : BOOLEAN
-  version : BIGINT
-}
-entity sys_ui_api_mapping {
-  * system_id : BIGINT <<PK,FK>>
-  * ui_resource_id : BIGINT <<PK,FK>>
-  * api_operation_id : BIGINT <<PK,FK>>
-}
-entity sys_token_revocation {
-  * jti : VARCHAR <<PK>>
-  --
-  subject : VARCHAR
-  expires_at : TIMESTAMP
-}
-entity sys_grant_version {
-  * id : SMALLINT <<PK>>
-  --
-  version : BIGINT
-}
-entity sys_audit_log {
-  * id : BIGINT <<PK>>
-  --
-  request_id : VARCHAR <<UQ>>
-  source_system_code : VARCHAR
-  actor_id : BIGINT
-  event_type : VARCHAR
-  term_id : VARCHAR
-  course_id : VARCHAR
-  class_id : VARCHAR
-  result : VARCHAR
-  occurred_at : TIMESTAMP
-}
-
-sys_system ||--o{ sys_system_constraint_switch
-sys_department ||--o{ sys_department : parent
-sys_department ||--o{ sys_user
-sys_department ||--o{ sys_department_allowed_role
-sys_role ||--o{ sys_department_allowed_role
-sys_user ||--o{ sys_user_role
-sys_role ||--o{ sys_user_role
-sys_role ||--o{ sys_role_hierarchy : senior
-sys_role ||--o{ sys_role_hierarchy : junior
-sys_role ||--o{ sys_role_ui_resource
-sys_ui_resource ||--o{ sys_role_ui_resource
-sys_system ||--o{ sys_role_ui_resource
-sys_system ||--o{ sys_constraint_rule
-sys_constraint_rule ||--o{ sys_constraint_role_member
-sys_role ||--o{ sys_constraint_role_member
-sys_constraint_rule ||--o{ sys_constraint_ui_member
-sys_ui_resource ||--o{ sys_constraint_ui_member
-sys_user ||--o{ sys_session
-sys_system ||--o{ sys_session
-sys_session ||--o{ sys_session_active_role
-sys_role ||--o{ sys_session_active_role
-sys_system ||--o{ sys_ui_resource
-sys_ui_resource ||--o{ sys_ui_resource : parent
-sys_system ||--o{ sys_api_operation
-sys_ui_resource ||--o{ sys_ui_api_mapping
-sys_api_operation ||--o{ sys_ui_api_mapping
-@enduml
-....
+*矢量图源与高清文件*：link:diagrams/database-er-rbac3.svg[database-er-rbac3.svg] · link:diagrams/database-er-rbac3.png[database-er-rbac3.png]
 
 == 10. 数据库与存储冻结结论
 

@@ -42,6 +42,10 @@ app:
   backend-strategy: ${APP_BACKEND_STRATEGY:structured}
   bootstrap:
     enabled: ${APP_BOOTSTRAP_ENABLED:true}
+  integration:
+    service-key: ${AUDIT_SERVICE_KEY:rbac3-local-integration-service-key}
+  course:
+    upstream: ${COURSE_UPSTREAM:}
   crypto:
     bcrypt-strength: 10
     pii-key-version: aes-v1

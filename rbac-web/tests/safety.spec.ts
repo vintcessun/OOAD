@@ -1,19 +1,23 @@
-import { it, expect, vi, afterEach } from 'vitest'
-import { environment } from '../e2e/environment'
+import { it, expect } from 'vitest'
 import { splitPermissionCode, toInstant } from '@/utils/format'
-afterEach(() => vi.unstubAllEnvs())
-it('E2E 未知模块与非专用数据库/Redis 均拒绝，不能指定既有库', () => {
-  vi.stubEnv('E2E_MODULE', 'rbac-structured'); vi.stubEnv('E2E_DB_HOST', '127.0.0.1'); vi.stubEnv('E2E_DB_PORT', '13306'); vi.stubEnv('E2E_REDIS_HOST', '127.0.0.1'); vi.stubEnv('E2E_REDIS_PORT', '16379'); vi.stubEnv('E2E_DB', '')
-  expect(environment().apiPort).toBe(18081)
-  vi.stubEnv('E2E_MODULE', 'rbac-ddd'); expect(environment().apiPort).toBe(18082)
-  vi.stubEnv('E2E_MODULE', 'unknown'); expect(environment).toThrow('未知')
-  vi.stubEnv('E2E_MODULE', 'rbac-ddd'); vi.stubEnv('E2E_DB_HOST', 'prod'); expect(environment).toThrow('专用 MySQL')
-  vi.stubEnv('E2E_DB_HOST', '127.0.0.1'); vi.stubEnv('E2E_DB_PORT', '3306'); expect(environment).toThrow('专用 MySQL')
-  vi.stubEnv('E2E_DB_PORT', '13306'); vi.stubEnv('E2E_DB', 'production'); expect(environment).toThrow('既有测试库')
-  vi.stubEnv('E2E_DB', ''); vi.stubEnv('E2E_REDIS_PORT', '6379'); expect(environment).toThrow('Redis')
-})
-it('保留权限码展示，审计日期必须带 UTC 时区', () => {
+import { isFullPowerReactiveRoute, resolveBackendTarget } from '@/utils/reactiveProxyRoutes'
+
+it('保留权限码分段解析，审计日期必须转换为带 UTC 时区的 ISO-8601', () => {
   expect(splitPermissionCode('a:b:c')).toEqual(['a', 'b', 'c'])
-  expect(toInstant('')).toBeUndefined(); expect(toInstant('2026-01-01T01:00:00+08:00')).toBe('2025-12-31T17:00:00.000Z')
+  expect(toInstant('')).toBeUndefined()
+  expect(toInstant('2026-01-01T01:00:00+08:00')).toBe('2025-12-31T17:00:00.000Z')
   expect(() => toInstant('invalid')).toThrow()
+})
+
+it('FullPower 双平面代理仅将 9 个高频只读业务接口与 JWKS 分流至 WebFlux 平面', () => {
+  const mvc = 'http://localhost:8081'
+  const wf = 'http://localhost:8082'
+  expect(isFullPowerReactiveRoute('GET', '/auth/me')).toBe(true)
+  expect(isFullPowerReactiveRoute('GET', '/auth/api-permissions/CV')).toBe(true)
+  expect(isFullPowerReactiveRoute('GET', '/auth/session/active-roles')).toBe(true)
+  expect(isFullPowerReactiveRoute('PUT', '/auth/session/active-roles')).toBe(false)
+  expect(isFullPowerReactiveRoute('POST', '/api/v1/authorization/evaluations')).toBe(true)
+  expect(isFullPowerReactiveRoute('POST', '/api/v1/authorization/explanations')).toBe(false)
+  expect(resolveBackendTarget('GET', '/auth/departments?page=1', mvc, wf)).toBe(wf)
+  expect(resolveBackendTarget('POST', '/auth/login', mvc, wf)).toBe(mvc)
 })

@@ -46,8 +46,7 @@ export default defineConfig({
     testTimeout: 30_000,
     coverage: {
       provider: 'v8',
-      // 单测覆盖逻辑层（请求与错误处理、登录与权限状态、路由、指令、格式化）；
-      // 页面由 Playwright 端到端测试连真实后端覆盖（e2e/），见 docs/test-plan.adoc
+      // 单测覆盖核心前端协议、状态、路由守卫、权限指令、双平面代理与两条代表业务链路（见 docs/rbac3/test-cases.adoc）
       include: ['src/{api,stores,router,utils,directives}/**/*.ts'],
       reporter: ['text-summary', 'html', 'lcov'],
       thresholds: { lines: 85, branches: 80 },

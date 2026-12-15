@@ -63,6 +63,7 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
     private final SessionAuthzSnapshotPort sessionAuthzSnapshotPort;
     private final ObjectMapper objectMapper;
     private final ToIntFunction<BusinessErrorCode> errorStatusResolver;
+    private final String integrationServiceKey;
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
     /**
@@ -80,6 +81,7 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
      * @param sessionAuthzSnapshotPort 作用域会话快照与委派上界解析端口
      * @param objectMapper             JSON 序列化器
      * @param errorStatusResolver      业务错误码到 HTTP 状态码的解析函数
+     * @param integrationServiceKey    内网服务间可信鉴权密钥（为空时拒绝所有 {@code /identity/*} 与 {@code /integration/*} 调用）
      */
     public ServletJwtApiGateFilter(
             JwtTokenPort jwtTokenPort,
@@ -91,7 +93,8 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
             HmacIntegrityPersistenceSupport hmacSupport,
             SessionAuthzSnapshotPort sessionAuthzSnapshotPort,
             ObjectMapper objectMapper,
-            ToIntFunction<BusinessErrorCode> errorStatusResolver) {
+            ToIntFunction<BusinessErrorCode> errorStatusResolver,
+            String integrationServiceKey) {
         this.jwtTokenPort = jwtTokenPort;
         this.tokenRevocationRepo = tokenRevocationRepo;
         this.userRepo = userRepo;
@@ -102,6 +105,7 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
         this.sessionAuthzSnapshotPort = sessionAuthzSnapshotPort;
         this.objectMapper = objectMapper;
         this.errorStatusResolver = errorStatusResolver;
+        this.integrationServiceKey = integrationServiceKey == null ? "" : integrationServiceKey.trim();
     }
 
     /**
@@ -167,7 +171,7 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
             CachedSessionAuthzSnapshot snapshot = sessionAuthzSnapshotPort.loadOrComputeSessionSnapshot(
                     claims.sessionId(), claims.audienceSystemCode());
 
-            enforceRegisteredRouteAccess(request.getMethod(), normalizedPath, claims.audienceSystemCode(), snapshot);
+            enforceRegisteredRouteAccess(request, request.getMethod(), normalizedPath, claims.audienceSystemCode(), snapshot);
 
             DepartmentEntity dept = departmentRepo.findById(userEntity.getDepartmentId())
                     .orElseThrow(() -> new BusinessException(BusinessErrorCode.DEPARTMENT_NOT_FOUND, "归属部门不存在"));
@@ -269,10 +273,15 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
      * @param snapshot           当前会话一致性授权快照
      */
     private void enforceRegisteredRouteAccess(
+            HttpServletRequest request,
             String httpMethod,
             String normalizedPath,
             String audienceSystemCode,
             CachedSessionAuthzSnapshot snapshot) {
+        if (normalizedPath.startsWith("/identity/") || normalizedPath.startsWith("/integration/")) {
+            requireTrustedServiceKey(request);
+            return;
+        }
         if (isSelfServiceAuthenticatedRoute(httpMethod, normalizedPath)) {
             return;
         }
@@ -281,8 +290,19 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
                     BusinessErrorCode.SESSION_ROLE_CONFLICT,
                     "当前会话激活角色组合触发动态约束冲突，请重新选择激活角色: " + String.join("; ", snapshot.conflictReasons()));
         }
+        if ("POST".equalsIgnoreCase(httpMethod) && "/auth/audit-logs".equals(normalizedPath)) {
+            return;
+        }
+        if ("GET".equalsIgnoreCase(httpMethod) && "/auth/audit-logs".equals(normalizedPath)) {
+            if (!snapshot.effectiveApiOperationIds().contains("AV")
+                    && !snapshot.effectiveUiCodes().contains("MONGO_LOG_VIEW")) {
+                throw new BusinessException(BusinessErrorCode.FORBIDDEN, "缺少审计日志查看（AV）权限");
+            }
+            return;
+        }
         if (normalizedPath.startsWith("/auth/departments") || normalizedPath.startsWith("/auth/users/")) {
             if (!snapshot.effectiveApiOperationIds().contains("UL")
+                    && !snapshot.effectiveApiOperationIds().contains("TEC")
                     && !snapshot.effectiveUiCodes().contains("USER_VIEW")) {
                 throw new BusinessException(BusinessErrorCode.FORBIDDEN, "缺少组织目录与用户查询（UL）权限");
             }
@@ -337,5 +357,23 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
         }
         return ("GET".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))
                 && "/auth/session/active-roles".equals(path);
+    }
+
+    /**
+     * 常数时间核验内网服务间请求携带的 {@code X-Audit-Service-Key} 或 {@code X-Internal-Service-Key}，缺失或失配一律 {@code 403} 拒绝。
+     */
+    private void requireTrustedServiceKey(HttpServletRequest request) {
+        if (integrationServiceKey.isEmpty()) {
+            throw new BusinessException(BusinessErrorCode.FORBIDDEN, "未启用内网服务间可信密钥，拒绝内部解析接口访问");
+        }
+        String candidate = request.getHeader("X-Audit-Service-Key");
+        if (candidate == null || candidate.isBlank()) {
+            candidate = request.getHeader("X-Internal-Service-Key");
+        }
+        if (candidate == null || !java.security.MessageDigest.isEqual(
+                integrationServiceKey.getBytes(StandardCharsets.UTF_8),
+                candidate.trim().getBytes(StandardCharsets.UTF_8))) {
+            throw new BusinessException(BusinessErrorCode.FORBIDDEN, "服务间鉴权密钥缺失或无效");
+        }
     }
 }

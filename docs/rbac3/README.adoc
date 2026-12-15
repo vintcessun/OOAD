@@ -1,55 +1,67 @@
-= 第三阶段（RBAC3）文档索引与架构冻结基线（对齐成绩办法 V8 与 course-project-mgt）
+= 第三阶段（RBAC3）设计文档集索引（对齐课程管理中心文档规范与成绩办法 V8）
 :lang: zh-CN
-:toc:
+:toc: left
 :toc-title: 目录
 :toclevels: 2
 :sectnums:
+:icons: font
 
-更新日期：2026-12-08（对齐 `OOAD_Grading_2026(8).pdf` 七项硬指标、`course-project-mgt` 真实源码契约与评审决议冻结版） · 厦门大学面向对象分析与设计课程设计（3-1 组）
+更新日期：2026-12-15（按 `course-project-mgt` 文档规范完成需求/领域模型/概要设计/详细设计分离，修复全部公式字符渲染问题，配套代码锚定 SVG+PNG 设计图集） · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
-== 冻结版核心文档套件（五件套）
+== 核心文档套件总览
 
-[cols="1,1,3",options="header"]
+[cols="1,1,4",options="header"]
 |===
-|文档 |当前冻结版本 |定位与核心内容
+|文档 |当前版本 |职责边界与核心内容
 
 |link:requirements.adoc[requirements.adoc]
-|v4.0（2026-12-08）
-|权威需求规格基线：26 项外部可观测功能需求（新增 `LOG-01` MongoDB 日志中心）+ 6 项非功能需求（共 32 项稳定需求 ID），完整对齐成绩办法 V8 七项强制要求与 `course-project-mgt` 外部契约。
+|v5.0（2026-12-15）
+|**纯业务需求规格说明书**：对标 `course-project-mgt/docs/requirements.md` 规范，严格陈述系统外部可观测业务行为与验收标准，零物理表名/加密底层细节越界；完整冻结 **30 项功能需求 + 6 项非功能需求（共 36 项稳定需求 ID）**。
+
+|link:domain-model.adoc[domain-model.adoc]
+|v1.0（2026-12-15）
+|**概念领域模型与状态机说明**：对标 `course-project-mgt/docs/domain-model.md`，定义 RBAC0/1/2 核心领域概念、关联多重性、DDD 纯聚合与 FullPower 满血聚合边界、双维度六类（11 种作用域）约束矩阵及真实生命周期状态机（配 `diagrams/domain-model-rbac3.*`、`diagrams/state-machines-rbac3.*`）。
 
 |link:overview-design.adoc[overview-design.adoc]
-|v2.0（2026-12-08）
-|权威概要设计基线：统一 `structured` / `ddd` / `fullpower`（满血模型）三套后端与 `fullpower` 专属 9 个 WebFlux+R2DBC 高频只读端点、四维范式对比、OCP `ConstraintEvaluatorRegistry`、三级作用域并发锁、Spring Cache + 角色闭包增量失效、Spring Data MongoDB 日志架构与 A01–A12 冻结清单。
+|v3.0（2026-12-15）
+|**概要设计说明书**：聚焦六边形总体架构、四维设计范式（`structured` / `ddd` / `fullpower` / `fullpower WebFlux+R2DBC`）对比、真实 `com.xmu.rbac3` 包结构与 ArchUnit 红线、内外双层 HTTP 契约与课程项目管理系统集成架构、多存储与三级并发/增量缓存总体策略（配 `diagrams/package-architecture-rbac3.*`）。
+
+|link:detailed-design.adoc[detailed-design.adoc]
+|v1.0（2026-12-15）
+|**详细设计说明书**：100% 锚定 `rbac-center` 真实 Java 类与方法签名，涵盖 `Spring Security` 粗粒度守门与 `Service/Domain` 细粒度鉴权分工、OCP 多态 `ConstraintEvaluatorRegistry` 类图、三范式角色继承类图与顺序图、9 项高频只读 API 函数式响应式（WebFlux + R2DBC）详细机制及课程系统幂等审计联调顺序图。
 
 |link:database-rbac3-final.adoc[database-rbac3-final.adoc]
-|v2.0（2026-12-08）
-|多存储最终物理与逻辑决议：**20 张权威关系表（26 条逻辑外键）** + **3 个 MongoDB 日志集合** + **Redis（Spring Cache + 作用域快照）键空间**，含 `sys_audit_log` 外部 `term_id`/`course_id`/`class_id` 扩展与三表 `HMAC-SHA256` 规范。
+|v2.1（2026-12-15）
+|**数据库与多存储物理设计说明**：权威关系数据库 **20 张表（26 条外键）** + **MongoDB 3 个日志集合** + **Redis 双层缓存键空间**，含 `sys_audit_log` 课程上下文列、三表 `HMAC-SHA256` 规范与渲染好的多存储 ER 图（配 `diagrams/database-er-rbac3.*`）。
 
 |link:design-examples.adoc[design-examples.adoc]
-|v2.0（2026-12-08）
-|编码与审查一页核对正反例集（10 组）：覆盖外部无包裹契约、OCP 策略注册表、BCrypt 72 字节 + AES-GCM + 三表 HMAC、消除控制耦合、AOP `@Order`、三级并发锁、Spring Cache 增量失效、MongoDB 脱敏日志、FullPower 端口注入与 `reattachCollaborators`、满血专属 WebFlux+R2DBC。
+|v3.0（2026-12-15）
+|**核心设计正反例精要（8 组）**：凝练最具代表性的 8 组正反例，首组专项回答“`Spring Security` 统一粗粒度入口鉴权 vs `Controller` 纯协议适配 vs `Service/Domain` 细粒度范围与不变量鉴权”职责边界。
+
+|link:test-cases.adoc[test-cases.adoc]
+|v1.0（2026-12-15）
+|**需求-测试追踪矩阵与等价类边界值说明**：覆盖全部 **36 项稳定需求 ID** 的正常有效等价类、异常无效等价类、边界值分析及前后端自动化测试方法映射。
 
 |link:openapi-rbac3.yaml[openapi-rbac3.yaml]
 |v2.0.0（OpenAPI 3.1.0）
-|可直接驱动前后端与契约测试开发的权威接口定义（54 条路径、73 个 HTTP 操作、29 个 Schema），外部 `/auth/*` 与 `course-project-mgt` `@HttpExchange` record 字节级对齐。
+|**唯一 HTTP 接口契约事实来源**：完整覆盖外部接入契约 `/auth/*`（字节级兼容 `course-project-management`）与内部管理后台契约 `/api/v1/*`。
 
 |link:showcase-review-guide.adoc[showcase-review-guide.adoc]
-|v2.3（2026-12-14）
-|两条非 MVP 代表全栈链路（前端 `rbac-web` -> `CloneFactory` API -> `structured` / `ddd` / `fullpower` / `WebFlux+R2DBC` -> `Spring Cache` + 作用域 Redis -> 20 表关系库 + 3 集合 MongoDB）的人工代码审查走查指南与双平面一键验证命令。
+|v2.4（2026-12-15）
+|**双代表全栈链路与课程集成代码走查指南**：面向代码走查与答辩演示的逐文件导航、三范式对照表及本地一键回归与双平面联调命令。
 
-|link:functional-design-notes.adoc[functional-design-notes.adoc]
-|v1.1（2026-12-14）
-|RBAC3 函数式设计选型与落地核对笔记：9/9 `NFR-04` 高频响应式业务接口选型依据、四范式横向对比、同请求已认证会话复用、`Flux` 有界流式分页累加器、`AUTHZ-01` 纯函数模拟鉴权及 Vite/Nginx 双平面流量分流方案。
+|link:diagrams/[diagrams/]
+|SVG + PNG
+|**代码锚定设计图集**：由 `tools/render-rbac3-design.py` 自动校验符号、检测防重叠防穿框并生成全套高清 `.svg` 与 `.png`。
 |===
 
-== 固定需求编号清单（共 32 项：26 项外部功能需求 + 6 项非功能需求）
+== 固定需求编号清单（共 36 项：30 项功能需求 + 6 项非功能需求）
 
-* *A. 业务系统、认证与个人会话（6 项）*：`ID-01` ～ `ID-06`
-* *B. 组织架构与部门角色准入（4 项）*：`ORG-01` ～ `ORG-04`
-* *C. 全局角色、跨系统授权与角色继承（5 项）*：`ROLE-01` ～ `ROLE-05`
-* *D. RBAC2 六类约束配置（OCP）与会话角色切换（3 项）*：`CON-01`（`USER_ROLE` 三类 7 种 `scope`）、`CON-02`（`ROLE_PERMISSION` 三类 4 种 `scope`）、`SES-01`
-* *E. UI 权限树与受控 API 映射界面维护（2 项）*：`RES-01` ～ `RES-02`
-* *F. 鉴权模拟、操作审计与 MongoDB 日志中心（3 项）*：`AUTHZ-01`、`AUD-01`、`LOG-01`
-* *G. 外部业务系统接入契约（3 项）*：`EXT-01` ～ `EXT-03`
-* *H. 管理前端交互与权限拦截（4 项）*：`UI-01` ～ `UI-04`
-* *非功能需求（6 项）*：`NFR-01` ～ `NFR-06`
+* **A. 业务系统、认证与账号管理（6 项）**：`ID-01` ～ `ID-06`
+* **B. 组织架构与部门角色准入（4 项）**：`ORG-01` ～ `ORG-04`
+* **C. 全局角色、跨系统授权与角色继承（5 项）**：`ROLE-01` ～ `ROLE-05`
+* **D. RBAC2 六类约束配置（OCP）与会话角色切换（3 项）**：`CON-01`（`USER_ROLE` 三类 7 种 `scope`）、`CON-02`（`ROLE_PERMISSION` 三类 4 种 `scope`）、`SES-01`
+* **E. UI 权限树与受控 API 映射维护（2 项）**：`RES-01` ～ `RES-02`
+* **F. 鉴权模拟、外部接入、集中审计与日志中心（6 项）**：`AUTHZ-01`、`EXT-01` ～ `EXT-03`、`AUD-01`、`LOG-01`
+* **G. 管理前端交互与权限拦截（4 项）**：`UI-01` ～ `UI-04`
+* **H. 非功能与架构质量需求（6 项）**：`NFR-01` ～ `NFR-06`

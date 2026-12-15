@@ -13,6 +13,8 @@ import java.util.function.ToIntFunction;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.core.annotation.Order;
@@ -33,6 +35,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Order(1)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class MongoLayerLoggingAspect {
+
+    private static final Logger log = LoggerFactory.getLogger(MongoLayerLoggingAspect.class);
 
     private final OperationalLogPort operationalLogPort;
     private final CurrentOperatorProvider operatorProvider;
@@ -140,6 +144,10 @@ public class MongoLayerLoggingAspect {
             long durationMs = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
             OperatorContext actor = operatorProvider.currentOperatorOrNull();
             HttpServletRequest req = currentRequest();
+            String classSimpleName = pjp.getSignature().getDeclaringType().getSimpleName();
+            String methodName = pjp.getSignature().getName();
+            log.info("[layer={}] {}.{} outcome={} status={} durationMs={}",
+                    layer, classSimpleName, methodName, outcome, httpStatus, durationMs);
             operationalLogPort.recordOperationLog(new OperationLogEntry(
                     null,
                     traceId,
@@ -149,8 +157,8 @@ public class MongoLayerLoggingAspect {
                     req != null ? req.getMethod() : "INTERNAL",
                     req != null ? req.getRequestURI() : pjp.getSignature().toShortString(),
                     actor != null ? actor.subject() : null,
-                    pjp.getSignature().getDeclaringType().getSimpleName(),
-                    pjp.getSignature().getName(),
+                    classSimpleName,
+                    methodName,
                     durationMs,
                     outcome,
                     httpStatus,

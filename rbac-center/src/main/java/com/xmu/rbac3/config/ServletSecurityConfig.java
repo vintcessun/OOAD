@@ -2,6 +2,7 @@ package com.xmu.rbac3.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xmu.rbac3.api.common.HttpErrorStatusMapper;
+import com.xmu.rbac3.infrastructure.integration.CourseIntegrationProxyFilter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ApiOperationJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.TokenRevocationJpaRepository;
@@ -15,6 +16,7 @@ import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
 import com.xmu.rbac3.service.port.security.OperatorContext;
 import com.xmu.rbac3.service.port.security.SessionAuthzSnapshotPort;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,6 +38,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class ServletSecurityConfig {
 
     private final ServletJwtApiGateFilter jwtApiGateFilter;
+    private final CourseIntegrationProxyFilter courseIntegrationProxyFilter;
 
     /**
      * 装配 Servlet 入口安全过滤链所需的独立认证与路由守门过滤器。
@@ -62,7 +65,9 @@ public class ServletSecurityConfig {
             @Lazy ApiOperationJpaRepository apiOperationRepo,
             @Lazy HmacIntegrityPersistenceSupport hmacSupport,
             @Lazy SessionAuthzSnapshotPort sessionAuthzSnapshotPort,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${app.integration.service-key:}") String integrationServiceKey,
+            @Value("${app.course.upstream:}") String courseUpstream) {
         this.jwtApiGateFilter = new ServletJwtApiGateFilter(
                 jwtTokenPort,
                 tokenRevocationRepo,
@@ -70,6 +75,16 @@ public class ServletSecurityConfig {
                 departmentRepo,
                 systemRepo,
                 apiOperationRepo,
+                hmacSupport,
+                sessionAuthzSnapshotPort,
+                objectMapper,
+                HttpErrorStatusMapper::toHttpStatusCode,
+                integrationServiceKey);
+        this.courseIntegrationProxyFilter = new CourseIntegrationProxyFilter(
+                courseUpstream,
+                jwtTokenPort,
+                tokenRevocationRepo,
+                userRepo,
                 hmacSupport,
                 sessionAuthzSnapshotPort,
                 objectMapper,
@@ -132,7 +147,8 @@ public class ServletSecurityConfig {
                                 jwtApiGateFilter.writeFilterErrorJson(req, resp, 401, "UNAUTHENTICATED", "请先登录权限中心"))
                         .accessDeniedHandler((req, resp, ex) ->
                                 jwtApiGateFilter.writeFilterErrorJson(req, resp, 403, "FORBIDDEN", "没有权限调用该接口")))
-                .addFilterBefore(jwtApiGateFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtApiGateFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(courseIntegrationProxyFilter, ServletJwtApiGateFilter.class);
         return http.build();
     }
 }

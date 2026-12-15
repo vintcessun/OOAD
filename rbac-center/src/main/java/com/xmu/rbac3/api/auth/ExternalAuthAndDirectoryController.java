@@ -18,10 +18,21 @@ import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentP
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentUserPageResult;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentUserQuery;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.LookupUserResult;
+import com.xmu.rbac3.service.port.log.AuditLogPort;
+import com.xmu.rbac3.service.port.log.AuditLogPort.AuditLogItemView;
+import com.xmu.rbac3.service.port.log.AuditLogPort.AuditLogPageView;
+import com.xmu.rbac3.service.port.log.AuditLogPort.AuditLogSearchQuery;
+import com.xmu.rbac3.service.port.log.AuditLogPort.AuditWriteDisposition;
+import com.xmu.rbac3.service.port.log.AuditLogPort.ExternalAuditWriteCommand;
+import com.xmu.rbac3.service.port.log.AuditLogPort.ExternalAuditWriteOutcome;
+import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
+import com.xmu.rbac3.service.port.security.OperatorContext;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,12 +46,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 链路二共享 MVC 控制器：对外统一认证、JWKS 公钥集、会话激活角色在线自救、高频权限自检与外部启用组织目录。
+ * 外部业务系统（{@code course-project-management}）统一认证、JWKS、会话角色切换、启用组织目录、幂等审计与可信服务解析共享 MVC 控制器。
  *
  * <p>严格遵守三范式共享 API 契约与 {@code CloneFactory} 编译期字段复制规范：
  * <ul>
- *   <li>仅依赖 {@code service.port.*} 入站契约，{@code structured} / {@code ddd} / {@code fullpower} 零行修改无缝切换；</li>
- *   <li>所有 {@code /auth/*} 与 {@code /.well-known/jwks.json} 响应直接返回顶层无包裹 JSON，字节级兼容 {@code course-project-management}。</li>
+ *   <li>仅依赖 {@code service.port.*} 入站与公共契约，{@code structured} / {@code ddd} / {@code fullpower} 零行修改无缝切换；</li>
+ *   <li>所有 {@code /auth/*}、{@code /.well-known/jwks.json}、{@code /identity/*} 与 {@code /integration/*} 直接返回顶层无包裹 JSON，
+ *       字节级对齐上游 {@code UnifiedIdentityClient}、{@code UnifiedAuditClient} 与 {@code CentralClient}。</li>
  * </ul>
  */
 @RestController
@@ -49,19 +61,25 @@ public class ExternalAuthAndDirectoryController {
 
     private final IdentitySessionUseCase identitySessionUseCase;
     private final ExternalDirectoryUseCase externalDirectoryUseCase;
+    private final AuditLogPort auditLogPort;
+    private final CurrentOperatorProvider operatorProvider;
     private final JwtTokenPort jwtTokenPort;
 
     /**
-     * 责任：注入统一认证会话用例、外部组织目录用例与 JWKS 公钥读取端口。
+     * 责任：注入统一认证会话用例、外部组织目录用例、权威审计端口、当前操作者读取端口与 JWKS 公钥读取端口。
      *
      * <p>GRASP：控制器与低耦合（Controller &amp; Low Coupling）。共享入口完全屏蔽底层具体后端范式差异。
      */
     public ExternalAuthAndDirectoryController(
             IdentitySessionUseCase identitySessionUseCase,
             ExternalDirectoryUseCase externalDirectoryUseCase,
+            AuditLogPort auditLogPort,
+            CurrentOperatorProvider operatorProvider,
             JwtTokenPort jwtTokenPort) {
         this.identitySessionUseCase = identitySessionUseCase;
         this.externalDirectoryUseCase = externalDirectoryUseCase;
+        this.auditLogPort = auditLogPort;
+        this.operatorProvider = operatorProvider;
         this.jwtTokenPort = jwtTokenPort;
     }
 
@@ -84,6 +102,23 @@ public class ExternalAuthAndDirectoryController {
     /** 编译期由 {@code CloneFactory} 生成 {@code ReplaceSessionActiveRolesDto -> ReplaceSessionActiveRolesCommand} 静态复制。 */
     @CopyTo(ReplaceSessionActiveRolesCommand.class)
     public record ReplaceSessionActiveRolesDto(List<Long> roleIds, long version) {
+    }
+
+    /** 编译期由 {@code CloneFactory} 生成 {@code ExternalAuditWriteDto -> ExternalAuditWriteCommand} 静态复制。 */
+    @CopyTo(ExternalAuditWriteCommand.class)
+    public record ExternalAuditWriteDto(
+            String requestId,
+            String type,
+            String objectType,
+            String objectId,
+            String target,
+            Map<String, Object> before,
+            Map<String, Object> after
+    ) {
+    }
+
+    /** 内网可信课程后端权限集合返回结构（对齐 {@code CentralClient.Authorities}）。 */
+    public record IntegrationAuthoritiesResult(List<String> authorities) {
     }
 
     /**
@@ -182,7 +217,7 @@ public class ExternalAuthAndDirectoryController {
             @RequestParam(required = false) Long parentId,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "100") int pageSize) {
+            @RequestParam(defaultValue = "20") int pageSize) {
         return externalDirectoryUseCase.listEnabledDepartments(
                 new DepartmentDirectoryQuery(parentId, keyword, page, pageSize));
     }
@@ -206,5 +241,76 @@ public class ExternalAuthAndDirectoryController {
     @GetMapping("/auth/users/{userId}")
     public LookupUserResult lookupUserBySubject(@PathVariable("userId") String subject) {
         return externalDirectoryUseCase.lookupUserBySubject(subject);
+    }
+
+    /**
+     * 责任：供内网可信课程后端（{@code UnifiedIdentityClient#lookupUser}）按永久不可变 {@code subject} 解析用户工号与姓名（公网网关阻断）。
+     *
+     * <p>GRASP：控制器（Controller）。安全过滤链完成服务密钥核验后委托同一目录查询用例执行解密验签读取。
+     */
+    @GetMapping("/identity/users/{userId}")
+    public LookupUserResult lookupInternalIdentityUser(@PathVariable("userId") String subject) {
+        return externalDirectoryUseCase.lookupUserBySubject(subject);
+    }
+
+    /**
+     * 责任：供内网可信课程集成层（{@code CentralClient#authorities}）读取当前令牌在课程系统下的实时角色与权限短码集合（公网网关阻断）。
+     *
+     * <p>GRASP：控制器（Controller）。
+     */
+    @GetMapping("/integration/authorities")
+    public IntegrationAuthoritiesResult getIntegrationAuthorities() {
+        return new IntegrationAuthoritiesResult(auditLogPort.resolveCurrentIntegrationAuthorities());
+    }
+
+    /**
+     * 责任：接收接入业务系统（{@code UnifiedAuditClient#writeLog}）提交的同步幂等审计记录（{@code EXT-03}），
+     * 首次写入返回 {@code 201 Created}，同 {@code requestId} 幂等重放返回 {@code 200 OK}。
+     *
+     * <p>GRASP：控制器（Controller）。采用编译期 {@link CloneFactory} 转换请求 DTO 并按幂等处置枚举映射标准 HTTP 状态码。
+     */
+    @PostMapping("/auth/audit-logs")
+    public ResponseEntity<AuditLogItemView> writeExternalAuditLog(@RequestBody ExternalAuditWriteDto dto) {
+        ExternalAuditWriteCommand cmd = CloneFactory.copy(
+                new ExternalAuditWriteCommand(null, null, null, null, null, null, null), dto);
+        ExternalAuditWriteOutcome outcome = auditLogPort.writeExternalAuditIdempotent(cmd);
+        HttpStatus status = outcome.disposition() == AuditWriteDisposition.CREATED
+                ? HttpStatus.CREATED
+                : HttpStatus.OK;
+        return ResponseEntity.status(status).body(outcome.item());
+    }
+
+    /**
+     * 责任：供接入业务系统（{@code UnifiedAuditClient#queryLogs}）按当前令牌所属受众系统分页检索权威审计日志（{@code EXT-03}）。
+     *
+     * <p>GRASP：控制器（Controller）。自动将查询范围限定在当前令牌的 {@code aud} 业务系统之内，防止跨系统越权读取审计。
+     */
+    @GetMapping("/auth/audit-logs")
+    public AuditLogPageView queryExternalAuditLogs(
+            @RequestParam(required = false) String actor,
+            @RequestParam(required = false) Long actorId,
+            @RequestParam(required = false) String target,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String termId,
+            @RequestParam(required = false) String courseId,
+            @RequestParam(required = false) String classId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        OperatorContext current = operatorProvider.requireCurrentOperator();
+        return auditLogPort.queryAuditLogs(new AuditLogSearchQuery(
+                current.audienceSystemCode(),
+                actor,
+                actorId,
+                target,
+                type,
+                termId,
+                courseId,
+                classId,
+                from == null ? null : from.toInstant(),
+                to == null ? null : to.toInstant(),
+                page,
+                pageSize));
     }
 }

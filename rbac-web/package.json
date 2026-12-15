@@ -2,7 +2,7 @@
   "name": "rbac-web",
   "private": true,
   "version": "1.0.0",
-  "description": "统一授权中心前端（Vue 3 + TypeScript），界面设计见 docs/requirements.adoc",
+  "description": "统一身份与权限中心前端（Vue 3 + TypeScript，RBAC3），需求与设计见 docs/rbac3/requirements.adoc",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,8 +10,7 @@
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
-    "e2e": "playwright test"
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@vue-flow/core": "1.48.2",

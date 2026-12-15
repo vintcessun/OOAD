@@ -6,27 +6,7 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: ci-isolated-only
-        ports: ['127.0.0.1:13306:3306']
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost --silent"
-          --health-interval=5s --health-timeout=3s --health-retries=60
-      redis:
-        image: redis:7-alpine
-        ports: ['127.0.0.1:16379:6379']
-        options: >-
-          --health-cmd="redis-cli ping" --health-interval=5s --health-retries=30
-    env:
-      ACCEPTANCE_DB_PASSWORD: ci-isolated-only
-      E2E_DB_PASSWORD: ci-isolated-only
-      DB_PASSWORD: ci-isolated-only
-      TEST_DB_PASSWORD: ci-isolated-only
-      RBAC_DB_PASSWORD: ci-isolated-only
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -38,105 +18,39 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: |
-            rbac-web/package-lock.json
-            tools/acceptance/package-lock.json
+          cache-dependency-path: rbac-web/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install PyYAML openapi-spec-validator
+      - run: pip install Pillow PyYAML openapi-spec-validator
       - run: bash tools/install-clonefactory.sh
       - run: bash mvnw -B -ntp -s tools/clonefactory-smoke/settings.xml -gs tools/clonefactory-smoke/settings.xml -f tools/clonefactory-smoke/pom.xml clean test
-      - run: python tools/generate-rbac1-contract.py --check
-      - run: python deploy/full-config-test.py
-      - run: python tools/collect-acceptance-evidence.test.py
-      # Rename ONLY this job's own services; real migration/restart guards require these safe names.
-      - run: docker rename '${{ job.services.mysql.id }}' rbac-phase2-test-mysql
-      - run: docker rename '${{ job.services.redis.id }}' rbac-phase2-test-redis
-      - name: Initialize only the job-owned backend test schemas
-        run: >-
-          docker exec rbac-phase2-test-mysql sh -c
-          'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "CREATE DATABASE rbac1_structured_test CHARACTER SET utf8mb4; CREATE DATABASE rbac1_ddd_test CHARACTER SET utf8mb4;"'
-      # Run normal JUnit and package jars before collecting out-of-process HTTP coverage.
-      - run: bash mvnw -B -ntp clean package
-      - run: python tools/generate-rbac1-contract-test.py
-      - run: node --test tools/*.test.mjs diagrams/phase1/tools/gen-mdj.test.mjs
-      - name: Locate the Maven-cached JaCoCo 0.8.12 runtime agent
-        shell: bash
-        run: |
-          source deploy/full-jacoco-agent.sh
-          printf 'ACCEPTANCE_JACOCO_AGENT=%s\n' "$ACCEPTANCE_JACOCO_AGENT" >> "$GITHUB_ENV"
-          printf 'ACCEPTANCE_JACOCO_CLI=%s\n' "$ACCEPTANCE_JACOCO_CLI" >> "$GITHUB_ENV"
-      - run: npm ci && npm test
-        working-directory: tools/acceptance
-      - run: npm run acceptance -- --report="$RUNNER_TEMP/rbac-http-acceptance"
-        id: http-acceptance
-        working-directory: tools/acceptance
-      # Merge JUnit + real HTTP exec files before applying the original unmodified thresholds.
-      # Do NOT clean or rerun JUnit here: both would risk losing the already collected evidence.
-      - run: bash mvnw -B -ntp verify -DskipTests
-        if: ${{ !cancelled() && steps.http-acceptance.outcome != 'skipped' }}
+      - run: bash mvnw -B -ntp clean test
       - run: npm ci --no-audit --no-fund
         working-directory: rbac-web
-      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck && npm run test:coverage && npm run build
         working-directory: rbac-web
-      - name: Verify actual compiled UML on this runner
+      - name: Verify RBAC3 code-anchored UML diagrams
         env:
           GRAPHVIZ_DOT: /usr/bin/dot
         run: |
           sudo apt-get update -qq
-          # Ubuntu 26.04 packages the neato layout and Pango renderer separately.
           sudo apt-get install -y graphviz libgvplugin-neato-layout8 libgvplugin-pango8 fonts-noto-cjk
-          "$GRAPHVIZ_DOT" -V
-          printf 'digraph { test [pos="0,0!"] }\n' | "$GRAPHVIZ_DOT" -Kneato -n2 -Tplain
-          python tools/render-rbac1-design.test.py
-          python tools/render-rbac1-design.py --strict-compiled --runtime-evidence=archived
-          python tools/render-rbac1-design.py --check --runtime-evidence=archived
-      - run: npm run typecheck && npm run test:coverage && npm run build
-        working-directory: rbac-web
-      # Desktop Chromium against each real backend, sequentially with a fresh database.
-      - run: npm run e2e
-        working-directory: rbac-web
-        env:
-          E2E_MODULE: rbac-structured
-      - run: npm run e2e
-        working-directory: rbac-web
-        env:
-          E2E_MODULE: rbac-ddd
-      # Export first; only the next step starts the dedicated course DB and pins its datasource.
-      - run: bash tools/prepare-course.sh
-      - run: python course-integration/tests/verify-prepared.py
-      - name: Retain and execute all pinned upstream course tests
-        run: bash course-integration/tests/run-domain-tests.sh
-      - name: Build the actual course frontend
+          python tools/render-rbac3-design.py --check
+      - name: Verify course-integration contract and upstream preparation
+        run: |
+          node --test tools/prepare-course.test.mjs course-integration/tests/real-environment.test.mjs
+          bash tools/prepare-course.sh
+          bash course-integration/tests/run-domain-tests.sh
+      - name: Verify course-integration frontend build
         working-directory: course-integration/frontend
         run: npm ci && npm run build
-      - name: Real two-center and course proxy acceptance
-        run: |
-          npm ci --prefix course-integration/tests
-          node course-integration/tests/run-real-centers.mjs --module=both
-        env:
-          REAL_CENTER_DB_PASSWORD: ci-isolated-only
-          REAL_COURSE_DB_PASSWORD: m6-course-local-only
-      - run: |
-          docker build --build-arg MODULE=rbac-structured -t rbac-structured:ci .
-          docker build --build-arg MODULE=rbac-ddd -t rbac-ddd:ci .
-          docker build --build-arg MODULE=rbac-gateway -t rbac-gateway:ci .
-          docker build -t rbac-web:ci rbac-web
-          docker build -f deploy/full-course-backend.Dockerfile -t course-backend:ci .cache/course-source/prepared/backend
-          docker build -f deploy/full-course-web.Dockerfile -t course-web:ci .
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: verification-reports
           path: |
-            **/target/site/jacoco/
-            **/target/surefire-reports/
+            rbac-center/target/site/jacoco/
+            rbac-center/target/surefire-reports/
             rbac-web/coverage/
-            rbac-web/playwright-report/
-            rbac-web/test-results/**/*.png
-            rbac-web/test-results/logs/*.log
-            ${{ runner.temp }}/rbac-http-acceptance/report.json
-            docs/design/
-            /tmp/m6-course-real-*/report.json
-            ~/Downloads/rbac1-context-extracted/*e2e*
+            docs/rbac3/diagrams/

@@ -5,11 +5,11 @@
 # 再打镜像，既省一次 500MB 的 Maven 镜像下载，也保证进镜像的 jar 一定是测过的那个。
 #
 # 用法（在仓库根目录）：
-#   docker build --build-arg MODULE=rbac-structured -t rbac-structured:latest .
+#   docker build -t rbac-center:latest .
 ARG BASE_IMAGE=eclipse-temurin:21-jre
 FROM ${BASE_IMAGE}
 
-ARG MODULE=rbac-structured
+ARG MODULE=rbac-center
 WORKDIR /app
 # Only the canonical verified artifact; never pick stale/candidate jars by glob.
 COPY ${MODULE}/target/${MODULE}.jar app.jar

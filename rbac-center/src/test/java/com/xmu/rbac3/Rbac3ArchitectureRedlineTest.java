@@ -8,10 +8,15 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.xmu.rbac3.api.common.HttpErrorStatusMapper;
 import com.xmu.rbac3.config.BackendStrategyValidator;
 import com.xmu.rbac3.infrastructure.cache.ScopedAuthzSnapshotCacheAdapter;
+import com.xmu.rbac3.infrastructure.crypto.HmacRowIntegrityAdapter;
 import com.xmu.rbac3.infrastructure.crypto.Rs256JwtTokenAdapter;
+import com.xmu.rbac3.infrastructure.integration.CourseIntegrationProxyFilter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.AfterCommitCacheEvictionSupport;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
+import com.xmu.rbac3.infrastructure.persistence.entity.UserEntity;
 import com.xmu.rbac3.service.ddd.domain.DddAuthorizationSimulationRepository;
 import com.xmu.rbac3.service.ddd.domain.DddConstraintRuleRepository;
 import com.xmu.rbac3.service.ddd.domain.DddExternalDirectoryRepository;
@@ -40,9 +45,11 @@ import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.Enforcemen
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
+import com.xmu.rbac3.service.port.log.AuditLogPort;
 import com.xmu.rbac3.service.port.log.GrantMutation;
 import com.xmu.rbac3.service.port.log.PreserveOperableSuperAdmin;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase;
+import com.xmu.rbac3.service.port.security.CachedSessionAuthzSnapshot;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.IssuedAccessToken;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims;
 import com.xmu.rbac3.service.shared.constraint.ConstraintEvaluatorRegistry;
@@ -271,6 +278,7 @@ class Rbac3ArchitectureRedlineTest {
                 FullPowerIdentityCatalogService.class,
                 FullPowerRoleCatalogService.class,
                 FullPowerAuthorizationCatalogService.class,
+                AuditLogPort.class,
                 GrantMutation.class,
                 PreserveOperableSuperAdmin.class);
 
@@ -452,5 +460,126 @@ class Rbac3ArchitectureRedlineTest {
         assertThat(deserialized.hasCollaboratorsAttached()).isFalse();
         simCatalog.reattach(deserialized);
         assertThat(deserialized.hasCollaboratorsAttached()).isTrue();
+    }
+
+    @Test
+    void courseIntegrationProxyFilter_enforcesOperationAuth_stripsSpoofedServiceKey_andForwardsToUpstream() throws Exception {
+        com.sun.net.httpserver.HttpServer upstream = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        java.util.concurrent.atomic.AtomicReference<String> receivedServiceKey =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        upstream.createContext("/terms", exchange -> {
+            receivedServiceKey.set(exchange.getRequestHeaders().getFirst("X-Audit-Service-Key"));
+            String reqId = exchange.getRequestHeaders().getFirst("X-Request-ID");
+            if (reqId != null) {
+                exchange.getResponseHeaders().add("X-Request-ID", reqId);
+            }
+            exchange.getResponseHeaders().add("X-Audit-State", "confirmed");
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            byte[] resp = "{\"items\":[{\"id\":1,\"name\":\"2026-Fall\"}]}".getBytes( java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
+        upstream.start();
+
+        try {
+            Rs256JwtTokenAdapter jwt = new Rs256JwtTokenAdapter(
+                    "https://identity.rbac3.xmu.edu.cn", "rbac3-proxy-test", 7200L, true, "", "", "");
+            HmacRowIntegrityAdapter macPort = new HmacRowIntegrityAdapter(
+                    "hmac-v1",
+                    "OTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE=",
+                    org.mockito.Mockito.mock(com.xmu.rbac3.service.port.log.OperationalLogPort.class),
+                    new MockEnvironment());
+            HmacIntegrityPersistenceSupport hmacSupport = new HmacIntegrityPersistenceSupport(
+                    org.mockito.Mockito.mock(
+                            com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.UserRoleJpaRepository.class),
+                    org.mockito.Mockito.mock(
+                            com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.RoleUiResourceJpaRepository.class),
+                    org.mockito.Mockito.mock(
+                            com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.FieldEncryptionPort.class),
+                    macPort);
+            UserEntity validUser = new UserEntity();
+            validUser.setId(2L);
+            validUser.setSubject("sso-mock-teacher");
+            validUser.setUsername("T1001");
+            validUser.setPasswordHash("$2a$10$dummyhash");
+            validUser.setNameCiphertext("enc");
+            validUser.setNameNonce("nonce");
+            validUser.setNameLookupHmac("idx");
+            validUser.setPiiKeyVersion("aes-v1");
+            validUser.setDepartmentId(1L);
+            validUser.setStatus("ACTIVE");
+            validUser.setTokenVersion(0L);
+            validUser.setUserRoleVersion(0L);
+            validUser.setMustChangePassword(false);
+            validUser.setFailedLoginCount(0);
+            validUser.setCreatedAt(java.time.Instant.parse("2026-12-08T08:00:00Z"));
+            hmacSupport.resignUserRow(validUser);
+
+            var tokenRevocationRepo = org.mockito.Mockito.mock(
+                    com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.TokenRevocationJpaRepository.class);
+            var userRepo = org.mockito.Mockito.mock(
+                    com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.UserJpaRepository.class);
+            org.mockito.Mockito.when(tokenRevocationRepo.existsByJti(org.mockito.Mockito.anyString())).thenReturn(false);
+            org.mockito.Mockito.when(userRepo.findBySubject("sso-mock-teacher"))
+                    .thenReturn(java.util.Optional.of(validUser));
+
+            CachedSessionAuthzSnapshot snapshot = new CachedSessionAuthzSnapshot(
+                    2L, "sso-mock-teacher", "T1001", "张院长", 100L, "course-project-management",
+                    0L, false, List.of(),
+                    List.of(10L), List.of(10L), List.of(10L), List.of("teacher"),
+                    List.of("LOGIN", "MCO"), List.of("listTerms"));
+
+            CourseIntegrationProxyFilter filter = new CourseIntegrationProxyFilter(
+                    "http://127.0.0.1:" + upstream.getAddress().getPort(),
+                    jwt,
+                    tokenRevocationRepo,
+                    userRepo,
+                    hmacSupport,
+                    new com.xmu.rbac3.service.port.security.SessionAuthzSnapshotPort() {
+                        @Override
+                        public CachedSessionAuthzSnapshot loadOrComputeSessionSnapshot(long sid, String sys) {
+                            return snapshot;
+                        }
+
+                        @Override
+                        public Map<String, Set<Long>> computeCeilingUiIdsAcrossSystems(java.util.Collection<Long> roleIds) {
+                            return Map.of();
+                        }
+                    },
+                    new com.fasterxml.jackson.databind.ObjectMapper(),
+                    HttpErrorStatusMapper::toHttpStatusCode);
+
+            String cpmJwt = jwt.issueToken("sso-mock-teacher", 100L, "course-project-management", 0L).accessToken();
+
+            // 1. 获准操作 GET /api/terms -> 200 转发至上游，且剥离客户端伪造的 X-Audit-Service-Key
+            var allowReq = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/terms");
+            allowReq.addHeader("Authorization", "Bearer " + cpmJwt);
+            allowReq.addHeader("X-Request-ID", "req-uuid-1");
+            allowReq.addHeader("X-Audit-Service-Key", "spoofed-evil-key");
+            var allowResp = new org.springframework.mock.web.MockHttpServletResponse();
+            filter.doFilter(allowReq, allowResp, new org.springframework.mock.web.MockFilterChain());
+            assertThat(allowResp.getStatus()).isEqualTo(200);
+            assertThat(allowResp.getContentAsString()).contains("2026-Fall");
+            assertThat(allowResp.getHeader("X-Audit-State")).isEqualTo("confirmed");
+            assertThat(receivedServiceKey.get()).isNull();
+
+            // 2. 未授权操作 POST /api/terms (createTerm) -> 403 FORBIDDEN，不转发至课程后端
+            var denyReq = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/terms");
+            denyReq.addHeader("Authorization", "Bearer " + cpmJwt);
+            var denyResp = new org.springframework.mock.web.MockHttpServletResponse();
+            filter.doFilter(denyReq, denyResp, new org.springframework.mock.web.MockFilterChain());
+            assertThat(denyResp.getStatus()).isEqualTo(403);
+
+            // 3. POST /api/login (courseLogin) 在中心代理路径上禁止暴露 -> 404
+            var loginReq = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/login");
+            loginReq.addHeader("Authorization", "Bearer " + cpmJwt);
+            var loginResp = new org.springframework.mock.web.MockHttpServletResponse();
+            filter.doFilter(loginReq, loginResp, new org.springframework.mock.web.MockFilterChain());
+            assertThat(loginResp.getStatus()).isEqualTo(404);
+        } finally {
+            upstream.stop(0);
+        }
     }
 }

@@ -79,7 +79,7 @@ watch(() => [auth.navigation, route.path] as const, ([, path]) => {
     <aside class="sidebar">
       <RouterLink to="/" class="brand" aria-label="统一权限中心">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="brand-name">统一权限中心<small>RBAC1</small></span>
+        <span class="brand-name">统一权限中心<small>RBAC3</small></span>
       </RouterLink>
       <nav aria-label="主导航" class="main-nav">
         <RouterLink v-if="auth.canVisit('/dashboard')" to="/dashboard" title="首页"><span class="nav-icon" aria-hidden="true">{{ icons.home }}</span><span class="nav-label">首页</span></RouterLink>

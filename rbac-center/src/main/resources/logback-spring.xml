@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [traceId=%X{traceId:-NONE}] %logger{40} - %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 课程通用要求：API、业务/领域、基础设施各层统一经 SLF4J + Logback 输出带 traceId 的可追踪运行日志 -->
+    <logger name="com.xmu.rbac3.api" level="INFO"/>
+    <logger name="com.xmu.rbac3.service" level="INFO"/>
+    <logger name="com.xmu.rbac3.infrastructure" level="INFO"/>
+    <logger name="org.springframework.security" level="WARN"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

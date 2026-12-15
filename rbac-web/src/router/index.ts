@@ -70,6 +70,6 @@ export function createAppRouter() {
     if (management && !auth.canVisit(to.path)) return '/403'
     return true
   })
-  router.afterEach(to => { document.title = `${String(to.meta.title ?? '统一权限中心')} · RBAC1` })
+  router.afterEach(to => { document.title = `${String(to.meta.title ?? '统一权限中心')} · RBAC3` })
   return router
 }

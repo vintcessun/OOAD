@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 900" width="1480" height="900">
+<rect x="0" y="0" width="1480" height="900" fill="#FFFFFF"/>
+<rect x="40.0" y="78.0" width="660.0" height="62.0" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="760.0" y="78.0" width="680.0" height="62.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="40.0" y="170.0" width="1400.0" height="118.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="60.0" y="208.0" width="430.0" height="64.0" fill="#FFFFFF" stroke="#475569" stroke-width="1.4" rx="4" ry="4"/>
+<rect x="515.0" y="208.0" width="435.0" height="64.0" fill="#FFFFFF" stroke="#475569" stroke-width="1.4" rx="4" ry="4"/>
+<rect x="975.0" y="208.0" width="445.0" height="64.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="4" ry="4"/>
+<rect x="40.0" y="316.0" width="680.0" height="92.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="760.0" y="316.0" width="680.0" height="92.0" fill="#EEF2FF" stroke="#4F46E5" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="40.0" y="438.0" width="1400.0" height="178.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="60.0" y="480.0" width="315.0" height="120.0" fill="#FFFFFF" stroke="#475569" stroke-width="1.4" rx="5" ry="5"/>
+<rect x="395.0" y="480.0" width="330.0" height="120.0" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.4" rx="5" ry="5"/>
+<rect x="745.0" y="480.0" width="345.0" height="120.0" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.4" rx="5" ry="5"/>
+<rect x="1110.0" y="480.0" width="310.0" height="120.0" fill="#FFFBEB" stroke="#D97706" stroke-width="1.4" rx="5" ry="5"/>
+<rect x="40.0" y="646.0" width="1400.0" height="108.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="60.0" y="686.0" width="330.0" height="52.0" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="4" ry="4"/>
+<rect x="410.0" y="686.0" width="330.0" height="52.0" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="4" ry="4"/>
+<rect x="760.0" y="686.0" width="320.0" height="52.0" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="4" ry="4"/>
+<rect x="1100.0" y="686.0" width="320.0" height="52.0" fill="#FFFBEB" stroke="#D97706" stroke-width="1.4" rx="4" ry="4"/>
+<rect x="40.0" y="786.0" width="440.0" height="86.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="520.0" y="786.0" width="440.0" height="86.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="1000.0" y="786.0" width="440.0" height="86.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.4" rx="6" ry="6"/>
+<line x1="370.0" y1="140.0" x2="370.0" y2="170.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1100.0" y1="140.0" x2="1100.0" y2="170.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="380.0" y1="288.0" x2="380.0" y2="316.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1197.0" y1="288.0" x2="1197.0" y2="316.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="217.0" y1="408.0" x2="217.0" y2="438.0" stroke="#334155" stroke-width="1.5" stroke-dasharray="6,4"/>
+<line x1="217.0" y1="616.0" x2="217.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="560.0" y1="408.0" x2="560.0" y2="438.0" stroke="#334155" stroke-width="1.5" stroke-dasharray="6,4"/>
+<line x1="560.0" y1="616.0" x2="560.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="917.0" y1="408.0" x2="917.0" y2="438.0" stroke="#334155" stroke-width="1.5" stroke-dasharray="6,4"/>
+<line x1="917.0" y1="616.0" x2="917.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1265.0" y1="408.0" x2="1265.0" y2="438.0" stroke="#334155" stroke-width="1.5" stroke-dasharray="6,4"/>
+<line x1="1265.0" y1="616.0" x2="1265.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="260.0" y1="754.0" x2="260.0" y2="786.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="740.0" y1="754.0" x2="740.0" y2="786.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1220.0" y1="754.0" x2="1220.0" y2="786.0" stroke="#334155" stroke-width="1.5"/>
+<text x="30.0" y="34.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" fill="#0F172A" text-anchor="start">RBAC3 单工程六边形架构、四设计范式与双运行平面总览图</text>
+<text x="30.0" y="54.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="start">锚定工程 com.xmu.rbac3 真实包结构 · Spring Security 粗粒度守门 + Service/Domain 细粒度鉴权 + 课程中心同源网关集成</text>
+<text x="370.0" y="100.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#1E3A8A" text-anchor="middle">rbac-web (Vue 3 + TypeScript 管理与双平面联调工作台)</text>
+<text x="370.0" y="122.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">/api/v1/* (AdminEnvelope + ETag/If-Match)  |  /auth/* (冲突弹窗自救 + 9 项高频读分流)</text>
+<text x="1100.0" y="100.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#065F46" text-anchor="middle">course-project-management (课程管理系统前端 + 固定版本后端)</text>
+<text x="1100.0" y="122.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">UnifiedIdentityClient (/auth/*) | UnifiedAuditClient (/auth/audit-logs) | 同源业务代理 (/api/*)</text>
+<text x="56.0" y="190.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="start">共享接入与安全过滤层 (com.xmu.rbac3.api.* &amp; infrastructure.security / integration)</text>
+<text x="275.0" y="228.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="middle">Spring Security 粗粒度守门 &amp; 课程同源代理</text>
+<text x="275.0" y="250.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">ServletJwtApiGateFilter | CourseIntegrationProxyFilter (80 路由)</text>
+<text x="732.0" y="228.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="middle">共享 Spring MVC Controllers (零鉴权沙子)</text>
+<text x="732.0" y="250.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">Role / Constraint / ExternalAuth / AuthzSim / Log + CloneFactory</text>
+<text x="1197.0" y="228.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#92400E" text-anchor="middle">FullPower 专属 WebFlux 函数式高频读平面 (:8082)</text>
+<text x="1197.0" y="250.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#78350F" text-anchor="middle">FullPowerReactiveRouterConfig + FullPowerReactiveQueryHandler</text>
+<text x="380.0" y="338.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">100% 纯契约层 (com.xmu.rbac3.service.port.*)</text>
+<text x="380.0" y="362.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">RoleHierarchyGrantUseCase | ConstraintManagementUseCase | IdentitySessionUseCase</text>
+<text x="380.0" y="383.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">ExternalDirectoryUseCase | ReactiveHighFrequencyQueryUseCase | AuditLogPort (零 boolean 耦合)</text>
+<text x="1100.0" y="338.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#312E81" text-anchor="middle">100% 纯 JDK 共享领域策略与多态引擎 (com.xmu.rbac3.service.shared.*)</text>
+<text x="1100.0" y="362.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">ConstraintEvaluatorRegistry + 11 类 ConstraintEvaluator (满足 OCP 开闭原则)</text>
+<text x="1100.0" y="383.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">RbacDerivationAlgorithms | OperatorPrivilegeCeiling | SessionAuthorizationPolicy</text>
+<text x="56.0" y="459.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="start">多范式业务实现层 (app.backend-strategy: structured | ddd | fullpower，ArchUnit 强制物理隔离)</text>
+<text x="217.0" y="504.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="middle">1. structured (事务脚本)</text>
+<text x="217.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">StructuredRoleHierarchyGrantService</text>
+<text x="217.0" y="549.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">StructuredConstraintManagementService</text>
+<text x="217.0" y="569.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">StructuredIdentitySessionService</text>
+<text x="217.0" y="589.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">(重 Service 线性编排 JPA + 纯策略)</text>
+<text x="560.0" y="504.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#1D4ED8" text-anchor="middle">2. ddd (纯净聚合根 + 应用编排)</text>
+<text x="560.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">application: DddRoleHierarchyService...</text>
+<text x="560.0" y="549.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">domain: RoleHierarchyGraph (纯内存)</text>
+<text x="560.0" y="569.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">domain: UserAccount / UserSessionAggregate</text>
+<text x="560.0" y="589.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">(零基础设施耦合 · 零 UseCase DTO 耦合)</text>
+<text x="917.0" y="504.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#6D28D9" text-anchor="middle">3. fullpower (满血领域模型 MVC)</text>
+<text x="917.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">薄 Service (仅 @Transactional + 转发)</text>
+<text x="917.0" y="549.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">FullPower*CatalogService (集合加载/创建)</text>
+<text x="917.0" y="569.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">FullPowerRoleHierarchy / Role / Session</text>
+<text x="917.0" y="589.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">(持 transient 窄端口 + reattachCollaborators)</text>
+<text x="1265.0" y="504.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#92400E" text-anchor="middle">4. fullpower.reactive (响应式流)</text>
+<text x="1265.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">FullPowerReactiveQueryService</text>
+<text x="1265.0" y="549.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">FullPowerReactiveReadPort</text>
+<text x="1265.0" y="569.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">复用 FullPowerUserSession 纯函数</text>
+<text x="1265.0" y="589.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#78350F" text-anchor="middle">(9 项高频读 API · 零阻塞 DataSource)</text>
+<text x="56.0" y="667.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="start">聚焦型基础设施适配器与四层 AOP 边界 (com.xmu.rbac3.infrastructure.* &amp; config.*)</text>
+<text x="225.0" y="705.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">JPA 单一职责适配器 &amp; 快照加载器</text>
+<text x="225.0" y="724.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">JpaDdd*Adapter | JpaFullPower*Adapter</text>
+<text x="575.0" y="705.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">密码学 &amp; 三表 HMAC &amp; RS256 轮换</text>
+<text x="575.0" y="724.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">BCrypt(&lt;=72B) | AES-GCM | HMAC | JWKS</text>
+<text x="920.0" y="705.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">四层有序 AOP &amp; 幂等审计落库</text>
+<text x="920.0" y="724.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">Order(1-&gt;10-&gt;20-&gt;25) | AuditPersistence</text>
+<text x="1260.0" y="705.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#92400E" text-anchor="middle">R2DBC + Reactive Redis/Mongo 适配</text>
+<text x="1260.0" y="724.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">R2dbcFullPowerAdapter | ReactivePageAcc</text>
+<text x="260.0" y="814.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#1E3A8A" text-anchor="middle">权威关系数据库 (MySQL 8 / H2, 20 张表)</text>
+<text x="260.0" y="838.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">JPA (读写事务) 与 R2DBC (高频非阻塞只读) 共库</text>
+<text x="260.0" y="858.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">sys_user / sys_user_role / sys_role_ui_resource 逐行 HMAC</text>
+<text x="740.0" y="814.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#991B1B" text-anchor="middle">Redis 7 双层读缓存</text>
+<text x="740.0" y="838.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">Spring Cache (@Cacheable 目录/用户/系统元数据)</text>
+<text x="740.0" y="858.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">ScopedAuthzSnapshot (按角色 closure_version 增量失效)</text>
+<text x="1220.0" y="814.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#065F46" text-anchor="middle">MongoDB 日志库 (Spring Data MongoDB, 3 集合)</text>
+<text x="1220.0" y="838.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">rbac_operation_logs (30d TTL) | rbac_security_logs (180d)</text>
+<text x="1220.0" y="858.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">rbac_audit_log_views (afterCommit 幂等审计投影)</text>
+<polygon points="370.0,170.0 366.1,161.3 373.9,161.3" fill="#334155" stroke="#334155" stroke-width="1.2"/>
+<polygon points="1100.0,170.0 1096.1,161.3 1103.9,161.3" fill="#334155" stroke="#334155" stroke-width="1.2"/>
+<line x1="376.0" y1="307.9" x2="380.0" y2="316.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="384.0" y1="307.9" x2="380.0" y2="316.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1193.0" y1="307.9" x2="1197.0" y2="316.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1201.0" y1="307.9" x2="1197.0" y2="316.0" stroke="#334155" stroke-width="1.5"/>
+<polygon points="217.0,408.0 221.7,417.4 212.3,417.4" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+<line x1="213.0" y1="637.9" x2="217.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="221.0" y1="637.9" x2="217.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<polygon points="560.0,408.0 564.7,417.4 555.3,417.4" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+<line x1="556.0" y1="637.9" x2="560.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="564.0" y1="637.9" x2="560.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<polygon points="917.0,408.0 921.7,417.4 912.3,417.4" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+<line x1="913.0" y1="637.9" x2="917.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="921.0" y1="637.9" x2="917.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<polygon points="1265.0,408.0 1269.7,417.4 1260.3,417.4" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+<line x1="1261.0" y1="637.9" x2="1265.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1269.0" y1="637.9" x2="1265.0" y2="646.0" stroke="#334155" stroke-width="1.5"/>
+<polygon points="260.0,786.0 256.1,777.3 263.9,777.3" fill="#334155" stroke="#334155" stroke-width="1.2"/>
+<polygon points="740.0,786.0 736.1,777.3 743.9,777.3" fill="#334155" stroke="#334155" stroke-width="1.2"/>
+<polygon points="1220.0,786.0 1216.1,777.3 1223.9,777.3" fill="#334155" stroke="#334155" stroke-width="1.2"/>
+</svg>

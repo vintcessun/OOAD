@@ -1,5 +1,5 @@
 version: '3.8'
-# Same isolated definition for compose and Swarm. No backend/data ports published.
+# RBAC3 统一身份与权限中心（structured / ddd / fullpower + WebFlux/R2DBC 双平面）与课程项目管理系统集成编排
 services:
   mysql:
     image: ${MYSQL_IMAGE:-mysql:8.0}
@@ -24,6 +24,16 @@ services:
       replicas: 1
       placement: {constraints: ['node.role == manager']}
       resources: {limits: {memory: 1500M}}
+
+  mongodb:
+    image: ${MONGO_IMAGE:-mongo:7.0}
+    volumes:
+      - mongo-data:/data/db
+    networks: [private]
+    deploy:
+      replicas: 1
+      resources: {limits: {memory: 384M}}
+
   redis:
     image: ${REDIS_IMAGE:-redis:7-alpine}
     command: [redis-server, --maxmemory, 128mb, --maxmemory-policy, allkeys-lru]
@@ -31,57 +41,70 @@ services:
     deploy:
       replicas: 1
       resources: {limits: {memory: 256M}}
+
   rbac-backend:
-    image: ${REGISTRY:-}${MODULE:-rbac-structured}:${TAG:-local}
+    image: ${REGISTRY:-}rbac-center:${TAG:-local}
     build:
       context: .
-      args: {MODULE: '${MODULE:-rbac-structured}'}
+      args: {MODULE: rbac-center}
     environment:
       SERVER_PORT: ${RBAC_PORT:-8081}
+      APP_BACKEND_STRATEGY: ${APP_BACKEND_STRATEGY:-fullpower}
       COURSE_UPSTREAM: "${COURSE_UPSTREAM:-http://course-backend:${COURSE_PORT:-8080}}"
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
       SPRING_DATASOURCE_USERNAME: rbac_center
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/rbac_logs
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
-      RBAC_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt-private.pem
-      RBAC_JWT_PUBLIC_KEY_FILE: /run/secrets/jwt-public.pem
-      RBAC_JWT_KID: ${JWT_KID:-rbac1-acceptance-1}
-      RBAC_JWT_ISSUER: ${JWT_ISSUER:-https://identity.rbac1.local}
-      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: ${SECURITY_LOG_LEVEL:-INFO}
-      JAVA_OPTS: ${APP_JAVA_OPTS:--Xms128m -Xmx768m}
-      LOGGING_LEVEL_COM_XMU_RBAC_STRUCTURED_CONTROLLER: ${API_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_COM_XMU_RBAC_STRUCTURED_SERVICE: ${SERVICE_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_COM_XMU_RBAC_STRUCTURED_MAPPER: ${PERSISTENCE_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_COM_XMU_RBAC_STRUCTURED_CONFIG_LAYERLOGGINGASPECT: ${LAYER_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_COM_XMU_RBAC_DDD_INTERFACES: ${API_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_COM_XMU_RBAC_DDD_APPLICATION: ${SERVICE_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_COM_XMU_RBAC_DDD_INFRASTRUCTURE: ${PERSISTENCE_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_COM_XMU_RBAC_DDD_INFRASTRUCTURE_LOGGING_LAYERLOGGINGASPECT: ${LAYER_LOG_LEVEL:-INFO}
+      RBAC_JWT_ALLOW_EPHEMERAL_KEY: 'false'
     secrets:
-      - source: center-db-password
-        target: spring.datasource.password
-      - source: bootstrap-password
-        target: rbac.bootstrap-password
-      # DDD currently reads this exact uppercase placeholder; same secret, not a second value.
-      - source: bootstrap-password
-        target: RBAC_BOOTSTRAP_PASSWORD
-      - source: audit-service-key
-        target: rbac.audit-service-key
-      - jwt-private.pem
-      - jwt-public.pem
+      - {source: center-db-password, target: spring.datasource.password}
+      - {source: audit-service-key, target: app.integration.service-key}
+      - {source: aes-key, target: app.crypto.aes-key-base64}
+      - {source: blind-key, target: app.crypto.blind-index-key-base64}
+      - {source: row-hmac-key, target: app.crypto.row-hmac-key-base64}
+      - {source: jwt-private.pem, target: app.jwt.private-key-pem}
+      - {source: jwt-public.pem, target: app.jwt.public-key-pem}
     networks: [private]
     deploy:
       replicas: 1
-      update_config: {order: stop-first, parallelism: 1}
-      rollback_config: {order: stop-first, parallelism: 1}
       restart_policy: {condition: on-failure, delay: 10s}
-      resources: {limits: {memory: 1200M}}
+      resources: {limits: {memory: 768M}}
+
+  rbac-reactive:
+    image: ${REGISTRY:-}rbac-center:${TAG:-local}
+    environment:
+      SPRING_PROFILES_ACTIVE: reactive
+      REACTIVE_SERVER_PORT: ${RBAC_REACTIVE_PORT:-8082}
+      APP_BACKEND_STRATEGY: fullpower
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_R2DBC_URL: r2dbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC
+      SPRING_R2DBC_USERNAME: rbac_center
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/rbac_logs
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      RBAC_JWT_ALLOW_EPHEMERAL_KEY: 'false'
+    secrets:
+      - {source: center-db-password, target: spring.r2dbc.password}
+      - {source: aes-key, target: app.crypto.aes-key-base64}
+      - {source: blind-key, target: app.crypto.blind-index-key-base64}
+      - {source: row-hmac-key, target: app.crypto.row-hmac-key-base64}
+      - {source: jwt-private.pem, target: app.jwt.private-key-pem}
+      - {source: jwt-public.pem, target: app.jwt.public-key-pem}
+    networks: [private]
+    deploy:
+      replicas: 1
+      restart_policy: {condition: on-failure, delay: 10s}
+      resources: {limits: {memory: 640M}}
+
   rbac-web:
     image: ${REGISTRY:-}rbac-web:${TAG:-local}
-    build: {context: ./rbac-web}
+    build:
+      context: ./rbac-web
     environment:
       RBAC_PORT: ${RBAC_PORT:-8081}
+      RBAC_REACTIVE_PORT: ${RBAC_REACTIVE_PORT:-8082}
     configs:
       - source: rbac-nginx
         target: /etc/nginx/templates/default.conf.template
@@ -91,38 +114,34 @@ services:
     networks: [private]
     deploy:
       replicas: 1
-      restart_policy: {condition: on-failure, delay: 5s}
       resources: {limits: {memory: 128M}}
+
   course-backend:
     image: ${REGISTRY:-}course-backend:${TAG:-local}
     build:
-      context: ${COURSE_BUILD:-.cache/course-source/original}/backend
-      dockerfile: ${COURSE_DOCKERFILE:-../../../../deploy/full-course-backend.Dockerfile}
+      context: ./.cache/course-source/prepared/backend
+      dockerfile: ../../../deploy/full-course-backend.Dockerfile
     environment:
       SERVER_PORT: ${COURSE_PORT:-8080}
+      SPRING_PROFILES_ACTIVE: integration
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/rbac_course?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
-      SPRING_DATASOURCE_USERNAME: rbac_course
-      IDENTITY_BASE_URL: http://rbac-backend:${RBAC_PORT:-8081}
       DB_HOST: mysql
       DB_PORT: 3306
-      DB_NAME: rbac_course
-      DB_USER: rbac_course
-      LOGGING_LEVEL_CN_EDU_XMU_PROJECTMGT_API: ${API_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_CN_EDU_XMU_PROJECTMGT_SERVICE: ${SERVICE_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_CN_EDU_XMU_PROJECTMGT_INFRASTRUCTURE: ${PERSISTENCE_LOG_LEVEL:-INFO}
-      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB_CLIENT: WARN
-      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: ${SECURITY_LOG_LEVEL:-INFO}
+      DB_NAME: course_integration
+      DB_USER: course_integration
+      IDENTITY_BASE_URL: http://rbac-backend:${RBAC_PORT:-8081}
+      IDENTITY_ISSUER: ${JWT_ISSUER:-https://localhost:9443}
+      IDENTITY_JWK_SET_URI: http://rbac-backend:${RBAC_PORT:-8081}/.well-known/jwks.json
     secrets:
-      - source: course-db-password
-        target: spring.datasource.password
-      - source: course-db-password
-        target: DB_PASSWORD
+      - {source: course-db-password, target: spring.datasource.password}
+      - {source: course-db-password, target: DB_PASSWORD}
+      - {source: audit-service-key, target: audit-service-key}
     networks: [private]
     deploy:
       replicas: 1
       restart_policy: {condition: on-failure, delay: 10s}
       resources: {limits: {memory: 1200M}}
+
   course-web:
     image: ${REGISTRY:-}course-web:${TAG:-local}
     build:
@@ -142,23 +161,30 @@ services:
       replicas: 1
       restart_policy: {condition: on-failure, delay: 5s}
       resources: {limits: {memory: 128M}}
+
 networks:
   private:
     driver: overlay
     attachable: true
+
 volumes:
   mysql-data:
+  mongo-data:
+
 secrets:
   mysql-root-password: {file: '${RUNTIME_DIR:-.runtime/full}/mysql-root-password'}
   center-db-password: {file: '${RUNTIME_DIR:-.runtime/full}/center-db-password'}
   course-db-password: {file: '${RUNTIME_DIR:-.runtime/full}/course-db-password'}
-  bootstrap-password: {file: '${RUNTIME_DIR:-.runtime/full}/bootstrap-password'}
   audit-service-key: {file: '${RUNTIME_DIR:-.runtime/full}/audit-service-key'}
+  aes-key: {file: '${RUNTIME_DIR:-.runtime/full}/rbac3-aes-key'}
+  blind-key: {file: '${RUNTIME_DIR:-.runtime/full}/rbac3-blind-key'}
+  row-hmac-key: {file: '${RUNTIME_DIR:-.runtime/full}/rbac3-row-hmac-key'}
   jwt-private.pem: {file: '${RUNTIME_DIR:-.runtime/full}/jwt-private.pem'}
   jwt-public.pem: {file: '${RUNTIME_DIR:-.runtime/full}/jwt-public.pem'}
   tls.key: {file: '${RUNTIME_DIR:-.runtime/full}/tls.key'}
   tls.crt: {file: '${RUNTIME_DIR:-.runtime/full}/tls.crt'}
+
 configs:
   mysql-init: {file: ./deploy/full-mysql-init.sh}
-  rbac-nginx: {file: ./rbac-web/nginx.conf}
+  rbac-nginx: {file: ./deploy/rbac3-fullpower-nginx.conf}
   course-nginx: {file: ./deploy/full-course-nginx.conf}

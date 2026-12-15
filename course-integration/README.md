@@ -1,16 +1,9 @@
-# Real teacher course integration
+# Course Management Center (`course-project-mgt`) Integration with RBAC3 (`rbac-center`)
 
-Archived verification for the previous pin: [REAL-CENTERS-VERIFICATION.md](REAL-CENTERS-VERIFICATION.md).
+Pinned MIT upstream: `https://gitee.com/mingqcn/course-project-mgt.git`, commit `e9a6dff454cc6af23297458320f9c58d469850c9`.
+Original MIT notice is `LICENSE.upstream` and remains `LICENSE` in the prepared source/runtime image.
 
-## Source / ownership
-
-Pinned MIT upstream: `https://gitee.com/mingqcn/course-project-mgt.git`, commit
-`e9a6dff454cc6af23297458320f9c58d469850c9`. Original MIT notice is
-`LICENSE.upstream` and remains `LICENSE` in the prepared source/runtime image.
-The reference checkout is read-only. The prepare command archives approved tracked
-paths from the fixed commit, then applies reviewable patches and the overlay. It never
-archives the root or copies `选课名单.xlsx`; it removes every exported `.xlsx` and `.env*`.
-
+## Preparation & Build
 
 ```bash
 export JAVA_HOME='/d/Software/Eclipse Adoptium/jdk-21.0.7.6-hotspot'
@@ -23,10 +16,8 @@ bash course-integration/tests/run-domain-tests.sh
 bash course-integration/build-images.sh
 ```
 
-The prepared tree is under .cache/course-source/prepared. The teacher build uses JDK 21,
-Spring Boot 4.1.2, Lombok 1.18.48, and CloneFactory 0.0.2.
-The RBAC modules use the root project dependency management. Maven settings route
-dependency resolution through credential-free Maven Central.
+The prepared tree is under `.cache/course-source/prepared`. The teacher build uses JDK 21, Spring Boot 4.1.2, Lombok 1.18.48, and CloneFactory 0.0.2.
+The unified RBAC3 backend (`rbac-center`) supports switching across `structured`, `ddd`, and `fullpower` paradigms via `app.backend-strategy` (plus `fullpower` WebFlux+R2DBC high-frequency read plane) while providing 100% compatible `/auth/*`, `/.well-known/jwks.json`, `/identity/users/{userId}`, `/integration/authorities`, `/auth/audit-logs`, and permission-checked `/api/*` course reverse-proxy forwarding (`CourseIntegrationProxyFilter`).
 
 ## Identity, course login, and audit
 

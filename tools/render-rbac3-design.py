@@ -1,0 +1,2367 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+RBAC3 代码锚定设计图生成与几何规范自检脚本 (SVG + 高清 PNG 双输出)
+
+严格遵循 `.agents/skills/uml-class-sequence-diagrams/SKILL.md`：
+1. 源码符号核对：自动校验图中引用的全部 Java 类、枚举常量与方法在 `rbac-center/src/main/java` 中真实存在；
+2. 类图规则：Service 协作图以目标 Service 为几何与视觉中心；三分区类框；实现为空心三角虚线指向 «interface»；
+   依赖为无文字虚线开放箭头；关联为实线开放箭头且 role name 靠近目标端并与 multiplicity 分置连线两侧；
+   强制执行 `assert_no_overlap()`、`assert_edges_clear_of_boxes()` 与 `assert_text_fits_boxes()`；
+3. 顺序图规则：最左侧 `caller: 调用者`；普通对象单行 `obj: ClassName`，静态调用 `«MetaClass» / : ClassName`；
+   同步调用按序编号且实线实心箭头精准落在被调方独立短执行条顶边来向端点；回复/异常虚线开放箭头不编号且连接执行条边缘；
+   `alt`/`opt` 片段置于底层且强制校核不切割任何执行条；
+4. 状态机规则：仅绘制源码真实存在生命周期状态的对象（`AccountStatus`、`RoleStatus`、约束 `status`、`SessionStatus`），
+   初始边无事件/守卫，守卫条件不重复源状态，可逆启停不虚构伪终态。
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import math
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+
+try:
+    from PIL import Image, ImageDraw, ImageFont
+except ImportError:
+    Image = None  # type: ignore
+    ImageDraw = None  # type: ignore
+    ImageFont = None  # type: ignore
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+JAVA_MAIN_ROOT = REPO_ROOT / "rbac-center" / "src" / "main" / "java" / "com" / "xmu" / "rbac3"
+OUTPUT_DIR = REPO_ROOT / "docs" / "rbac3" / "diagrams"
+
+EXPECTED_DIAGRAMS = [
+    "package-architecture-rbac3",
+    "domain-model-rbac3",
+    "state-machines-rbac3",
+    "class-ocp-constraint-engine",
+    "class-hierarchy-structured",
+    "seq-hierarchy-structured",
+    "class-hierarchy-ddd",
+    "seq-hierarchy-ddd",
+    "class-hierarchy-fullpower",
+    "seq-hierarchy-fullpower",
+    "class-reactive-fullpower",
+    "seq-reactive-vs-mvc",
+    "seq-course-integration-audit",
+    "database-er-rbac3",
+]
+
+# ---------------------------------------------------------------------------
+# 1. 源码符号真实性核对
+# ---------------------------------------------------------------------------
+
+CODE_ANCHORS: List[Tuple[str, Sequence[str]]] = [
+    ("service/shared/model/AccountStatus.java", ["enum AccountStatus", "ACTIVE", "DISABLED", "SUSPENDED", "DELETED"]),
+    ("service/shared/model/RoleStatus.java", ["enum RoleStatus", "ENABLED", "DISABLED"]),
+    ("service/shared/model/SessionStatus.java", ["enum SessionStatus", "ACTIVE", "REVOKED"]),
+    ("service/port/role/RoleHierarchyGrantUseCase.java", ["interface RoleHierarchyGrantUseCase", "addRoleInheritance", "removeRoleInheritance", "replaceRoleSystemGrants"]),
+    ("service/port/constraint/ConstraintRuleEngine.java", ["interface ConstraintRuleEngine", "validateRuleDefinition", "evaluateRules"]),
+    ("service/port/constraint/Rbac2ConstraintContracts.java", ["record ConstraintKey", "interface ConstraintEvaluator", "supportedKey", "validateDefinition", "evaluate"]),
+    ("service/shared/constraint/ConstraintEvaluatorRegistry.java", ["class ConstraintEvaluatorRegistry", "evaluatorsByKey", "getRequired", "evaluateRules"]),
+    ("service/shared/constraint/UserRoleConstraintEvaluators.java", ["RoleHolderCountEvaluator", "UserRoleCountEvaluator", "SessionRoleCountEvaluator", "SsdMutualExclusionEvaluator", "DsdMutualExclusionEvaluator", "StaticCoOccurrenceEvaluator", "DynamicCoOccurrenceEvaluator"]),
+    ("service/shared/constraint/RolePermissionConstraintEvaluators.java", ["RolePermissionCountEvaluator", "PermissionRoleCountEvaluator", "UiMutualExclusionEvaluator", "UiCoOccurrenceEvaluator"]),
+    ("service/shared/role/RbacDerivationAlgorithms.java", ["class RbacDerivationAlgorithms", "wouldCreateCycle", "computeAffectedSelfAndAncestors"]),
+    ("service/shared/policy/OperatorPrivilegeCeilingPolicy.java", ["class OperatorPrivilegeCeilingPolicy", "assertRootOperatorAndSuperAdminProtection", "assertHierarchyDeltaWithinOperatorCeiling"]),
+    ("service/shared/policy/StaticConstraintCompliancePolicy.java", ["class StaticConstraintCompliancePolicy", "assertAllEnabledSystemsCompliant"]),
+    ("service/shared/policy/SessionAuthorizationPolicy.java", ["class SessionAuthorizationPolicy", "deriveSessionSnapshot"]),
+    ("service/shared/policy/AuthorizationSimulationPolicy.java", ["class AuthorizationSimulationPolicy"]),
+    ("service/structured/StructuredRoleHierarchyGrantService.java", ["class StructuredRoleHierarchyGrantService", "addRoleInheritance", "removeRoleInheritance", "replaceRoleSystemGrants"]),
+    ("service/ddd/application/DddRoleHierarchyService.java", ["class DddRoleHierarchyService", "addRoleInheritance", "removeRoleInheritance"]),
+    ("service/ddd/domain/RoleHierarchyGraph.java", ["class RoleHierarchyGraph", "record DomainRoleNode", "failFastRejectSelfLoopOnAdd", "addEdge"]),
+    ("service/ddd/domain/DddRoleHierarchyRepository.java", ["interface DddRoleHierarchyRepository", "acquireGlobalGraphLock", "loadGlobalGraph", "persistAddedEdgeAndBumpAncestors"]),
+    ("service/fullpower/application/FullPowerRoleHierarchyService.java", ["class FullPowerRoleHierarchyService", "addRoleInheritance", "removeRoleInheritance"]),
+    ("service/fullpower/application/FullPowerRoleCatalogService.java", ["class FullPowerRoleCatalogService", "loadLockedHierarchy", "loadRoleForUpdate"]),
+    ("service/fullpower/domain/FullPowerRoleHierarchy.java", ["class FullPowerRoleHierarchy", "reattachCollaborators", "addInheritanceEdge", "removeInheritanceEdge"]),
+    ("service/fullpower/domain/FullPowerRole.java", ["class FullPowerRole", "reattachCollaborators", "replaceSystemUiGrants"]),
+    ("service/fullpower/domain/FullPowerRoleCollaborators.java", ["record FullPowerRoleCollaborators", "persistencePort", "complianceGateway"]),
+    ("service/fullpower/domain/FullPowerUserAccount.java", ["class FullPowerUserAccount", "reattachCollaborators"]),
+    ("service/fullpower/domain/FullPowerUserSession.java", ["class FullPowerUserSession", "isApiOperationAllowed", "mergedEffectivePermissions"]),
+    ("api/reactive/FullPowerReactiveRouterConfig.java", ["class FullPowerReactiveRouterConfig", "fullPowerHighFrequencyReadRouter"]),
+    ("api/reactive/FullPowerReactiveQueryHandler.java", ["class FullPowerReactiveQueryHandler", "handleCheckApiPermission", "handleCurrentIdentity"]),
+    ("service/fullpower/reactive/FullPowerReactiveQueryService.java", ["class FullPowerReactiveQueryService", "checkCurrentApiPermissionReactive", "getCurrentIdentityReactive"]),
+    ("infrastructure/security/ReactiveSessionAuthzResolver.java", ["class ReactiveSessionAuthzResolver", "authenticateReactive", "loadFullPowerSessionReactive"]),
+    ("infrastructure/security/ScopedSessionAuthzResolver.java", ["class ScopedSessionAuthzResolver", "loadOrComputeSessionSnapshot"]),
+    ("infrastructure/integration/CourseIntegrationProxyFilter.java", ["class CourseIntegrationProxyFilter", "doFilterInternal"]),
+    ("service/port/log/AuditLogPort.java", ["interface AuditLogPort", "writeExternalAuditIdempotent", "queryAuditLogs"]),
+    ("infrastructure/persistence/adapter/shared/TransactionalAuditPersistenceSupport.java", ["class TransactionalAuditPersistenceSupport", "writeExternalAuditIdempotent", "queryAuditLogs"]),
+]
+
+
+def verify_java_code_anchors() -> None:
+    for rel_path, symbols in CODE_ANCHORS:
+        fpath = JAVA_MAIN_ROOT / rel_path
+        if not fpath.is_file():
+            raise AssertionError(f"[CodeAnchor] 缺失源码文件: {fpath}")
+        content = fpath.read_text(encoding="utf-8")
+        for sym in symbols:
+            if sym not in content:
+                raise AssertionError(f"[CodeAnchor] 文件 {rel_path} 中未找到符号 '{sym}'")
+
+
+# ---------------------------------------------------------------------------
+# 2. 字体度量与 SVG + 2x 超采样 PNG 双后端画布
+# ---------------------------------------------------------------------------
+
+FONT_CANDIDATES_REGULAR = [
+    r"C:\Windows\Fonts\msyh.ttc",
+    r"C:\Windows\Fonts\simhei.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+FONT_CANDIDATES_BOLD = [
+    r"C:\Windows\Fonts\msyhbd.ttc",
+    r"C:\Windows\Fonts\simhei.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+]
+FONT_CANDIDATES_MONO = [
+    r"C:\Windows\Fonts\consola.ttf",
+    r"C:\Windows\Fonts\msyh.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+]
+
+_FONT_CACHE: Dict[Tuple[str, int], object] = {}
+
+
+def _pick_font_path(candidates: Sequence[str]) -> Optional[str]:
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def get_pil_font(style: str, px_size: int):
+    if ImageFont is None:
+        return None
+    key = (style, px_size)
+    if key in _FONT_CACHE:
+        return _FONT_CACHE[key]
+    candidates = (
+        FONT_CANDIDATES_BOLD if style == "bold"
+        else FONT_CANDIDATES_MONO if style == "mono"
+        else FONT_CANDIDATES_REGULAR
+    )
+    path = _pick_font_path(candidates)
+    font = ImageFont.truetype(path, px_size) if path else ImageFont.load_default()
+    _FONT_CACHE[key] = font
+    return font
+
+
+def estimate_text_width(text: str, size: int = 12, style: str = "regular") -> float:
+    font = get_pil_font("regular" if style == "mono" else style, size)
+    # 若存在中文字且使用 consola，回退用 regular 度量避免低估中文宽度
+    has_cjk = any(ord(ch) > 127 for ch in text)
+    if font is not None and not (style == "mono" and has_cjk):
+        try:
+            bbox = font.getbbox(text)
+            return float(bbox[2] - bbox[0])
+        except Exception:
+            pass
+    w = 0.0
+    for ch in text:
+        w += size * (1.02 if ord(ch) > 127 else 0.58)
+    if style == "bold":
+        w *= 1.05
+    return w
+
+
+class DualCanvas:
+    """同时生成标准矢量 SVG 与 2x 超采样抗锯齿 PNG 的确定性绘图画布。"""
+
+    SCALE = 2
+
+    def __init__(self, width: int, height: int, bg: str = "#FFFFFF") -> None:
+        self.width = width
+        self.height = height
+        self.bg = bg
+        self.svg_Under: List[str] = []
+        self.svg_Main: List[str] = []
+        self.svg_Over: List[str] = []
+        self._ops: List[Tuple[str, str, tuple, dict]] = []
+
+    def _layer_list(self, layer: str) -> List[str]:
+        if layer == "under":
+            return self.svg_Under
+        if layer == "over":
+            return self.svg_Over
+        return self.svg_Main
+
+    def rect(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        fill: str = "#FFFFFF",
+        stroke: str = "#334155",
+        stroke_width: float = 1.4,
+        rx: float = 0.0,
+        dashed: bool = False,
+        opacity: float = 1.0,
+        layer: str = "main",
+    ) -> None:
+        dash_attr = ' stroke-dasharray="6,4"' if dashed else ""
+        op_attr = f' fill-opacity="{opacity}"' if opacity < 1.0 else ""
+        rx_attr = f' rx="{rx}" ry="{rx}"' if rx > 0 else ""
+        fill_attr = "none" if fill == "none" else fill
+        self._layer_list(layer).append(
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}"'
+            f' fill="{fill_attr}" stroke="{stroke}" stroke-width="{stroke_width}"{rx_attr}{dash_attr}{op_attr}/>'
+        )
+        self._ops.append((layer, "rect", (x, y, w, h, fill, stroke, stroke_width, rx, dashed, opacity), {}))
+
+    def line(
+        self,
+        x1: float,
+        y1: float,
+        x2: float,
+        y2: float,
+        stroke: str = "#334155",
+        stroke_width: float = 1.4,
+        dashed: bool = False,
+        layer: str = "main",
+    ) -> None:
+        dash_attr = ' stroke-dasharray="6,4"' if dashed else ""
+        self._layer_list(layer).append(
+            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}"'
+            f' stroke="{stroke}" stroke-width="{stroke_width}"{dash_attr}/>'
+        )
+        self._ops.append((layer, "line", (x1, y1, x2, y2, stroke, stroke_width, dashed), {}))
+
+    def polyline(
+        self,
+        pts: Sequence[Tuple[float, float]],
+        stroke: str = "#334155",
+        stroke_width: float = 1.4,
+        dashed: bool = False,
+        layer: str = "main",
+    ) -> None:
+        for i in range(len(pts) - 1):
+            self.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], stroke, stroke_width, dashed, layer)
+
+    def polygon(
+        self,
+        pts: Sequence[Tuple[float, float]],
+        fill: str = "#FFFFFF",
+        stroke: str = "#334155",
+        stroke_width: float = 1.4,
+        layer: str = "over",
+    ) -> None:
+        pts_str = " ".join(f"{p[0]:.1f},{p[1]:.1f}" for p in pts)
+        self._layer_list(layer).append(
+            f'<polygon points="{pts_str}" fill="{fill}" stroke="{stroke}" stroke-width="{stroke_width}"/>'
+        )
+        self._ops.append((layer, "polygon", (list(pts), fill, stroke, stroke_width), {}))
+
+    def circle(
+        self,
+        cx: float,
+        cy: float,
+        r: float,
+        fill: str = "#1E293B",
+        stroke: str = "#1E293B",
+        stroke_width: float = 1.5,
+        layer: str = "main",
+    ) -> None:
+        fill_attr = "none" if fill == "none" else fill
+        self._layer_list(layer).append(
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill_attr}" stroke="{stroke}" stroke-width="{stroke_width}"/>'
+        )
+        self._ops.append((layer, "circle", (cx, cy, r, fill, stroke, stroke_width), {}))
+
+    def text(
+        self,
+        x: float,
+        y: float,
+        content: str,
+        size: int = 12,
+        fill: str = "#0F172A",
+        style: str = "regular",
+        anchor: str = "start",
+        bg_halo: Optional[str] = None,
+        layer: str = "over",
+    ) -> None:
+        tw = estimate_text_width(content, size, style)
+        left_x = x - tw / 2.0 if anchor == "middle" else (x - tw if anchor == "end" else x)
+        right_x = left_x + tw
+        if left_x < 4.0 or right_x > self.width - 4.0:
+            raise AssertionError(
+                f"文本超出画布左右边界 (x=[{left_x:.1f}, {right_x:.1f}], width={self.width}): {content}"
+            )
+        if bg_halo:
+            bx = left_x - 3.0
+            self.rect(bx, y - 2, tw + 6, size + 5, fill=bg_halo, stroke="none", stroke_width=0, layer=layer)
+        weight = "bold" if style == "bold" else "normal"
+        fam = (
+            "'Consolas', 'Microsoft YaHei', monospace"
+            if style == "mono"
+            else "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif"
+        )
+        svg_anchor = {"start": "start", "middle": "middle", "end": "end"}[anchor]
+        baseline_y = y + size * 0.84
+        self._layer_list(layer).append(
+            f'<text x="{x:.1f}" y="{baseline_y:.1f}" font-family="{fam}" font-size="{size}"'
+            f' font-weight="{weight}" fill="{fill}" text-anchor="{svg_anchor}">{html.escape(content)}</text>'
+        )
+        self._ops.append((layer, "text", (x, y, content, size, fill, style, anchor), {}))
+
+    # --- 标准 UML 箭头图元 ---
+    def arrow_open(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#334155", size: float = 9.0) -> None:
+        ang = math.atan2(y_tip - y_from, x_tip - x_from)
+        spread = 0.46
+        x1 = x_tip - size * math.cos(ang - spread)
+        y1 = y_tip - size * math.sin(ang - spread)
+        x2 = x_tip - size * math.cos(ang + spread)
+        y2 = y_tip - size * math.sin(ang + spread)
+        self.line(x1, y1, x_tip, y_tip, stroke=color, stroke_width=1.5, layer="over")
+        self.line(x2, y2, x_tip, y_tip, stroke=color, stroke_width=1.5, layer="over")
+
+    def arrow_filled(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#1E293B", size: float = 9.5) -> None:
+        ang = math.atan2(y_tip - y_from, x_tip - x_from)
+        spread = 0.42
+        p1 = (x_tip, y_tip)
+        p2 = (x_tip - size * math.cos(ang - spread), y_tip - size * math.sin(ang - spread))
+        p3 = (x_tip - size * math.cos(ang + spread), y_tip - size * math.sin(ang + spread))
+        self.polygon([p1, p2, p3], fill=color, stroke=color, stroke_width=1.2, layer="over")
+
+    def arrow_hollow_triangle(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#334155", size: float = 12.5) -> Tuple[float, float]:
+        """在接口边界绘制空心三角，并返回线段应在三角底边停止的坐标点，避免虚线穿入空心三角内部。"""
+        ang = math.atan2(y_tip - y_from, x_tip - x_from)
+        spread = 0.46
+        p1 = (x_tip, y_tip)
+        p2 = (x_tip - size * math.cos(ang - spread), y_tip - size * math.sin(ang - spread))
+        p3 = (x_tip - size * math.cos(ang + spread), y_tip - size * math.sin(ang + spread))
+        self.polygon([p1, p2, p3], fill="#FFFFFF", stroke=color, stroke_width=1.5, layer="over")
+        base_mid = ((p2[0] + p3[0]) / 2.0, (p2[1] + p3[1]) / 2.0)
+        return base_mid
+
+    def to_svg(self) -> str:
+        parts = [
+            f'<?xml version="1.0" encoding="UTF-8"?>',
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.width} {self.height}" width="{self.width}" height="{self.height}">',
+            f'<rect x="0" y="0" width="{self.width}" height="{self.height}" fill="{self.bg}"/>',
+        ]
+        parts.extend(self.svg_Under)
+        parts.extend(self.svg_Main)
+        parts.extend(self.svg_Over)
+        parts.append("</svg>\n")
+        return "\n".join(parts)
+
+    def save(self, svg_path: Path, png_path: Path) -> None:
+        svg_path.parent.mkdir(parents=True, exist_ok=True)
+        svg_path.write_text(self.to_svg(), encoding="utf-8")
+        if Image is None:
+            raise RuntimeError("Pillow (PIL) is required to render PNG diagrams")
+        s = self.SCALE
+        img = Image.new("RGBA", (self.width * s, self.height * s), self._rgba(self.bg, 1.0))
+        draw = ImageDraw.Draw(img, "RGBA")
+        for layer_name in ("under", "main", "over"):
+            for op_layer, kind, args, _ in self._ops:
+                if op_layer != layer_name:
+                    continue
+                self._draw_pil_op(draw, kind, args, s)
+        final_img = img.resize((self.width, self.height), Image.Resampling.LANCZOS).convert("RGB")
+        final_img.save(png_path, format="PNG", optimize=True)
+
+    @staticmethod
+    def _rgba(hex_color: str, opacity: float = 1.0) -> Tuple[int, int, int, int]:
+        hc = hex_color.lstrip("#")
+        r, g, b = int(hc[0:2], 16), int(hc[2:4], 16), int(hc[4:6], 16)
+        return (r, g, b, int(round(opacity * 255)))
+
+    def _draw_dashed_pil(self, draw, x1: float, y1: float, x2: float, y2: float, color, width: int, s: int) -> None:
+        dist = math.hypot(x2 - x1, y2 - y1)
+        if dist < 1e-3:
+            return
+        dash, gap = 6.0 * s, 4.0 * s
+        ux, uy = (x2 - x1) / dist, (y2 - y1) / dist
+        pos = 0.0
+        while pos < dist:
+            end = min(pos + dash, dist)
+            draw.line([(x1 + ux * pos, y1 + uy * pos), (x1 + ux * end, y1 + uy * end)], fill=color, width=width)
+            pos += dash + gap
+
+    def _draw_pil_op(self, draw, kind: str, args: tuple, s: int) -> None:
+        if kind == "rect":
+            x, y, w, h, fill, stroke, sw, rx, dashed, opacity = args
+            x0, y0, x1, y1 = x * s, y * s, (x + w) * s, (y + h) * s
+            fill_rgba = None if fill == "none" else self._rgba(fill, opacity)
+            stroke_rgba = None if stroke == "none" or sw <= 0 else self._rgba(stroke, 1.0)
+            pw = max(1, int(round(sw * s)))
+            if rx > 0 and not dashed:
+                draw.rounded_rectangle([x0, y0, x1, y1], radius=rx * s, fill=fill_rgba, outline=stroke_rgba, width=pw)
+            else:
+                if fill_rgba is not None:
+                    draw.rectangle([x0, y0, x1, y1], fill=fill_rgba, outline=None)
+                if stroke_rgba is not None:
+                    if dashed:
+                        self._draw_dashed_pil(draw, x0, y0, x1, y0, stroke_rgba, pw, s)
+                        self._draw_dashed_pil(draw, x1, y0, x1, y1, stroke_rgba, pw, s)
+                        self._draw_dashed_pil(draw, x1, y1, x0, y1, stroke_rgba, pw, s)
+                        self._draw_dashed_pil(draw, x0, y1, x0, y0, stroke_rgba, pw, s)
+                    else:
+                        draw.rectangle([x0, y0, x1, y1], fill=None, outline=stroke_rgba, width=pw)
+        elif kind == "line":
+            x1, y1, x2, y2, stroke, sw, dashed = args
+            c = self._rgba(stroke, 1.0)
+            pw = max(1, int(round(sw * s)))
+            if dashed:
+                self._draw_dashed_pil(draw, x1 * s, y1 * s, x2 * s, y2 * s, c, pw, s)
+            else:
+                draw.line([(x1 * s, y1 * s), (x2 * s, y2 * s)], fill=c, width=pw)
+        elif kind == "polygon":
+            pts, fill, stroke, sw = args
+            s_pts = [(p[0] * s, p[1] * s) for p in pts]
+            fc = None if fill == "none" else self._rgba(fill, 1.0)
+            sc = None if stroke == "none" else self._rgba(stroke, 1.0)
+            draw.polygon(s_pts, fill=fc, outline=sc, width=max(1, int(round(sw * s))))
+        elif kind == "circle":
+            cx, cy, r, fill, stroke, sw = args
+            fc = None if fill == "none" else self._rgba(fill, 1.0)
+            sc = None if stroke == "none" else self._rgba(stroke, 1.0)
+            draw.ellipse([(cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s], fill=fc, outline=sc, width=max(1, int(round(sw * s))))
+        elif kind == "text":
+            x, y, content, size, fill, style, anchor = args
+            has_cjk = any(ord(ch) > 127 for ch in content)
+            font_style = "regular" if (style == "mono" and has_cjk) else style
+            font = get_pil_font(font_style, size * s)
+            c = self._rgba(fill, 1.0)
+            tw = 0.0
+            if font is not None:
+                bbox = font.getbbox(content)
+                tw = float(bbox[2] - bbox[0])
+            px = x * s - (tw / 2.0 if anchor == "middle" else (tw if anchor == "end" else 0.0))
+            py = y * s
+            draw.text((px, py), content, font=font, fill=c)
+
+
+# ---------------------------------------------------------------------------
+# 3. 几何碰撞与穿框自检引擎
+# ---------------------------------------------------------------------------
+
+@dataclass
+class BoxRect:
+    id: str
+    x: float
+    y: float
+    w: float
+    h: float
+
+    @property
+    def x2(self) -> float:
+        return self.x + self.w
+
+    @property
+    def y2(self) -> float:
+        return self.y + self.h
+
+    @property
+    def cx(self) -> float:
+        return self.x + self.w / 2.0
+
+    @property
+    def cy(self) -> float:
+        return self.y + self.h / 2.0
+
+    def port(self, side: str, ratio: float = 0.5) -> Tuple[float, float]:
+        if side == "top":
+            return (self.x + self.w * ratio, self.y)
+        if side == "bottom":
+            return (self.x + self.w * ratio, self.y2)
+        if side == "left":
+            return (self.x, self.y + self.h * ratio)
+        if side == "right":
+            return (self.x2, self.y + self.h * ratio)
+        raise ValueError(f"Unknown side: {side}")
+
+
+def rects_overlap(a: BoxRect, b: BoxRect, min_gap: float = 14.0) -> bool:
+    return not (
+        a.x2 + min_gap <= b.x
+        or b.x2 + min_gap <= a.x
+        or a.y2 + min_gap <= b.y
+        or b.y2 + min_gap <= a.y
+    )
+
+
+def segment_intersects_rect(p1: Tuple[float, float], p2: Tuple[float, float], r: BoxRect, pad: float = 4.0) -> bool:
+    """Liang-Barsky 线段与外扩矩形碰撞检测（严禁连线穿过任何非端点类框）。"""
+    rx0, ry0, rx1, ry1 = r.x - pad, r.y - pad, r.x2 + pad, r.y2 + pad
+    dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, p1[0] - rx0), (dx, rx1 - p1[0]), (-dy, p1[1] - ry0), (dy, ry1 - p1[1])):
+        if abs(p) < 1e-9:
+            if q < 0:
+                return False
+        else:
+            t = q / p
+            if p < 0:
+                if t > t1:
+                    return False
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    return False
+                if t < t1:
+                    t1 = t
+    return t0 <= t1
+
+
+# ---------------------------------------------------------------------------
+# 4. 严格 UML 类图构建器
+# ---------------------------------------------------------------------------
+
+@dataclass
+class UmlClassSpec:
+    id: str
+    x: float
+    y: float
+    w: float
+    name: str
+    stereotype: Optional[str] = None
+    attrs: Sequence[str] = ()
+    methods: Sequence[str] = ()
+    header_fill: str = "#F1F5F9"
+    border: str = "#334155"
+    dashed: bool = False
+    is_center_focus: bool = False
+
+
+class ClassDiagramBuilder:
+    def __init__(self, title: str, subtitle: str, width: int, height: int) -> None:
+        self.title = title
+        self.subtitle = subtitle
+        self.canvas = DualCanvas(width, height, bg="#FFFFFF")
+        self.specs: Dict[str, UmlClassSpec] = {}
+        self.boxes: Dict[str, BoxRect] = {}
+        self.canvas.text(28, 18, title, size=18, style="bold", fill="#0F172A")
+        self.canvas.text(28, 43, subtitle, size=12, style="regular", fill="#475569")
+
+    def add_class(self, spec: UmlClassSpec) -> BoxRect:
+        # 1. 严查多属性挤压在同一行（禁止 "- a, b"）与文本溢出
+        for a in spec.attrs:
+            if "," in a.split(":")[0]:
+                raise AssertionError(f"[{self.title}] 类 {spec.name} 属性区禁止同行罗列多个字段: {a}")
+            if estimate_text_width(a, 11, "mono") > spec.w - 20:
+                raise AssertionError(f"[{self.title}] 类 {spec.name} 属性文本超出框宽 ({spec.w}px): {a}")
+        for m in spec.methods:
+            if estimate_text_width(m, 11, "mono") > spec.w - 20:
+                raise AssertionError(f"[{self.title}] 类 {spec.name} 方法签名超出框宽 ({spec.w}px): {m}")
+        if estimate_text_width(spec.name, 13, "bold") > spec.w - 18:
+            raise AssertionError(f"[{self.title}] 类名超出框宽 ({spec.w}px): {spec.name}")
+
+        header_h = 46.0 if spec.stereotype else 30.0
+        attr_h = max(20.0, len(spec.attrs) * 17.0 + 10.0)
+        meth_h = max(22.0, len(spec.methods) * 17.0 + 10.0)
+        total_h = header_h + attr_h + meth_h
+
+        box = BoxRect(spec.id, spec.x, spec.y, spec.w, total_h)
+        self.specs[spec.id] = spec
+        self.boxes[spec.id] = box
+
+        sw = 2.2 if spec.is_center_focus else 1.4
+        self.canvas.rect(box.x, box.y, box.w, box.h, fill="#FFFFFF", stroke=spec.border, stroke_width=sw, dashed=spec.dashed)
+        self.canvas.rect(box.x, box.y, box.w, header_h, fill=spec.header_fill, stroke=spec.border, stroke_width=sw, dashed=spec.dashed)
+
+        cy = box.y + 6
+        if spec.stereotype:
+            self.canvas.text(box.cx, cy, spec.stereotype, size=11, style="regular", fill="#475569", anchor="middle")
+            cy += 17
+        else:
+            cy += 2
+        self.canvas.text(box.cx, cy, spec.name, size=13, style="bold", fill="#0F172A", anchor="middle")
+
+        # 分隔线 1 (属性区)
+        y_attr = box.y + header_h
+        self.canvas.line(box.x, y_attr, box.x2, y_attr, stroke=spec.border, stroke_width=1.1)
+        ay = y_attr + 5
+        for a in spec.attrs:
+            self.canvas.text(box.x + 10, ay, a, size=11, style="mono", fill="#1E293B")
+            ay += 17
+
+        # 分隔线 2 (操作区)
+        y_meth = y_attr + attr_h
+        self.canvas.line(box.x, y_meth, box.x2, y_meth, stroke=spec.border, stroke_width=1.1)
+        my = y_meth + 5
+        for m in spec.methods:
+            self.canvas.text(box.x + 10, my, m, size=11, style="mono", fill="#0F172A")
+            my += 17
+
+        return box
+
+    def assert_no_overlap(self, min_gap: float = 16.0) -> None:
+        items = list(self.boxes.values())
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                if rects_overlap(items[i], items[j], min_gap=min_gap):
+                    raise AssertionError(
+                        f"[{self.title}] 类框发生重叠或间距不足 {min_gap}px: {items[i].id} vs {items[j].id}"
+                    )
+
+    def add_relation(
+        self,
+        src_id: str,
+        dst_id: str,
+        kind: str,
+        src_port: Tuple[str, float],
+        dst_port: Tuple[str, float],
+        waypoints: Sequence[Tuple[float, float]] = (),
+        role_name: Optional[str] = None,
+        multiplicity: Optional[str] = None,
+        color: str = "#334155",
+    ) -> None:
+        if kind == "dependency" and (role_name or multiplicity):
+            raise AssertionError(f"[{self.title}] dependency 线上严禁标注文字: {src_id} -> {dst_id}")
+        if kind == "association" and not role_name:
+            raise AssertionError(f"[{self.title}] association 必须标注简短名词 role name: {src_id} -> {dst_id}")
+
+        b_src = self.boxes[src_id]
+        b_dst = self.boxes[dst_id]
+        p_start = b_src.port(src_port[0], src_port[1])
+        p_end = b_dst.port(dst_port[0], dst_port[1])
+        pts: List[Tuple[float, float]] = [p_start, *waypoints, p_end]
+
+        # 严查连线穿过任何非端点类框
+        for bid, box in self.boxes.items():
+            if bid in (src_id, dst_id):
+                continue
+            for k in range(len(pts) - 1):
+                if segment_intersects_rect(pts[k], pts[k + 1], box, pad=5.0):
+                    raise AssertionError(
+                        f"[{self.title}] 连线 {src_id} -> {dst_id} 穿过了非端点类框 {bid} (段 {pts[k]} -> {pts[k+1]})"
+                    )
+
+        prev = pts[-2]
+        if kind == "realization":
+            if self.specs[dst_id].stereotype != "«interface»":
+                raise AssertionError(f"[{self.title}] realization 终点必须是 «interface»: {dst_id}")
+            stop_pt = self.canvas.arrow_hollow_triangle(prev[0], prev[1], p_end[0], p_end[1], color=color)
+            draw_pts = [*pts[:-1], stop_pt]
+            self.canvas.polyline(draw_pts, stroke=color, stroke_width=1.4, dashed=True)
+        elif kind == "dependency":
+            self.canvas.polyline(pts, stroke=color, stroke_width=1.35, dashed=True)
+            self.canvas.arrow_open(prev[0], prev[1], p_end[0], p_end[1], color=color, size=9.0)
+        elif kind == "association":
+            self.canvas.polyline(pts, stroke=color, stroke_width=1.45, dashed=False)
+            self.canvas.arrow_open(prev[0], prev[1], p_end[0], p_end[1], color=color, size=8.5)
+            self._place_association_labels(prev, p_end, dst_port[0], role_name, multiplicity, color)
+        else:
+            raise ValueError(f"Unknown relation kind: {kind}")
+
+    def _place_association_labels(
+        self,
+        prev: Tuple[float, float],
+        end: Tuple[float, float],
+        dst_side: str,
+        role_name: str,
+        multiplicity: Optional[str],
+        color: str,
+    ) -> None:
+        """将 role name 紧靠关联目标端放置，并与 multiplicity 严格分置在连线两侧。"""
+        dx, dy = end[0] - prev[0], end[1] - prev[1]
+        is_horiz = abs(dx) >= abs(dy)
+        if is_horiz:
+            if dst_side == "left":
+                rx = end[0] - 8
+                anchor = "end"
+            else:
+                rx = end[0] + 8
+                anchor = "start"
+            # 水平线：role_name 在线上方，multiplicity 在线下方
+            self.canvas.text(rx, end[1] - 18, role_name, size=11, style="regular", fill=color, anchor=anchor, bg_halo="#FFFFFF")
+            if multiplicity:
+                self.canvas.text(rx, end[1] + 5, multiplicity, size=11, style="mono", fill="#475569", anchor=anchor, bg_halo="#FFFFFF")
+        else:
+            ry = end[1] - 20 if dst_side == "top" else end[1] + 7
+            # 垂直线：role_name 在线右侧，multiplicity 在线左侧
+            self.canvas.text(end[0] + 8, ry, role_name, size=11, style="regular", fill=color, anchor="start", bg_halo="#FFFFFF")
+            if multiplicity:
+                self.canvas.text(end[0] - 8, ry, multiplicity, size=11, style="mono", fill="#475569", anchor="end", bg_halo="#FFFFFF")
+
+    def finish(self, name: str) -> None:
+        self.assert_no_overlap(min_gap=14.0)
+        self.canvas.save(OUTPUT_DIR / f"{name}.svg", OUTPUT_DIR / f"{name}.png")
+
+
+# ---------------------------------------------------------------------------
+# 5. 严格 UML 顺序图构建器
+# ---------------------------------------------------------------------------
+
+@dataclass
+class LifelineSpec:
+    id: str
+    cx: float
+    w: float
+    label: str
+    is_metaclass: bool = False
+
+
+@dataclass
+class ExecBar:
+    ll_id: str
+    top: float
+    bottom: float
+    level: int = 0
+    is_outer_caller: bool = False
+
+    def x_bounds(self, cx: float) -> Tuple[float, float]:
+        offset = self.level * 6.0
+        return (cx - 6.0 + offset, cx + 6.0 + offset)
+
+
+@dataclass
+class FragmentBox:
+    kind: str
+    guard: str
+    x1: float
+    x2: float
+    y1: float
+    y2: float
+    divider_y: Optional[float] = None
+    else_guard: Optional[str] = None
+
+
+class SequenceDiagramBuilder:
+    HEADER_Y = 74.0
+    HEADER_H = 42.0
+    BAR_W = 12.0
+
+    def __init__(self, title: str, subtitle: str, width: int, height: int, max_y: Optional[float] = None) -> None:
+        self.title = title
+        self.subtitle = subtitle
+        self.width = width
+        self.height = height
+        self.lifeline_end_y = max_y if max_y else height - 30.0
+        self.canvas = DualCanvas(width, height, bg="#FFFFFF")
+        self.lifelines: List[LifelineSpec] = []
+        self.ll_map: Dict[str, LifelineSpec] = {}
+        self.bars: List[ExecBar] = []
+        self.fragments: List[FragmentBox] = []
+        self.sync_counter = 0
+
+        self.canvas.text(28, 16, title, size=18, style="bold", fill="#0F172A")
+        self.canvas.text(28, 41, subtitle, size=12, style="regular", fill="#475569")
+
+    def add_lifeline(self, ll_id: str, cx: float, w: float, label: str, is_metaclass: bool = False) -> None:
+        if not self.lifelines:
+            if ": 调用者" not in label:
+                raise AssertionError(f"[{self.title}] 最左侧 lifeline 必须为 'obj: 调用者'，当前为: {label}")
+        else:
+            prev = self.lifelines[-1]
+            if (prev.cx + prev.w / 2.0 + 10.0) > (cx - w / 2.0):
+                raise AssertionError(f"[{self.title}] 相邻 lifeline box 重叠或间距过小: {prev.id} vs {ll_id}")
+
+        spec = LifelineSpec(ll_id, cx, w, label, is_metaclass)
+        self.lifelines.append(spec)
+        self.ll_map[ll_id] = spec
+
+        bx = cx - w / 2.0
+        self.canvas.rect(bx, self.HEADER_Y, w, self.HEADER_H, fill="#F8FAFC", stroke="#334155", stroke_width=1.4, rx=3)
+        if is_metaclass:
+            self.canvas.text(cx, self.HEADER_Y + 5, "«MetaClass»", size=10, style="regular", fill="#475569", anchor="middle")
+            fsize = self._fit_font_size(label, w - 12, start_size=12)
+            self.canvas.text(cx, self.HEADER_Y + 21, label, size=fsize, style="bold", fill="#0F172A", anchor="middle")
+        else:
+            fsize = self._fit_font_size(label, w - 12, start_size=12)
+            self.canvas.text(cx, self.HEADER_Y + 13, label, size=fsize, style="bold", fill="#0F172A", anchor="middle")
+
+        self.canvas.line(cx, self.HEADER_Y + self.HEADER_H, cx, self.lifeline_end_y, stroke="#64748B", stroke_width=1.2, dashed=True, layer="under")
+
+    @staticmethod
+    def _fit_font_size(text: str, max_w: float, start_size: int = 12) -> int:
+        for sz in range(start_size, 8, -1):
+            if estimate_text_width(text, sz, "bold") <= max_w:
+                return sz
+        raise AssertionError(f"Lifeline 文本过长溢出 ({text}, max_w={max_w})")
+
+    def start_outer_caller_bar(self, ll_id: str, top: float, bottom: float) -> ExecBar:
+        bar = ExecBar(ll_id, top, bottom, level=0, is_outer_caller=True)
+        self.bars.append(bar)
+        self._draw_bar(bar, fill="#E2E8F0")
+        return bar
+
+    def _draw_bar(self, bar: ExecBar, fill: str = "#DBEAFE") -> None:
+        cx = self.ll_map[bar.ll_id].cx
+        x0, x1 = bar.x_bounds(cx)
+        self.canvas.rect(x0, bar.top, x1 - x0, bar.bottom - bar.top, fill=fill, stroke="#1E3A8A", stroke_width=1.3, layer="main")
+
+    def _find_active_bar(self, ll_id: str, y: float) -> ExecBar:
+        candidates = [b for b in self.bars if b.ll_id == ll_id and b.top - 0.5 <= y <= b.bottom + 0.5]
+        if not candidates:
+            raise AssertionError(f"[{self.title}] 在 y={y} 处 lifeline '{ll_id}' 无激活的 execution specification!")
+        return max(candidates, key=lambda b: b.level)
+
+    def sync_call(
+        self,
+        from_id: str,
+        to_id: str,
+        y: float,
+        duration: float,
+        signature: str,
+        bar_fill: str = "#DBEAFE",
+    ) -> ExecBar:
+        """
+        绘制编号同步调用消息，并自动为被调用方创建独立短 execution specification：
+        - 箭头精确落在被调方执行条顶边靠近消息来向的端点；
+        - 校验同一被调方连续两次独立调用的执行条不得合并或重叠。
+        """
+        self.sync_counter += 1
+        numbered = f"{self.sync_counter}: {signature}"
+        sender_bar = self._find_active_bar(from_id, y)
+        s_cx = self.ll_map[from_id].cx
+        t_cx = self.ll_map[to_id].cx
+        sx0, sx1 = sender_bar.x_bounds(s_cx)
+
+        if from_id == to_id:
+            callee_bar = ExecBar(to_id, y + 14.0, y + 14.0 + duration, level=sender_bar.level + 1)
+            self.bars.append(callee_bar)
+            self._draw_bar(callee_bar, fill="#EFF6FF")
+            cx0, cx1 = callee_bar.x_bounds(t_cx)
+            loop_x = sx1 + 34.0
+            self.canvas.polyline([(sx1, y), (loop_x, y), (loop_x, callee_bar.top), (cx1, callee_bar.top)], stroke="#0F172A", stroke_width=1.4, layer="over")
+            self.canvas.arrow_filled(loop_x, callee_bar.top, cx1, callee_bar.top, color="#0F172A", size=8.5)
+            tw = estimate_text_width(numbered, 11, "mono")
+            if sx1 + 8 + tw <= self.width - 12:
+                self.canvas.text(sx1 + 8, y - 16, numbered, size=11, style="mono", fill="#0F172A", anchor="start", bg_halo="#FFFFFF")
+            else:
+                self.canvas.text(sx0 - 8, y - 16, numbered, size=11, style="mono", fill="#0F172A", anchor="end", bg_halo="#FFFFFF")
+            return callee_bar
+
+        # 检查被调用方不存在与 [y, y+duration] 重叠或紧贴合并的同层执行条
+        for b in self.bars:
+            if b.ll_id == to_id and b.level == 0 and not b.is_outer_caller:
+                if not (b.bottom + 6.0 <= y or (y + duration) + 6.0 <= b.top):
+                    raise AssertionError(
+                        f"[{self.title}] 被调方 {to_id} 的连续调用执行条发生重叠或间距不足 6px: [{b.top},{b.bottom}] vs [{y},{y+duration}]"
+                    )
+
+        callee_bar = ExecBar(to_id, y, y + duration, level=0)
+        self.bars.append(callee_bar)
+        self._draw_bar(callee_bar, fill=bar_fill)
+        tx0, tx1 = callee_bar.x_bounds(t_cx)
+
+        if s_cx < t_cx:
+            x_start, x_tip = sx1, tx0  # 从左向右：精确落顶边左端点！
+            lx = x_start + 8
+            anchor = "start"
+        else:
+            x_start, x_tip = sx0, tx1  # 从右向左：精确落顶边右端点！
+            lx = x_start - 8
+            anchor = "end"
+
+        self.canvas.line(x_start, y, x_tip, y, stroke="#0F172A", stroke_width=1.45, layer="over")
+        self.canvas.arrow_filled(x_start, y, x_tip, y, color="#0F172A", size=9.0)
+        self.canvas.text(lx, y - 17, numbered, size=11, style="mono", fill="#0F172A", anchor=anchor, bg_halo="#FFFFFF")
+        return callee_bar
+
+    def reply(self, from_id: str, to_id: str, y: float, label: str, is_exception: bool = False) -> None:
+        """从发送方激活执行条边缘发出不编号虚线空心箭头，落到接收方激活执行条边缘。"""
+        s_bar = self._find_active_bar(from_id, y)
+        r_bar = self._find_active_bar(to_id, y)
+        s_cx = self.ll_map[from_id].cx
+        r_cx = self.ll_map[to_id].cx
+        sx0, sx1 = s_bar.x_bounds(s_cx)
+        rx0, rx1 = r_bar.x_bounds(r_cx)
+
+        color = "#B91C1C" if is_exception else "#334155"
+        if s_cx > r_cx:
+            x_start, x_tip = sx0, rx1
+            lx = (x_start + x_tip) / 2.0
+        else:
+            x_start, x_tip = sx1, rx0
+            lx = (x_start + x_tip) / 2.0
+
+        self.canvas.line(x_start, y, x_tip, y, stroke=color, stroke_width=1.35, dashed=True, layer="over")
+        self.canvas.arrow_open(x_start, y, x_tip, y, color=color, size=8.5)
+        self.canvas.text(lx, y - 16, label, size=11, style="mono", fill=color, anchor="middle", bg_halo="#FFFFFF")
+
+    def add_fragment(
+        self,
+        kind: str,
+        guard: str,
+        left_ll: str,
+        right_ll: str,
+        y1: float,
+        y2: float,
+        divider_y: Optional[float] = None,
+        else_guard: Optional[str] = None,
+    ) -> None:
+        l_spec = self.ll_map[left_ll]
+        r_spec = self.ll_map[right_ll]
+        x1 = l_spec.cx - l_spec.w / 2.0 - 10.0
+        x2 = r_spec.cx + r_spec.w / 2.0 + 10.0
+        frag = FragmentBox(kind, guard, x1, x2, y1, y2, divider_y, else_guard)
+        self.fragments.append(frag)
+
+        # 绘制在底层（under），极浅半透明填充绝不遮挡文字与执行条
+        self.canvas.rect(x1, y1, x2 - x1, y2 - y1, fill="#F8FAFC", stroke="#475569", stroke_width=1.3, opacity=0.45, layer="under")
+        tag_w = max(44.0, estimate_text_width(kind, 11, "bold") + 18.0)
+        self.canvas.polygon(
+            [(x1, y1), (x1 + tag_w, y1), (x1 + tag_w, y1 + 14), (x1 + tag_w - 8, y1 + 22), (x1, y1 + 22)],
+            fill="#E2E8F0",
+            stroke="#475569",
+            stroke_width=1.2,
+            layer="under",
+        )
+        self.canvas.text(x1 + 7, y1 + 4, kind, size=11, style="bold", fill="#0F172A", layer="main")
+        self.canvas.text(x1 + tag_w + 10, y1 + 4, f"[{guard}]", size=11, style="mono", fill="#1E293B", layer="main")
+
+        if divider_y is not None:
+            self.canvas.line(x1, divider_y, x2, divider_y, stroke="#475569", stroke_width=1.2, dashed=True, layer="under")
+            if else_guard:
+                self.canvas.text(x1 + 12, divider_y + 5, f"[{else_guard}]", size=11, style="mono", fill="#1E293B", layer="main")
+
+    def assert_geometry(self) -> None:
+        for frag in self.fragments:
+            border_ys = [frag.y1, frag.y2] + ([frag.divider_y] if frag.divider_y is not None else [])
+            for b in self.bars:
+                if b.is_outer_caller:
+                    continue
+                cx = self.ll_map[b.ll_id].cx
+                if not (frag.x1 <= cx <= frag.x2):
+                    continue
+                # 表示整个外层公共方法调用的 enclosing caller 长执行条（完整包住整个片段上下界且留有 >=10px 余量）允许跨越片段框
+                if b.top <= frag.y1 - 10.0 and b.bottom >= frag.y2 + 10.0:
+                    continue
+                for by in border_ys:
+                    # 片段内部被调方执行条严禁跨过片段上/下/分隔边界，且顶底边须与框线保留 >= 6px 间距
+                    if (b.top < by < b.bottom) or abs(b.top - by) < 6.0 or abs(b.bottom - by) < 6.0:
+                        raise AssertionError(
+                            f"[{self.title}] 执行条 ({b.ll_id}: [{b.top},{b.bottom}]) 与 {frag.kind} 边框 y={by} 相交或间距不足!"
+                        )
+
+    def finish(self, name: str) -> None:
+        self.assert_geometry()
+        self.canvas.save(OUTPUT_DIR / f"{name}.svg", OUTPUT_DIR / f"{name}.png")
+
+
+# ---------------------------------------------------------------------------
+# 6. 14 张 RBAC3 设计图完整定义
+# ---------------------------------------------------------------------------
+
+def build_package_architecture() -> None:
+    c = DualCanvas(1480, 900, bg="#FFFFFF")
+    c.text(30, 18, "RBAC3 单工程六边形架构、四设计范式与双运行平面总览图", size=19, style="bold")
+    c.text(30, 44, "锚定工程 com.xmu.rbac3 真实包结构 · Spring Security 粗粒度守门 + Service/Domain 细粒度鉴权 + 课程中心同源网关集成", size=12, fill="#475569")
+
+    # 顶层客户端
+    c.rect(40, 78, 660, 62, fill="#EFF6FF", stroke="#2563EB", rx=6)
+    c.text(370, 90, "rbac-web (Vue 3 + TypeScript 管理与双平面联调工作台)", size=13, style="bold", fill="#1E3A8A", anchor="middle")
+    c.text(370, 113, "/api/v1/* (AdminEnvelope + ETag/If-Match)  |  /auth/* (冲突弹窗自救 + 9 项高频读分流)", size=11, fill="#334155", anchor="middle")
+
+    c.rect(760, 78, 680, 62, fill="#ECFDF5", stroke="#059669", rx=6)
+    c.text(1100, 90, "course-project-management (课程管理系统前端 + 固定版本后端)", size=13, style="bold", fill="#065F46", anchor="middle")
+    c.text(1100, 113, "UnifiedIdentityClient (/auth/*) | UnifiedAuditClient (/auth/audit-logs) | 同源业务代理 (/api/*)", size=11, fill="#334155", anchor="middle")
+
+    # 协议与安全入口层
+    c.rect(40, 170, 1400, 118, fill="#F8FAFC", stroke="#334155", rx=6)
+    c.text(56, 180, "共享接入与安全过滤层 (com.xmu.rbac3.api.* & infrastructure.security / integration)", size=13, style="bold")
+
+    c.rect(60, 208, 430, 64, fill="#FFFFFF", stroke="#475569", rx=4)
+    c.text(275, 218, "Spring Security 粗粒度守门 & 课程同源代理", size=12, style="bold", anchor="middle")
+    c.text(275, 241, "ServletJwtApiGateFilter | CourseIntegrationProxyFilter (80 路由)", size=11, style="mono", fill="#334155", anchor="middle")
+
+    c.rect(515, 208, 435, 64, fill="#FFFFFF", stroke="#475569", rx=4)
+    c.text(732, 218, "共享 Spring MVC Controllers (零鉴权沙子)", size=12, style="bold", anchor="middle")
+    c.text(732, 241, "Role / Constraint / ExternalAuth / AuthzSim / Log + CloneFactory", size=11, style="mono", fill="#334155", anchor="middle")
+
+    c.rect(975, 208, 445, 64, fill="#FEF3C7", stroke="#D97706", rx=4)
+    c.text(1197, 218, "FullPower 专属 WebFlux 函数式高频读平面 (:8082)", size=12, style="bold", fill="#92400E", anchor="middle")
+    c.text(1197, 241, "FullPowerReactiveRouterConfig + FullPowerReactiveQueryHandler", size=11, style="mono", fill="#78350F", anchor="middle")
+
+    # 纯契约与共享纯领域层
+    c.rect(40, 316, 680, 92, fill="#F1F5F9", stroke="#334155", rx=6)
+    c.text(380, 328, "100% 纯契约层 (com.xmu.rbac3.service.port.*)", size=13, style="bold", anchor="middle")
+    c.text(380, 353, "RoleHierarchyGrantUseCase | ConstraintManagementUseCase | IdentitySessionUseCase", size=11, style="mono", anchor="middle")
+    c.text(380, 374, "ExternalDirectoryUseCase | ReactiveHighFrequencyQueryUseCase | AuditLogPort (零 boolean 耦合)", size=11, style="mono", fill="#334155", anchor="middle")
+
+    c.rect(760, 316, 680, 92, fill="#EEF2FF", stroke="#4F46E5", rx=6)
+    c.text(1100, 328, "100% 纯 JDK 共享领域策略与多态引擎 (com.xmu.rbac3.service.shared.*)", size=13, style="bold", fill="#312E81", anchor="middle")
+    c.text(1100, 353, "ConstraintEvaluatorRegistry + 11 类 ConstraintEvaluator (满足 OCP 开闭原则)", size=11, style="mono", anchor="middle")
+    c.text(1100, 374, "RbacDerivationAlgorithms | OperatorPrivilegeCeiling | SessionAuthorizationPolicy", size=11, style="mono", fill="#334155", anchor="middle")
+
+    # 多范式实现层
+    c.rect(40, 438, 1400, 178, fill="#F8FAFC", stroke="#334155", rx=6)
+    c.text(56, 449, "多范式业务实现层 (app.backend-strategy: structured | ddd | fullpower，ArchUnit 强制物理隔离)", size=13, style="bold")
+
+    c.rect(60, 480, 315, 120, fill="#FFFFFF", stroke="#475569", rx=5)
+    c.text(217, 494, "1. structured (事务脚本)", size=12, style="bold", anchor="middle")
+    c.text(217, 520, "StructuredRoleHierarchyGrantService", size=11, style="mono", anchor="middle")
+    c.text(217, 540, "StructuredConstraintManagementService", size=11, style="mono", anchor="middle")
+    c.text(217, 560, "StructuredIdentitySessionService", size=11, style="mono", anchor="middle")
+    c.text(217, 580, "(重 Service 线性编排 JPA + 纯策略)", size=11, fill="#475569", anchor="middle")
+
+    c.rect(395, 480, 330, 120, fill="#FFFFFF", stroke="#2563EB", rx=5)
+    c.text(560, 494, "2. ddd (纯净聚合根 + 应用编排)", size=12, style="bold", fill="#1D4ED8", anchor="middle")
+    c.text(560, 520, "application: DddRoleHierarchyService...", size=11, style="mono", anchor="middle")
+    c.text(560, 540, "domain: RoleHierarchyGraph (纯内存)", size=11, style="mono", anchor="middle")
+    c.text(560, 560, "domain: UserAccount / UserSessionAggregate", size=11, style="mono", anchor="middle")
+    c.text(560, 580, "(零基础设施耦合 · 零 UseCase DTO 耦合)", size=11, fill="#475569", anchor="middle")
+
+    c.rect(745, 480, 345, 120, fill="#FFFFFF", stroke="#7C3AED", rx=5)
+    c.text(917, 494, "3. fullpower (满血领域模型 MVC)", size=12, style="bold", fill="#6D28D9", anchor="middle")
+    c.text(917, 520, "薄 Service (仅 @Transactional + 转发)", size=11, style="mono", anchor="middle")
+    c.text(917, 540, "FullPower*CatalogService (集合加载/创建)", size=11, style="mono", anchor="middle")
+    c.text(917, 560, "FullPowerRoleHierarchy / Role / Session", size=11, style="mono", anchor="middle")
+    c.text(917, 580, "(持 transient 窄端口 + reattachCollaborators)", size=11, fill="#475569", anchor="middle")
+
+    c.rect(1110, 480, 310, 120, fill="#FFFBEB", stroke="#D97706", rx=5)
+    c.text(1265, 494, "4. fullpower.reactive (响应式流)", size=12, style="bold", fill="#92400E", anchor="middle")
+    c.text(1265, 520, "FullPowerReactiveQueryService", size=11, style="mono", anchor="middle")
+    c.text(1265, 540, "FullPowerReactiveReadPort", size=11, style="mono", anchor="middle")
+    c.text(1265, 560, "复用 FullPowerUserSession 纯函数", size=11, style="mono", anchor="middle")
+    c.text(1265, 580, "(9 项高频读 API · 零阻塞 DataSource)", size=11, fill="#78350F", anchor="middle")
+
+    # 基础设施层
+    c.rect(40, 646, 1400, 108, fill="#F1F5F9", stroke="#334155", rx=6)
+    c.text(56, 657, "聚焦型基础设施适配器与四层 AOP 边界 (com.xmu.rbac3.infrastructure.* & config.*)", size=13, style="bold")
+    c.rect(60, 686, 330, 52, fill="#FFFFFF", stroke="#64748B", rx=4)
+    c.text(225, 696, "JPA 单一职责适配器 & 快照加载器", size=11, style="bold", anchor="middle")
+    c.text(225, 715, "JpaDdd*Adapter | JpaFullPower*Adapter", size=11, style="mono", anchor="middle")
+
+    c.rect(410, 686, 330, 52, fill="#FFFFFF", stroke="#64748B", rx=4)
+    c.text(575, 696, "密码学 & 三表 HMAC & RS256 轮换", size=11, style="bold", anchor="middle")
+    c.text(575, 715, "BCrypt(<=72B) | AES-GCM | HMAC | JWKS", size=11, style="mono", anchor="middle")
+
+    c.rect(760, 686, 320, 52, fill="#FFFFFF", stroke="#64748B", rx=4)
+    c.text(920, 696, "四层有序 AOP & 幂等审计落库", size=11, style="bold", anchor="middle")
+    c.text(920, 715, "Order(1->10->20->25) | AuditPersistence", size=11, style="mono", anchor="middle")
+
+    c.rect(1100, 686, 320, 52, fill="#FFFBEB", stroke="#D97706", rx=4)
+    c.text(1260, 696, "R2DBC + Reactive Redis/Mongo 适配", size=11, style="bold", fill="#92400E", anchor="middle")
+    c.text(1260, 715, "R2dbcFullPowerAdapter | ReactivePageAcc", size=11, style="mono", anchor="middle")
+
+    # 三存储底座
+    c.rect(40, 786, 440, 86, fill="#EFF6FF", stroke="#1D4ED8", rx=6)
+    c.text(260, 804, "权威关系数据库 (MySQL 8 / H2, 20 张表)", size=13, style="bold", fill="#1E3A8A", anchor="middle")
+    c.text(260, 829, "JPA (读写事务) 与 R2DBC (高频非阻塞只读) 共库", size=11, fill="#334155", anchor="middle")
+    c.text(260, 849, "sys_user / sys_user_role / sys_role_ui_resource 逐行 HMAC", size=11, style="mono", fill="#334155", anchor="middle")
+
+    c.rect(520, 786, 440, 86, fill="#FEF2F2", stroke="#DC2626", rx=6)
+    c.text(740, 804, "Redis 7 双层读缓存", size=13, style="bold", fill="#991B1B", anchor="middle")
+    c.text(740, 829, "Spring Cache (@Cacheable 目录/用户/系统元数据)", size=11, fill="#334155", anchor="middle")
+    c.text(740, 849, "ScopedAuthzSnapshot (按角色 closure_version 增量失效)", size=11, style="mono", fill="#334155", anchor="middle")
+
+    c.rect(1000, 786, 440, 86, fill="#ECFDF5", stroke="#059669", rx=6)
+    c.text(1220, 804, "MongoDB 日志库 (Spring Data MongoDB, 3 集合)", size=13, style="bold", fill="#065F46", anchor="middle")
+    c.text(1220, 829, "rbac_operation_logs (30d TTL) | rbac_security_logs (180d)", size=11, style="mono", fill="#334155", anchor="middle")
+    c.text(1220, 849, "rbac_audit_log_views (afterCommit 幂等审计投影)", size=11, style="mono", fill="#334155", anchor="middle")
+
+    # 层间主干流向箭头
+    for x in (370, 1100):
+        c.line(x, 140, x, 170, stroke="#334155", stroke_width=1.5)
+        c.arrow_filled(x, 140, x, 170, color="#334155")
+    for x in (380, 1197):
+        c.line(x, 288, x, 316, stroke="#334155", stroke_width=1.5)
+        c.arrow_open(x, 288, x, 316, color="#334155")
+    for x in (217, 560, 917, 1265):
+        c.line(x, 408, x, 438, stroke="#334155", stroke_width=1.5, dashed=True)
+        c.arrow_hollow_triangle(x, 438, x, 408, color="#334155", size=10.5)
+        c.line(x, 616, x, 646, stroke="#334155", stroke_width=1.5)
+        c.arrow_open(x, 616, x, 646, color="#334155")
+    for x in (260, 740, 1220):
+        c.line(x, 754, x, 786, stroke="#334155", stroke_width=1.5)
+        c.arrow_filled(x, 754, x, 786, color="#334155")
+
+    c.save(OUTPUT_DIR / "package-architecture-rbac3.svg", OUTPUT_DIR / "package-architecture-rbac3.png")
+
+
+def build_domain_model() -> None:
+    b = ClassDiagramBuilder(
+        "RBAC3 核心概念领域模型类图 (RBAC0 + RBAC1 全局继承 DAG + RBAC2 六类参数化约束)",
+        "严格采用标准领域构造型 «Aggregate Root» / «Value Object» / «Domain Policy» · 锚定 service.ddd.domain 与 service.shared",
+        width=1620,
+        height=980,
+    )
+
+    b.add_class(UmlClassSpec(
+        "acct", 40, 95, 345, "UserAccountAggregate", "«Aggregate Root»",
+        attrs=[
+            "- id: long",
+            "- subject: String",
+            "- username: String",
+            "- departmentId: long",
+            "- status: AccountStatus",
+            "- tokenVersion: long",
+            "- failedLoginCount: int",
+        ],
+        methods=[
+            "+ verifyLoginEligibility(now: Instant): void",
+            "+ recordFailedAttempt(now: Instant): boolean",
+            "+ changePassword(newHash: String): void",
+        ],
+        header_fill="#EFF6FF", border="#1D4ED8",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "sess", 40, 395, 345, "UserSessionAggregate", "«Aggregate Root»",
+        attrs=[
+            "- sessionId: long",
+            "- systemCode: String",
+            "- status: SessionStatus",
+            "- sessionVersion: long",
+            "- conflict: boolean",
+        ],
+        methods=[
+            "+ replaceActiveDirectRoles(roleIds: Set<Long>): void",
+            "+ isApiOperationAllowed(opId: String): boolean",
+            "+ mergedEffectivePermissions(): List<String>",
+        ],
+        header_fill="#EFF6FF", border="#1D4ED8",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "opctx", 40, 660, 345, "OperatorContext", "«Value Object»",
+        attrs=[
+            "+ userId: long",
+            "+ subject: String",
+            "+ departmentPath: String",
+            "+ rootDepartmentOperator: boolean",
+            "+ effectiveSuperAdmin: boolean",
+        ],
+        methods=[
+            "+ managesDepartmentPath(path: String): boolean",
+        ],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "graph", 485, 95, 390, "RoleHierarchyGraph", "«Aggregate Root»",
+        attrs=[
+            "- adjacency: Map<Long, Set<Long>>",
+        ],
+        methods=[
+            "+ failFastRejectSelfLoopOnAdd(s: long, j: long): void",
+            "+ requireRole(roleId: long): DomainRoleNode",
+            "+ enabledRoleIds(): Set<Long>",
+            "+ addEdge(seniorId: long, juniorId: long): Set<Long>",
+            "+ removeEdge(seniorId: long, juniorId: long): Set<Long>",
+        ],
+        header_fill="#EEF2FF", border="#4338CA", is_center_focus=True,
+    ))
+
+    b.add_class(UmlClassSpec(
+        "rnode", 485, 365, 390, "DomainRoleNode", "«Value Object»",
+        attrs=[
+            "+ id: long",
+            "+ code: String",
+            "+ status: RoleStatus",
+            "+ builtin: boolean",
+            "+ closureVersion: long",
+            "+ version: long",
+        ],
+        methods=[
+            "+ isEnabled(): boolean",
+        ],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "grant", 485, 635, 390, "RoleSystemGrantAggregate", "«Aggregate Root»",
+        attrs=[
+            "- roleId: long",
+            "- builtinRole: boolean",
+            "- systemCode: String",
+            "- currentEtag: String",
+            "- directUiResourceIds: Set<Long>",
+        ],
+        methods=[
+            "+ assertIfMatchSatisfied(ifMatch: String): void",
+            "+ validateTargetSelection(nodes: Map): void",
+        ],
+        header_fill="#EEF2FF", border="#4338CA",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "crule", 985, 95, 585, "ConstraintRuleAggregate", "«Aggregate Root»",
+        attrs=[
+            "- id: Long",
+            "- systemCode: String",
+            "- code: String",
+            "- minCount: Integer",
+            "- maxCount: Integer",
+            "- enabled: boolean",
+        ],
+        methods=[
+            "+ validateWithEngine(engine: ConstraintRuleEngine): void",
+            "+ enable(): void",
+            "+ disable(): void",
+            "+ assertDeletable(): void",
+        ],
+        header_fill="#ECFDF5", border="#059669",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "ckey", 985, 375, 275, "ConstraintKey", "«Value Object»",
+        attrs=[
+            "+ dimension: ConstraintDimension",
+            "+ kind: ConstraintKind",
+            "+ scope: String",
+        ],
+        methods=[
+            "+ switchCategory(): String",
+        ],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "sysctx", 1295, 375, 275, "SystemSessionPolicyContext", "«Aggregate Root»",
+        attrs=[
+            "- systemId: long",
+            "- systemCode: String",
+            "- systemGrantVersion: long",
+            "- enabledSwitches: Set<String>",
+        ],
+        methods=[
+            "+ isCategoryEnabled(cat: String): boolean",
+        ],
+        header_fill="#ECFDF5", border="#059669",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "pol_sess", 985, 575, 585, "SessionAuthorizationPolicy", "«Domain Policy»",
+        attrs=[],
+        methods=[
+            "+ deriveSessionSnapshot(inputs: AuthoritativeSessionInputs): CachedSessionAuthzSnapshot",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "pol_comp", 985, 725, 585, "StaticConstraintCompliancePolicy", "«Domain Policy»",
+        attrs=[],
+        methods=[
+            "+ assertAllEnabledSystemsCompliant(snap: GlobalComplianceSnapshot, adj: Map, ...): void",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "pol_ceil", 485, 845, 390, "OperatorPrivilegeCeilingPolicy", "«Domain Policy»",
+        attrs=[],
+        methods=[
+            "+ assertHierarchyDeltaWithinOperatorCeiling(...): void",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    # 关联与依赖关系
+    b.add_relation("acct", "sess", "association", ("bottom", 0.5), ("top", 0.5), role_name="sessions", multiplicity="0..*")
+    b.add_relation("acct", "rnode", "association", ("right", 0.72), ("left", 0.25), waypoints=[(435, 265), (435, 415)], role_name="assignedRoles", multiplicity="0..*")
+    b.add_relation("sess", "rnode", "association", ("right", 0.42), ("left", 0.58), role_name="activeDirectRoles", multiplicity="0..*")
+    b.add_relation("graph", "rnode", "association", ("bottom", 0.5), ("top", 0.5), role_name="rolesById", multiplicity="1..*")
+    b.add_relation("rnode", "grant", "association", ("bottom", 0.5), ("top", 0.5), role_name="systemGrants", multiplicity="0..*")
+    b.add_relation("crule", "ckey", "association", ("bottom", 0.22), ("top", 0.5), role_name="key", multiplicity="1")
+    b.add_relation("sysctx", "crule", "association", ("top", 0.5), ("bottom", 0.78), role_name="rules", multiplicity="0..*")
+    b.add_relation("pol_sess", "sess", "dependency", ("left", 0.35), ("right", 0.80), waypoints=[(930, 608), (930, 595), (440, 595), (440, 558)])
+    b.add_relation("pol_comp", "crule", "dependency", ("right", 0.5), ("right", 0.5), waypoints=[(1600, 773), (1600, 210)])
+    b.add_relation("pol_ceil", "opctx", "dependency", ("left", 0.5), ("bottom", 0.5), waypoints=[(212, 892)])
+    b.add_relation("pol_ceil", "grant", "dependency", ("top", 0.5), ("bottom", 0.5))
+
+    b.finish("domain-model-rbac3")
+
+
+def build_ocp_constraint_class_diagram() -> None:
+    b = ClassDiagramBuilder(
+        "RBAC2 双维度六类（11 种 scope）多态约束引擎 UML 类图（达成 OCP 开闭原则）",
+        "锚定 ConstraintRuleEngine / ConstraintEvaluatorRegistry / 11 个具体评估器 · 新增第 12 种约束零生产代码修改",
+        width=1640,
+        height=920,
+    )
+
+    b.add_class(UmlClassSpec(
+        "engine_if", 570, 82, 500, "ConstraintRuleEngine", "«interface»",
+        attrs=[],
+        methods=[
+            "+ getRequired(key: ConstraintKey): ConstraintEvaluator",
+            "+ registeredKeys(): Set<ConstraintKey>",
+            "+ validateRuleDefinition(spec: ConstraintRuleSpec): void",
+            "+ evaluateRules(switches: Set, rules: Collection, ...): List",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "registry", 555, 295, 530, "ConstraintEvaluatorRegistry", None,
+        attrs=[],
+        methods=[
+            "+ ConstraintEvaluatorRegistry(discovered: List<ConstraintEvaluator>)",
+            "+ getRequired(key: ConstraintKey): ConstraintEvaluator",
+            "+ validateRuleDefinition(spec: ConstraintRuleSpec): void",
+            "+ evaluateRules(switches: Set, rules: Collection, ...): List",
+        ],
+        header_fill="#EEF2FF", border="#4338CA", is_center_focus=True,
+    ))
+
+    b.add_class(UmlClassSpec(
+        "ckey", 45, 88, 410, "ConstraintKey", "«Value Object»",
+        attrs=[
+            "+ dimension: ConstraintDimension",
+            "+ kind: ConstraintKind",
+            "+ scope: String",
+        ],
+        methods=[
+            "+ switchCategory(): String",
+        ],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "cspec", 45, 315, 410, "ConstraintRuleSpec", "«Value Object»",
+        attrs=[
+            "+ code: String",
+            "+ minCount: Integer",
+            "+ maxCount: Integer",
+            "+ enabled: boolean",
+            "+ roleMembers: List<RoleMemberSpec>",
+            "+ uiMembers: List<UiMemberSpec>",
+        ],
+        methods=[],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "eval_ctx", 1180, 295, 415, "ConstraintEvaluationContext", "«Value Object»",
+        attrs=[
+            "+ systemCode: String",
+            "+ roleClosuresByRoleId: Map<Long, Set<Long>>",
+            "+ userEffectiveRolesByUserId: Map<Long, Set<Long>>",
+            "+ sessionEffectiveRoleIds: Set<Long>",
+            "+ roleEffectiveUiIdsByRoleId: Map<Long, Set<Long>>",
+        ],
+        methods=[],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "eval_if", 555, 520, 530, "ConstraintEvaluator", "«interface»",
+        attrs=[],
+        methods=[
+            "+ supportedKey(): ConstraintKey",
+            "+ phase(): EnforcementPhase",
+            "+ validateDefinition(spec: ConstraintRuleSpec): void",
+            "+ evaluate(rule: ConstraintRuleSpec, ctx: ConstraintEvaluationContext): List",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "ur_card", 35, 735, 365, "RoleHolderCountEvaluator (+2 基数)", None,
+        attrs=["- KEY: USER_ROLE / CARDINALITY"],
+        methods=[
+            "+ supportedKey(): ConstraintKey",
+            "+ evaluate(rule, ctx): List",
+            "// 同组: UserRoleCount / SessionRoleCount",
+        ],
+        header_fill="#EFF6FF", border="#1D4ED8",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "ur_mutex_co", 435, 735, 375, "SsdMutualExclusionEvaluator (+3 互斥/共现)", None,
+        attrs=["- KEY: USER_ROLE / MUTEX & CO_OCCURRENCE"],
+        methods=[
+            "+ supportedKey(): ConstraintKey",
+            "+ evaluate(rule, ctx): List",
+            "// 同组: DsdMutex / StaticCo / DynamicCo",
+        ],
+        header_fill="#EFF6FF", border="#1D4ED8",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "rp_all", 840, 735, 380, "UiMutualExclusionEvaluator (+3 角色权限)", None,
+        attrs=["- KEY: ROLE_PERMISSION / 4 种 scope"],
+        methods=[
+            "+ supportedKey(): ConstraintKey",
+            "+ evaluate(rule, ctx): List",
+            "// 同组: RolePermCount / PermRoleCount / UiCo",
+        ],
+        header_fill="#ECFDF5", border="#059669",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "ext_12", 1250, 735, 355, "Custom12thConstraintEvaluator", None,
+        attrs=["- KEY: 任意新增扩展 scope (OCP 验证)"],
+        methods=[
+            "+ supportedKey(): ConstraintKey",
+            "+ validateDefinition(spec): void",
+            "+ evaluate(rule, ctx): List",
+        ],
+        header_fill="#FAF5FF", border="#7C3AED", dashed=True,
+    ))
+
+    b.add_relation("registry", "engine_if", "realization", ("top", 0.5), ("bottom", 0.5))
+    b.add_relation("registry", "eval_if", "association", ("bottom", 0.5), ("top", 0.5), role_name="evaluatorsByKey", multiplicity="1..*")
+    b.add_relation("cspec", "ckey", "association", ("top", 0.5), ("bottom", 0.5), role_name="key", multiplicity="1")
+    b.add_relation("registry", "ckey", "dependency", ("left", 0.22), ("right", 0.72), waypoints=[(505, 330), (505, 198)])
+    b.add_relation("registry", "cspec", "dependency", ("left", 0.65), ("right", 0.35))
+    b.add_relation("registry", "eval_ctx", "dependency", ("right", 0.5), ("left", 0.45))
+
+    b.add_relation("ur_card", "eval_if", "realization", ("top", 0.5), ("bottom", 0.15), waypoints=[(217, 690), (634, 690)])
+    b.add_relation("ur_mutex_co", "eval_if", "realization", ("top", 0.5), ("bottom", 0.38), waypoints=[(622, 705), (756, 705)])
+    b.add_relation("rp_all", "eval_if", "realization", ("top", 0.5), ("bottom", 0.62), waypoints=[(1030, 705), (883, 705)])
+    b.add_relation("ext_12", "eval_if", "realization", ("top", 0.5), ("bottom", 0.85), waypoints=[(1427, 690), (1005, 690)])
+
+    b.finish("class-ocp-constraint-engine")
+
+
+def build_hierarchy_structured_class() -> None:
+    b = ClassDiagramBuilder(
+        "范式一（structured 结构化设计）：角色继承与赋权协作类图",
+        "以 StructuredRoleHierarchyGrantService 为几何与视觉中心 · 重事务脚本直接编排 JPA 仓储、快照加载器与无状态策略",
+        width=1600,
+        height=900,
+    )
+
+    b.add_class(UmlClassSpec(
+        "uc", 560, 80, 480, "RoleHierarchyGrantUseCase", "«interface»",
+        attrs=[],
+        methods=[
+            "+ getGlobalRoleHierarchy(): GlobalRoleHierarchyResult",
+            "+ addRoleInheritance(cmd: AddRoleInheritanceCommand): void",
+            "+ removeRoleInheritance(cmd: RemoveRoleInheritanceCommand): void",
+            "+ replaceRoleSystemGrants(cmd: ReplaceRoleUiGrantsCommand): Result",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    # 中心 Service
+    b.add_class(UmlClassSpec(
+        "svc", 520, 330, 560, "StructuredRoleHierarchyGrantService", None,
+        attrs=[],
+        methods=[
+            "+ getGlobalRoleHierarchy(): GlobalRoleHierarchyResult",
+            "+ addRoleInheritance(cmd: AddRoleInheritanceCommand): void",
+            "+ removeRoleInheritance(cmd: RemoveRoleInheritanceCommand): void",
+            "+ getRoleSystemGrants(roleId: long, systemCode: String): Result",
+            "+ replaceRoleSystemGrants(cmd: ReplaceRoleUiGrantsCommand): Result",
+            "- requireRole(roleId: long): RoleEntity",
+        ],
+        header_fill="#EFF6FF", border="#1D4ED8", is_center_focus=True,
+    ))
+
+    # 左侧：操作者、审计端口、纯算法
+    b.add_class(UmlClassSpec(
+        "op_prov", 40, 260, 385, "CurrentOperatorProvider", "«interface»",
+        attrs=[],
+        methods=["+ requireCurrentOperator(): OperatorContext"],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+    b.add_class(UmlClassSpec(
+        "audit_rec", 40, 415, 385, "MutationAuditRecorder", "«interface»",
+        attrs=[],
+        methods=["+ recordMutation(targetId: String, summary: String, ...): void"],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+    b.add_class(UmlClassSpec(
+        "alg", 40, 575, 385, "RbacDerivationAlgorithms", None,
+        attrs=[],
+        methods=[
+            "+ wouldCreateCycle(adj: Map, s: long, j: long): boolean",
+            "+ computeAffectedSelfAndAncestors(...): Set<Long>",
+        ],
+        header_fill="#EEF2FF", border="#4338CA",
+    ))
+
+    # 右侧：JPA 仓储与持久化加载组件
+    b.add_class(UmlClassSpec(
+        "role_repo", 1175, 235, 385, "RoleJpaRepository", "«interface»",
+        attrs=[],
+        methods=[
+            "+ findById(id: Long): Optional<RoleEntity>",
+            "+ findAllByOrderByIdAsc(): List<RoleEntity>",
+        ],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+    b.add_class(UmlClassSpec(
+        "hier_repo", 1175, 405, 385, "RoleHierarchyJpaRepository", "«interface»",
+        attrs=[],
+        methods=[
+            "+ existsById(key: EdgeKey): boolean",
+            "+ saveAndFlush(edge: RoleHierarchyEntity): Entity",
+        ],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+    b.add_class(UmlClassSpec(
+        "loader", 1175, 575, 385, "RbacSnapshotPersistenceLoader", None,
+        attrs=[],
+        methods=[
+            "+ lockAndBumpGlobalGrantVersion(): long",
+            "+ loadGlobalAdjacency(): Map<Long, Set<Long>>",
+            "+ bumpAffectedRoleClosureVersions(...): Set<Long>",
+        ],
+        header_fill="#F1F5F9", border="#334155",
+    ))
+
+    # 下方：两个无状态共享策略与 HMAC 组件
+    b.add_class(UmlClassSpec(
+        "ceil", 120, 740, 440, "OperatorPrivilegeCeilingPolicy", "«Domain Policy»",
+        attrs=[],
+        methods=[
+            "+ assertRootOperatorAndSuperAdminProtection(...): void",
+            "+ assertHierarchyDeltaWithinOperatorCeiling(...): void",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+    b.add_class(UmlClassSpec(
+        "comp", 610, 740, 450, "StaticConstraintCompliancePolicy", "«Domain Policy»",
+        attrs=[],
+        methods=[
+            "+ assertAllEnabledSystemsCompliant(snap, adj, ...): void",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+    b.add_class(UmlClassSpec(
+        "hmac", 1110, 740, 450, "HmacIntegrityPersistenceSupport", None,
+        attrs=[],
+        methods=[
+            "+ buildSignedRoleUiGrant(sysId, roleId, uiId): Entity",
+        ],
+        header_fill="#F1F5F9", border="#334155",
+    ))
+
+    b.add_relation("svc", "uc", "realization", ("top", 0.5), ("bottom", 0.5))
+    b.add_relation("svc", "op_prov", "association", ("left", 0.22), ("right", 0.5), waypoints=[(475, 375), (475, 305)], role_name="operatorProvider")
+    b.add_relation("svc", "audit_rec", "association", ("left", 0.52), ("right", 0.5), role_name="auditRecorder")
+    b.add_relation("svc", "alg", "dependency", ("left", 0.82), ("right", 0.5), waypoints=[(475, 500), (475, 630)])
+
+    b.add_relation("svc", "role_repo", "association", ("right", 0.22), ("left", 0.5), waypoints=[(1125, 375), (1125, 290)], role_name="roleRepo")
+    b.add_relation("svc", "hier_repo", "association", ("right", 0.52), ("left", 0.5), role_name="hierarchyRepo")
+    b.add_relation("svc", "loader", "association", ("right", 0.82), ("left", 0.5), waypoints=[(1125, 500), (1125, 635)], role_name="snapshotLoader")
+
+    b.add_relation("svc", "ceil", "association", ("bottom", 0.20), ("top", 0.72), waypoints=[(632, 708), (437, 708)], role_name="ceilingPolicy")
+    b.add_relation("svc", "comp", "association", ("bottom", 0.55), ("top", 0.5), role_name="compliancePolicy")
+    b.add_relation("svc", "hmac", "association", ("bottom", 0.85), ("top", 0.12), waypoints=[(996, 708), (1164, 708)], role_name="hmacSupport")
+
+    b.finish("class-hierarchy-structured")
+
+
+def build_hierarchy_ddd_class() -> None:
+    b = ClassDiagramBuilder(
+        "范式二（ddd 领域驱动设计）：角色继承与赋权协作类图",
+        "以 DddRoleHierarchyService 为中心 · 纯内存聚合根 RoleHierarchyGraph 内聚判环与闭包演进 · 单一职责领域仓储隔离持久化",
+        width=1600,
+        height=900,
+    )
+
+    b.add_class(UmlClassSpec(
+        "uc", 560, 78, 480, "RoleHierarchyGrantUseCase", "«interface»",
+        attrs=[],
+        methods=[
+            "+ getGlobalRoleHierarchy(): GlobalRoleHierarchyResult",
+            "+ addRoleInheritance(cmd: AddRoleInheritanceCommand): void",
+            "+ removeRoleInheritance(cmd: RemoveRoleInheritanceCommand): void",
+            "+ replaceRoleSystemGrants(cmd: ReplaceRoleUiGrantsCommand): Result",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "svc", 535, 330, 530, "DddRoleHierarchyService", None,
+        attrs=[],
+        methods=[
+            "+ getGlobalRoleHierarchy(): GlobalRoleHierarchyResult",
+            "+ addRoleInheritance(cmd: AddRoleInheritanceCommand): void",
+            "+ removeRoleInheritance(cmd: RemoveRoleInheritanceCommand): void",
+            "+ getRoleSystemGrants(roleId: long, systemCode: String): Result",
+            "+ replaceRoleSystemGrants(cmd: ReplaceRoleUiGrantsCommand): Result",
+        ],
+        header_fill="#EFF6FF", border="#1D4ED8", is_center_focus=True,
+    ))
+
+    # 左侧：纯内存聚合根（零仓储引用！）
+    b.add_class(UmlClassSpec(
+        "graph", 35, 255, 415, "RoleHierarchyGraph", "«Aggregate Root»",
+        attrs=[
+            "- rolesById: Map<Long, DomainRoleNode>",
+            "- adjacency: Map<Long, Set<Long>>",
+        ],
+        methods=[
+            "+ failFastRejectSelfLoopOnAdd(s: long, j: long): void",
+            "+ requireRole(roleId: long): DomainRoleNode",
+            "+ addEdge(seniorId: long, juniorId: long): Set<Long>",
+            "+ removeEdge(seniorId: long, juniorId: long): Set<Long>",
+        ],
+        header_fill="#EEF2FF", border="#4338CA",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "grant_agg", 35, 535, 415, "RoleSystemGrantAggregate", "«Aggregate Root»",
+        attrs=[
+            "- roleId: long",
+            "- currentEtag: String",
+            "- directUiResourceIds: Set<Long>",
+        ],
+        methods=[
+            "+ assertIfMatchSatisfied(ifMatch: String): void",
+            "+ validateTargetSelection(nodes: Map): void",
+        ],
+        header_fill="#EEF2FF", border="#4338CA",
+    ))
+
+    # 右侧：DDD 专属领域仓储接口 + JPA 适配器实现
+    b.add_class(UmlClassSpec(
+        "repo_if", 1145, 260, 420, "DddRoleHierarchyRepository", "«interface»",
+        attrs=[],
+        methods=[
+            "+ acquireGlobalGraphLock(): void",
+            "+ loadGlobalGraph(): RoleHierarchyGraph",
+            "+ persistAddedEdgeAndBumpAncestors(...): void",
+            "+ loadRoleSystemGrantAggregate(...): Aggregate",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "repo_impl", 1145, 540, 420, "JpaDddRoleConstraintAdapter", None,
+        attrs=[],
+        methods=[
+            "+ acquireGlobalGraphLock(): void",
+            "+ loadGlobalGraph(): RoleHierarchyGraph",
+            "+ persistAddedEdgeAndBumpAncestors(...): void",
+        ],
+        header_fill="#F1F5F9", border="#334155",
+    ))
+
+    # 下方：领域策略、操作者与审计端口
+    b.add_class(UmlClassSpec(
+        "ceil", 60, 745, 440, "OperatorPrivilegeCeilingPolicy", "«Domain Policy»",
+        attrs=[],
+        methods=["+ assertHierarchyDeltaWithinOperatorCeiling(...): void"],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+    b.add_class(UmlClassSpec(
+        "comp", 560, 745, 460, "StaticConstraintCompliancePolicy", "«Domain Policy»",
+        attrs=[],
+        methods=["+ assertAllEnabledSystemsCompliant(snap, adj, ...): void"],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+    b.add_class(UmlClassSpec(
+        "audit_op", 1080, 745, 465, "MutationAuditRecorder", "«interface»",
+        attrs=[],
+        methods=["+ recordMutation(targetId: String, summary: String, ...): void"],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_relation("svc", "uc", "realization", ("top", 0.5), ("bottom", 0.5))
+    b.add_relation("svc", "graph", "dependency", ("left", 0.30), ("right", 0.5))
+    b.add_relation("svc", "grant_agg", "dependency", ("left", 0.78), ("right", 0.35), waypoints=[(490, 480), (490, 585)])
+    b.add_relation("svc", "repo_if", "association", ("right", 0.35), ("left", 0.5), role_name="repository")
+    b.add_relation("repo_impl", "repo_if", "realization", ("top", 0.5), ("bottom", 0.5))
+
+    b.add_relation("svc", "ceil", "association", ("bottom", 0.18), ("top", 0.80), waypoints=[(630, 695), (412, 695)], role_name="ceilingPolicy")
+    b.add_relation("svc", "comp", "association", ("bottom", 0.50), ("top", 0.50), role_name="compliancePolicy")
+    b.add_relation("svc", "audit_op", "association", ("bottom", 0.82), ("top", 0.25), waypoints=[(970, 695), (1196, 695)], role_name="auditRecorder")
+
+    b.finish("class-hierarchy-ddd")
+
+
+def build_hierarchy_fullpower_class() -> None:
+    b = ClassDiagramBuilder(
+        "范式三（fullpower 满血模型）：角色继承与赋权协作类图（对齐课堂 7.6 满血规范）",
+        "薄 FullPowerRoleHierarchyService 仅管事务转发 · 满血对象持 transient 窄协作者自主编排业务并在恢复时 reattachCollaborators",
+        width=1620,
+        height=930,
+    )
+
+    b.add_class(UmlClassSpec(
+        "uc", 570, 75, 480, "RoleHierarchyGrantUseCase", "«interface»",
+        attrs=[],
+        methods=[
+            "+ getGlobalRoleHierarchy(): GlobalRoleHierarchyResult",
+            "+ addRoleInheritance(cmd: AddRoleInheritanceCommand): void",
+            "+ removeRoleInheritance(cmd: RemoveRoleInheritanceCommand): void",
+            "+ replaceRoleSystemGrants(cmd: ReplaceRoleUiGrantsCommand): Result",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    # 中心超薄 Service
+    b.add_class(UmlClassSpec(
+        "svc", 555, 305, 510, "FullPowerRoleHierarchyService", None,
+        attrs=[],
+        methods=[
+            "+ getGlobalRoleHierarchy(): GlobalRoleHierarchyResult",
+            "+ addRoleInheritance(cmd: AddRoleInheritanceCommand): void",
+            "+ removeRoleInheritance(cmd: RemoveRoleInheritanceCommand): void",
+            "+ replaceRoleSystemGrants(cmd: ReplaceRoleUiGrantsCommand): Result",
+        ],
+        header_fill="#FAF5FF", border="#7C3AED", is_center_focus=True,
+    ))
+
+    # 左侧：CatalogService 与审计端口
+    b.add_class(UmlClassSpec(
+        "cat", 35, 265, 435, "FullPowerRoleCatalogService", None,
+        attrs=[],
+        methods=[
+            "+ requireCurrentOperator(): OperatorContext",
+            "+ loadLockedHierarchy(actor: OperatorContext): FullPowerRoleHierarchy",
+            "+ loadRoleForUpdate(roleId: long): FullPowerRole",
+            "+ toHierarchyResult(h: FullPowerRoleHierarchy): Result",
+        ],
+        header_fill="#EFF6FF", border="#1D4ED8",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "audit", 35, 515, 435, "MutationAuditRecorder", "«interface»",
+        attrs=[],
+        methods=["+ recordMutation(targetId: String, summary: String, ...): void"],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    # 右侧：满血领域对象
+    b.add_class(UmlClassSpec(
+        "fp_hier", 1145, 240, 440, "FullPowerRoleHierarchy", "«Aggregate Root»",
+        attrs=[
+            "- rolesById: Map<Long, RoleNode>",
+            "- adjacency: Map<Long, Set<Long>>",
+        ],
+        methods=[
+            "+ reattachCollaborators(c: FullPowerRoleCollaborators): Self",
+            "+ hasCollaboratorsAttached(): boolean",
+            "+ addInheritanceEdge(actor: OperatorContext, s: long, j: long): void",
+            "+ removeInheritanceEdge(actor: OperatorContext, s: long, j: long): Set",
+        ],
+        header_fill="#FAF5FF", border="#7C3AED",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "fp_role", 1145, 505, 440, "FullPowerRole", "«Aggregate Root»",
+        attrs=[
+            "- id: long",
+            "- code: String",
+            "- status: RoleStatus",
+            "- builtin: boolean",
+        ],
+        methods=[
+            "+ reattachCollaborators(c: FullPowerRoleCollaborators): Self",
+            "+ replaceSystemUiGrants(actor: OperatorContext, ...): Snapshot",
+        ],
+        header_fill="#FAF5FF", border="#7C3AED",
+    ))
+
+    # 下方：transient 窄协作者元组 + 两个专属窄端口接口
+    b.add_class(UmlClassSpec(
+        "collab", 565, 545, 490, "FullPowerRoleCollaborators", "«Value Object»",
+        attrs=[],
+        methods=[
+            "+ persistencePort(): FullPowerRolePersistencePort",
+            "+ complianceGateway(): FullPowerComplianceGateway",
+        ],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "p_port", 120, 740, 620, "FullPowerRolePersistencePort", "«interface»",
+        attrs=[],
+        methods=[
+            "+ insertHierarchyEdgeAndBumpAncestors(s: long, j: long, ancestors: Set): void",
+            "+ deleteHierarchyEdgeAndBumpAncestors(s: long, j: long, ancestors: Set): void",
+            "+ saveRoleSystemUiGrants(roleId: long, sysCode: String, uiIds: Set): Snapshot",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "c_gw", 860, 740, 620, "FullPowerComplianceGateway", "«interface»",
+        attrs=[],
+        methods=[
+            "+ assertRootOperatorAndSuperAdminProtection(actor, touchesBuiltin): void",
+            "+ assertHierarchyDeltaWithinCeiling(actor, beforeAdj, afterAdj, seniorId): void",
+            "+ assertAllSystemsStaticAndRolePermCompliant(afterAdj, ...): void",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_relation("svc", "uc", "realization", ("top", 0.5), ("bottom", 0.5))
+    b.add_relation("svc", "cat", "association", ("left", 0.35), ("right", 0.45), role_name="catalog")
+    b.add_relation("svc", "audit", "association", ("left", 0.78), ("right", 0.40), waypoints=[(510, 428), (510, 558)], role_name="auditRecorder")
+    b.add_relation("svc", "fp_hier", "dependency", ("right", 0.35), ("left", 0.45))
+    b.add_relation("svc", "fp_role", "dependency", ("right", 0.78), ("left", 0.30), waypoints=[(1105, 428), (1105, 560)])
+    b.add_relation("cat", "collab", "association", ("bottom", 0.82), ("top", 0.18), waypoints=[(392, 488), (653, 488)], role_name="collaborators")
+
+    b.add_relation("fp_hier", "collab", "association", ("bottom", 0.15), ("top", 0.82), waypoints=[(1211, 475), (966, 475)], role_name="collaborators", multiplicity="0..1")
+    b.add_relation("fp_role", "collab", "association", ("left", 0.55), ("right", 0.65), role_name="collaborators", multiplicity="0..1")
+
+    b.add_relation("collab", "p_port", "association", ("bottom", 0.25), ("top", 0.72), waypoints=[(687, 690), (566, 690)], role_name="persistencePort", multiplicity="1")
+    b.add_relation("collab", "c_gw", "association", ("bottom", 0.75), ("top", 0.25), waypoints=[(932, 690), (1015, 690)], role_name="complianceGateway", multiplicity="1")
+
+    b.finish("class-hierarchy-fullpower")
+
+
+def build_hierarchy_structured_seq() -> None:
+    s = SequenceDiagramBuilder(
+        "范式一（structured 结构化设计）：addRoleInheritance 添加全局角色继承边顺序图",
+        "重 Service 事务脚本顺序协调零 I/O 快检、全局协调锁、JPA 读写、RbacDerivationAlgorithms 静态判环与共享合规策略",
+        width=1620,
+        height=820,
+    )
+    s.add_lifeline("caller", 90, 130, "caller: 调用者")
+    s.add_lifeline("svc", 300, 235, "service: StructuredRoleHierarchyGrantService")
+    s.add_lifeline("loader", 555, 220, "loader: RbacSnapshotPersistenceLoader")
+    s.add_lifeline("repos", 795, 210, "repos: Role & HierarchyJpaRepo")
+    s.add_lifeline("alg", 1025, 205, ": RbacDerivationAlgorithms", is_metaclass=True)
+    s.add_lifeline("pol", 1255, 215, "policies: Ceiling & Compliance")
+    s.add_lifeline("audit", 1485, 200, "auditRecorder: MutationAuditRecorder")
+
+    s.start_outer_caller_bar("caller", 145, 790)
+    s.sync_call("caller", "svc", 160, 615, "addRoleInheritance(cmd)")
+    s.sync_call("svc", "pol", 205, 28, "assertRootOperatorAndSuperAdminProtection(actor, false)")
+    s.sync_call("svc", "loader", 255, 30, "lockAndBumpGlobalGrantVersion()")
+    s.sync_call("svc", "repos", 305, 34, "senior, junior = findById & existsById(edgeKey)")
+    s.sync_call("svc", "loader", 360, 30, "adj = loadGlobalAdjacency()")
+    s.sync_call("svc", "alg", 412, 30, "cycle = wouldCreateCycle(adj, seniorId, juniorId)")
+
+    s.add_fragment("alt", "cycle == false", "caller", "audit", 458, 760, divider_y=692, else_guard="cycle == true")
+    s.sync_call("svc", "pol", 504, 30, "assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
+    s.sync_call("svc", "pol", 548, 30, "assertAllEnabledSystemsCompliant(snapshot, candidateAdj)")
+    s.sync_call("svc", "repos", 592, 24, "saveAndFlush(new RoleHierarchyEntity(s, j))")
+    s.sync_call("svc", "loader", 624, 24, "bumped = bumpAffectedRoleClosureVersions(seniorId, candidateAdj)")
+    s.sync_call("svc", "audit", 658, 24, "recordMutation(edgeId, summary, before, after)")
+    s.reply("svc", "caller", 734, "throw BusinessException(409 ROLE_CYCLE)", is_exception=True)
+
+    s.finish("seq-hierarchy-structured")
+
+
+def build_hierarchy_ddd_seq() -> None:
+    s = SequenceDiagramBuilder(
+        "范式二（ddd 领域驱动设计）：addRoleInheritance 添加全局角色继承边顺序图",
+        "应用服务编排领域仓储与纯内存聚合根 RoleHierarchyGraph（信息专家内聚判环与祖先闭包计算）",
+        width=1600,
+        height=800,
+    )
+    s.add_lifeline("caller", 90, 130, "caller: 调用者")
+    s.add_lifeline("app", 295, 220, "service: DddRoleHierarchyService")
+    s.add_lifeline("gmeta", 525, 195, ": RoleHierarchyGraph", is_metaclass=True)
+    s.add_lifeline("repo", 755, 220, "repository: DddRoleHierarchyRepository")
+    s.add_lifeline("graph", 995, 215, "graph: RoleHierarchyGraph")
+    s.add_lifeline("pol", 1235, 215, "policies: Ceiling & Compliance")
+    s.add_lifeline("audit", 1465, 200, "auditRecorder: MutationAuditRecorder")
+
+    s.start_outer_caller_bar("caller", 145, 740)
+    s.sync_call("caller", "app", 160, 560, "addRoleInheritance(cmd)")
+    s.sync_call("app", "gmeta", 200, 26, "failFastRejectSelfLoopOnAdd(seniorId, juniorId)")
+    s.sync_call("app", "repo", 248, 28, "acquireGlobalGraphLock()")
+    s.sync_call("app", "repo", 296, 32, "graph = loadGlobalGraph()")
+    s.sync_call("app", "graph", 348, 28, "senior, junior = requireRole(id)")
+    s.sync_call("app", "graph", 398, 42, "affectedAncestors = addEdge(senior.id, junior.id)", bar_fill="#E0E7FF")
+    s.sync_call("app", "pol", 468, 34, "assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
+    s.sync_call("app", "pol", 522, 34, "assertAllEnabledSystemsCompliant(snapshot, afterAdj)")
+    s.sync_call("app", "repo", 580, 34, "persistAddedEdgeAndBumpAncestors(s, j, affectedAncestors)")
+    s.sync_call("app", "audit", 638, 28, "recordMutation(edgeId, '[DDD] 添加全局继承边', ...)")
+    s.reply("app", "caller", 695, "void (GrantMutationAspect 同事务写 sys_audit_log)")
+
+    s.finish("seq-hierarchy-ddd")
+
+
+def build_hierarchy_fullpower_seq() -> None:
+    s = SequenceDiagramBuilder(
+        "范式三（fullpower 满血模型）：addRoleInheritance 添加全局角色继承边顺序图",
+        "薄 Service 仅维护事务与审计边界 · FullPowerRoleHierarchy 经 reattachCollaborators 持窄端口自主完成判环、策略与落库",
+        width=1620,
+        height=800,
+    )
+    s.add_lifeline("caller", 90, 130, "caller: 调用者")
+    s.add_lifeline("svc", 300, 225, "service: FullPowerRoleHierarchyService")
+    s.add_lifeline("cat", 545, 220, "catalog: FullPowerRoleCatalogService")
+    s.add_lifeline("domain", 805, 235, "hierarchy: FullPowerRoleHierarchy")
+    s.add_lifeline("gw", 1070, 225, "gateway: FullPowerComplianceGateway")
+    s.add_lifeline("port", 1310, 215, "port: FullPowerRolePersistencePort")
+    s.add_lifeline("audit", 1515, 165, "audit: AuditRecorder")
+
+    s.start_outer_caller_bar("caller", 145, 735)
+    s.sync_call("caller", "svc", 160, 555, "addRoleInheritance(cmd)")
+    s.sync_call("svc", "cat", 205, 28, "actor = requireCurrentOperator()")
+    s.sync_call("svc", "cat", 255, 85, "hierarchy = loadLockedHierarchy(actor)")
+    s.sync_call("cat", "port", 280, 26, "rawGraph = lockAndLoadGlobalHierarchy()")
+    s.sync_call("cat", "domain", 314, 22, "reattachCollaborators(collaborators)", bar_fill="#F3E8FF")
+
+    # 核心：满血对象自主编排！
+    s.sync_call("svc", "domain", 375, 245, "addInheritanceEdge(actor, seniorId, juniorId)", bar_fill="#F3E8FF")
+    s.sync_call("domain", "gw", 412, 30, "assertRootOperatorAndSuperAdminProtection(actor, builtin)")
+    s.sync_call("domain", "domain", 455, 26, "assertEdgeAbsentAndAcyclic(seniorId, juniorId)")
+    s.sync_call("domain", "gw", 508, 30, "assertHierarchyDeltaWithinCeiling(actor, beforeAdj, afterAdj)")
+    s.sync_call("domain", "gw", 552, 30, "assertAllSystemsStaticAndRolePermCompliant(afterAdj)")
+    s.sync_call("domain", "port", 594, 24, "insertHierarchyEdgeAndBumpAncestors(s, j, affectedAncestors)")
+
+    s.sync_call("svc", "audit", 648, 28, "recordMutation(edgeId, '[FullPower] 添加全局继承边', ...)")
+    s.reply("svc", "caller", 698, "void (事务提交 & 增量推进祖先角色 closure_version)")
+
+    s.finish("seq-hierarchy-fullpower")
+
+
+def build_reactive_fullpower_class() -> None:
+    b = ClassDiagramBuilder(
+        "FullPower 专属函数式响应式（Spring WebFlux + Spring Data R2DBC）高频读平面协作类图",
+        "以 FullPowerReactiveQueryService 为中心 · 物理隔离阻塞 DataSource/JPA · 认证期满血 FullPowerUserSession 同请求零二次回源复用",
+        width=1740,
+        height=900,
+    )
+
+    b.add_class(UmlClassSpec(
+        "router", 35, 88, 430, "FullPowerReactiveRouterConfig", None,
+        attrs=[],
+        methods=[
+            "+ fullPowerReactiveQueryHandler(...): Handler",
+            "+ fullPowerHighFrequencyReadRouter(h): RouterFunction",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "handler", 555, 82, 530, "FullPowerReactiveQueryHandler", None,
+        attrs=[],
+        methods=[
+            "+ handleCurrentIdentity(req: ServerRequest): Mono<ServerResponse>",
+            "+ handleCheckApiPermission(req: ServerRequest): Mono<ServerResponse>",
+            "+ handleListDepartments(req: ServerRequest): Mono<ServerResponse>",
+            "+ handleEvaluateAuthorization(req: ServerRequest): Mono<ServerResponse>",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "uc", 1265, 88, 435, "ReactiveHighFrequencyQueryUseCase", "«interface»",
+        attrs=[],
+        methods=[
+            "+ getCurrentIdentityReactive(): Mono<CurrentIdentityResult>",
+            "+ checkCurrentApiPermissionReactive(opId): Mono<Result>",
+            "+ listEnabledDepartmentsReactive(q): Mono<PageResult>",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    # 中心响应式 Service
+    b.add_class(UmlClassSpec(
+        "svc", 545, 340, 550, "FullPowerReactiveQueryService", None,
+        attrs=[],
+        methods=[
+            "+ getCurrentIdentityReactive(): Mono<CurrentIdentityResult>",
+            "+ listCurrentApiPermissionsReactive(): Mono<ApiPermissionListResult>",
+            "+ checkCurrentApiPermissionReactive(opId: String): Mono<Result>",
+            "+ listEnabledDepartmentsReactive(q: DepartmentDirectoryQuery): Mono",
+            "+ evaluatePermissionReactive(cmd: SimulationCommand): Mono",
+            "- loadCurrentSessionReactive(): Mono<FullPowerUserSession>",
+        ],
+        header_fill="#FAF5FF", border="#7C3AED", is_center_focus=True,
+    ))
+
+    b.add_class(UmlClassSpec(
+        "fp_sess", 35, 320, 415, "FullPowerUserSession", "«Aggregate Root»",
+        attrs=[
+            "- sessionId: long",
+            "- systemCode: String",
+            "- conflict: boolean",
+            "- effectiveRoleCodes: List<String>",
+        ],
+        methods=[
+            "+ isApiOperationAllowed(opId: String): boolean",
+            "+ isUiPermissionAllowed(code: String): boolean",
+            "+ mergedEffectivePermissions(): List<String>",
+        ],
+        header_fill="#FAF5FF", border="#7C3AED",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "sim_pol", 35, 585, 415, "AuthorizationSimulationPolicy", "«Domain Policy»",
+        attrs=[],
+        methods=[
+            "+ evaluate(raw, target): AuthorizationEvaluationResult",
+        ],
+        header_fill="#EEF2FF", border="#4338CA",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "sess_port", 1270, 345, 430, "FullPowerReactiveSessionPort", "«interface»",
+        attrs=[],
+        methods=[
+            "+ loadFullPowerSessionReactive(sid, sys): Mono<Session>",
+        ],
+        header_fill="#F8FAFC", border="#475569",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "resolver", 1270, 525, 430, "ReactiveSessionAuthzResolver", None,
+        attrs=[],
+        methods=[
+            "+ authenticateReactive(jti, sub, sid, aud, tv): Mono",
+            "+ loadFullPowerSessionReactive(sid, sys): Mono<Session>",
+        ],
+        header_fill="#EFF6FF", border="#1D4ED8",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "read_port", 510, 730, 530, "FullPowerReactiveReadPort", "«interface»",
+        attrs=[],
+        methods=[
+            "+ loadSessionHeaderReactive(sid: long, sys: String): Mono<Header>",
+            "+ loadAuthoritativeSessionInputsReactive(h): Mono<Inputs>",
+            "+ queryEnabledDepartmentsReactive(q): Mono<DepartmentPageResult>",
+        ],
+        header_fill="#FEF3C7", border="#D97706",
+    ))
+
+    b.add_class(UmlClassSpec(
+        "r2dbc_adp", 1185, 730, 515, "R2dbcFullPowerSnapshotAndDirectoryAdapter", None,
+        attrs=[],
+        methods=[
+            "+ loadAuthoritativeSessionInputsReactive(h): Mono<Inputs>",
+            "+ queryEnabledDepartmentsReactive(q): Mono<DepartmentPageResult>",
+        ],
+        header_fill="#F1F5F9", border="#334155",
+    ))
+
+    b.add_relation("router", "handler", "dependency", ("right", 0.5), ("left", 0.45))
+    b.add_relation("handler", "uc", "association", ("right", 0.52), ("left", 0.50), role_name="reactiveQueryUseCase")
+    b.add_relation("svc", "uc", "realization", ("top", 0.85), ("bottom", 0.25), waypoints=[(1012, 285), (1373, 285)])
+    b.add_relation("svc", "fp_sess", "dependency", ("left", 0.35), ("right", 0.45))
+    b.add_relation("svc", "sim_pol", "association", ("left", 0.82), ("right", 0.45), waypoints=[(500, 510), (500, 625)], role_name="simulationPolicy")
+    b.add_relation("svc", "sess_port", "association", ("right", 0.25), ("left", 0.50), role_name="reactiveSessionPort")
+    b.add_relation("resolver", "sess_port", "realization", ("top", 0.5), ("bottom", 0.5))
+    b.add_relation("svc", "read_port", "association", ("bottom", 0.40), ("top", 0.48), role_name="reactiveReadPort")
+    b.add_relation("resolver", "read_port", "association", ("left", 0.65), ("top", 0.88), waypoints=[(976, 608)], role_name="reactiveReadPort")
+    b.add_relation("r2dbc_adp", "read_port", "realization", ("left", 0.5), ("right", 0.5))
+
+    b.finish("class-reactive-fullpower")
+
+
+def build_reactive_vs_mvc_seq() -> None:
+    s = SequenceDiagramBuilder(
+        "FullPower 高频 API 权限校验（GET /auth/api-permissions/{operationId}）非阻塞响应式顺序图",
+        "对比 MVC 同步线程模型：WebFlux EventLoop 全程 Mono/Flux 组合 · 认证期会话同请求零二次 I/O 复用 · 原样回显 operationId",
+        width=1680,
+        height=840,
+    )
+    s.add_lifeline("caller", 88, 125, "caller: 调用者")
+    s.add_lifeline("sec", 285, 215, "filter: ReactiveSecurityWebFilter")
+    s.add_lifeline("res", 530, 215, "resolver: ReactiveSessionAuthzResolver")
+    s.add_lifeline("cache", 765, 200, "cache: ScopedAuthzSnapshotCache")
+    s.add_lifeline("r2dbc", 1000, 215, "r2dbc: R2dbcFullPowerAdapter")
+    s.add_lifeline("hdl", 1250, 215, "handler: FullPowerReactiveQueryHandler")
+    s.add_lifeline("svc", 1510, 230, "service: FullPowerReactiveQueryService")
+
+    s.start_outer_caller_bar("caller", 145, 780)
+    s.sync_call("caller", "sec", 160, 595, "GET /auth/api-permissions/CV (Bearer JWT)")
+    s.sync_call("sec", "res", 200, 325, "authenticateReactive(jti, sub, sid, 'course-project-management', tv)")
+    s.sync_call("res", "r2dbc", 238, 28, "verifiedUser = verifyRevocationAndLoadUserReactive(jti, sub, tv)")
+    s.sync_call("res", "r2dbc", 284, 28, "header = loadSessionHeaderForVerifiedUserReactive(...)")
+    s.sync_call("res", "cache", 330, 28, "optSnap = getReactive('rbac:authz:v2:cpm:sid:...:rcDigest')")
+
+    s.add_fragment("opt", "optSnap.isEmpty() (缓存未命中回源 R2DBC 并逐行验签三表 HMAC)", "res", "r2dbc", 372, 505)
+    s.sync_call("res", "r2dbc", 418, 30, "rawInputs = loadAuthoritativeSessionInputsReactive(header)")
+    s.sync_call("res", "cache", 462, 28, "putReactive(scopedKey, derivedSnapshot)")
+
+    s.sync_call("sec", "hdl", 558, 155, "handleCheckApiPermission(request) [Context 携带 FullPowerUserSession]")
+    s.sync_call("hdl", "svc", 594, 82, "checkCurrentApiPermissionReactive('CV')", bar_fill="#F3E8FF")
+    s.sync_call("svc", "svc", 620, 28, "loadCurrentSessionReactive() -> isApiOperationAllowed('CV')")
+    s.reply("hdl", "sec", 698, "200 OK {'operationId':'CV', 'allowed':true} + X-RBAC3-Plane")
+    s.reply("sec", "caller", 740, "HTTP 200 JSON (ReactiveMongoTemplate 异步写日志)")
+
+    s.finish("seq-reactive-vs-mvc")
+
+
+def build_course_integration_seq() -> None:
+    s = SequenceDiagramBuilder(
+        "课程项目管理系统（course-project-management）与 RBAC3 权限中心集成鉴权及幂等审计顺序图",
+        "覆盖同源网关前置操作守门（CourseIntegrationProxyFilter）、外部身份权限回显与 POST /auth/audit-logs requestId 幂等落库",
+        width=1720,
+        height=850,
+    )
+    s.add_lifeline("caller", 90, 130, "caller: 调用者")
+    s.add_lifeline("proxy", 300, 225, "proxy: CourseIntegrationProxyFilter")
+    s.add_lifeline("snap", 545, 215, "snapPort: ScopedSessionAuthzResolver")
+    s.add_lifeline("cpm", 790, 220, "courseBe: course-project-mgt")
+    s.add_lifeline("ext", 1040, 230, "authApi: ExternalAuthAndDirectoryController")
+    s.add_lifeline("audit", 1295, 230, "auditPort: TransactionalAuditPersistence")
+    s.add_lifeline("store", 1585, 190, "stores: MySQL & Mongo")
+
+    s.start_outer_caller_bar("caller", 145, 795)
+    s.sync_call("caller", "ext", 160, 40, "token = POST /auth/login {username, systems:['course-project-management']}")
+    s.sync_call("caller", "proxy", 230, 540, "POST /api/courses (Bearer JWT, 附伪造 X-Audit-Service-Key)")
+    s.sync_call("proxy", "snap", 268, 36, "snapshot = loadOrComputeSessionSnapshot(sid, 'course-project-management')")
+
+    s.add_fragment("alt", "snapshot.effectiveApiOperationIds().contains('createCourse')", "caller", "store", 320, 755, divider_y=676, else_guard="缺少该课程操作权限")
+    s.sync_call("proxy", "cpm", 366, 282, "转发 POST /courses (剥离客户端伪造 X-Audit-Service-Key)")
+    s.sync_call("cpm", "ext", 404, 34, "GET /auth/api-permissions/createCourse -> {'operationId':'createCourse','allowed':true}")
+    s.sync_call("cpm", "ext", 460, 148, "POST /auth/audit-logs {requestId, type:'course_created', after:{courseId:...}}")
+    s.sync_call("ext", "audit", 494, 98, "writeExternalAuditIdempotent(cmd, authHeader, serviceKey)")
+    s.sync_call("audit", "store", 528, 26, "查重 requestId + AES 加密姓名 + 写 sys_audit_log")
+    s.sync_call("audit", "store", 562, 22, "afterCommit 投影 MongoDB rbac_audit_log_views")
+    s.reply("cpm", "proxy", 632, "201 Created + X-Audit-State: confirmed")
+    s.reply("proxy", "caller", 730, "403 {'code':'FORBIDDEN', 'message':'缺少课程操作权限'}", is_exception=True)
+
+    s.finish("seq-course-integration-audit")
+
+
+def build_state_machines() -> None:
+    c = DualCanvas(1620, 880, bg="#FFFFFF")
+    c.text(30, 18, "RBAC3 核心领域对象生命周期状态机图（100% 锚定真实代码状态枚举与持久化字段）", size=19, style="bold")
+    c.text(30, 44, "严格遵循 UML 2.5 状态机规范：初始边无事件/守卫 · 守卫条件不重复源状态 · 可逆启停不虚构伪终态", size=12, fill="#475569")
+
+    def draw_init(cx: float, cy: float) -> None:
+        c.circle(cx, cy, 8, fill="#0F172A", stroke="#0F172A")
+
+    def draw_final(cx: float, cy: float) -> None:
+        c.circle(cx, cy, 11, fill="#FFFFFF", stroke="#0F172A", stroke_width=1.8)
+        c.circle(cx, cy, 6, fill="#0F172A", stroke="#0F172A")
+
+    def draw_state(x: float, y: float, w: float, h: float, name: str, note: str, fill: str = "#EFF6FF", stroke: str = "#1D4ED8") -> BoxRect:
+        c.rect(x, y, w, h, fill=fill, stroke=stroke, stroke_width=1.6, rx=10)
+        c.line(x, y + 28, x + w, y + 28, stroke=stroke, stroke_width=1.1)
+        c.text(x + w / 2, y + 6, name, size=13, style="bold", fill="#0F172A", anchor="middle")
+        c.text(x + w / 2, y + 34, note, size=11, fill="#334155", anchor="middle")
+        return BoxRect(name, x, y, w, h)
+
+    # Panel 1: AccountStatus (ACTIVE, DISABLED, SUSPENDED, DELETED)
+    c.rect(30, 78, 765, 375, fill="#F8FAFC", stroke="#CBD5E1", rx=8)
+    c.text(48, 90, "1. 用户账号生命周期 — AccountStatus (ACTIVE / DISABLED / SUSPENDED / DELETED)", size=13, style="bold")
+
+    draw_init(66, 188)
+    st_act = draw_state(112, 158, 195, 62, "ACTIVE", "正常认证；含 lockedUntil", "#ECFDF5", "#059669")
+    st_dis = draw_state(565, 158, 195, 62, "DISABLED", "禁登，历史令牌即刻拒止", "#FEF3C7", "#D97706")
+    st_sus = draw_state(112, 345, 195, 62, "SUSPENDED", "安全挂起态，禁止访问", "#FEF3C7", "#D97706")
+    st_del = draw_state(565, 345, 195, 62, "DELETED", "逻辑删除终态 (清直接角色)", "#FEF2F2", "#DC2626")
+
+    c.line(74, 188, st_act.x, 188, stroke="#0F172A", stroke_width=1.5)
+    c.arrow_open(74, 188, st_act.x, 188, color="#0F172A")
+
+    c.polyline([(165, 158), (165, 128), (255, 128), (255, 158)], stroke="#334155", stroke_width=1.3)
+    c.arrow_open(255, 128, 255, 158, color="#334155")
+    c.text(210, 110, "recordFailedLogin [failedCount=5] / lock15m", size=10, style="mono", anchor="middle")
+
+    c.line(st_act.x2, 173, st_dis.x, 173, stroke="#334155", stroke_width=1.4)
+    c.arrow_open(st_act.x2, 173, st_dis.x, 173, color="#334155")
+    c.text(436, 153, "disableUser [preservesSuperAdmin]", size=10, style="mono", anchor="middle")
+
+    c.line(st_dis.x, 203, st_act.x2, 203, stroke="#334155", stroke_width=1.4)
+    c.arrow_open(st_dis.x, 203, st_act.x2, 203, color="#334155")
+    c.text(436, 210, "enableUser [staticConstraintsCompliant]", size=10, style="mono", anchor="middle")
+
+    c.line(185, st_act.y2, 185, st_sus.y, stroke="#334155", stroke_width=1.4)
+    c.arrow_open(185, st_act.y2, 185, st_sus.y, color="#334155")
+    c.text(177, 275, "suspendAccount", size=10, style="mono", anchor="end")
+
+    c.line(238, st_sus.y, 238, st_act.y2, stroke="#334155", stroke_width=1.4)
+    c.arrow_open(238, st_sus.y, 238, st_act.y2, color="#334155")
+    c.text(246, 275, "resumeAccount", size=10, style="mono", anchor="start")
+
+    c.line(st_act.x2, 214, st_del.x, 355, stroke="#B91C1C", stroke_width=1.4)
+    c.arrow_open(st_act.x2, 214, st_del.x, 355, color="#B91C1C")
+    c.text(436, 294, "deleteUser [preservesSuperAdmin]", size=10, style="mono", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
+
+    c.line(662, st_dis.y2, 662, st_del.y, stroke="#B91C1C", stroke_width=1.4)
+    c.arrow_open(662, st_dis.y2, 662, st_del.y, color="#B91C1C")
+    c.text(670, 278, "deleteUser", size=10, style="mono", fill="#991B1B", anchor="start")
+
+    # Panel 2: SessionStatus (ACTIVE, REVOKED)
+    c.rect(825, 78, 765, 375, fill="#F8FAFC", stroke="#CBD5E1", rx=8)
+    c.text(843, 90, "2. 目标系统会话生命周期 — SessionStatus (ACTIVE / REVOKED)", size=13, style="bold")
+
+    draw_init(862, 225)
+    st_s_act = draw_state(912, 192, 215, 66, "ACTIVE", "派生 conflict；校验 expiresAt", "#ECFDF5", "#059669")
+    st_s_rev = draw_state(1355, 192, 205, 66, "REVOKED", "会话终止终态 (jti 进撤销表)", "#FEF2F2", "#DC2626")
+
+    c.line(870, 225, st_s_act.x, 225, stroke="#0F172A", stroke_width=1.5)
+    c.arrow_open(870, 225, st_s_act.x, 225, color="#0F172A")
+
+    c.polyline([(965, 192), (965, 145), (1075, 145), (1075, 192)], stroke="#059669", stroke_width=1.4)
+    c.arrow_open(1075, 145, 1075, 192, color="#059669")
+    c.text(1020, 124, "replaceSessionActiveRoles [validDirectSubset] / bumpSessionVersion", size=10, style="mono", fill="#065F46", anchor="middle")
+
+    c.line(st_s_act.x2, 225, st_s_rev.x, 225, stroke="#B91C1C", stroke_width=1.4)
+    c.arrow_open(st_s_act.x2, 225, st_s_rev.x, 225, color="#B91C1C")
+    c.text(1241, 204, "logout / recordTokenRevocation", size=10, style="mono", fill="#991B1B", anchor="middle")
+
+    c.polyline([(1020, st_s_act.y2), (1020, 330), (1435, 330), (1435, st_s_rev.y2)], stroke="#B91C1C", stroke_width=1.4)
+    c.arrow_open(1435, 330, 1435, st_s_rev.y2, color="#B91C1C")
+    c.text(1228, 340, "changeMyPassword [oldPasswordMatched] / bumpUserTokenVersion", size=10, style="mono", fill="#991B1B", anchor="middle")
+
+    c.polyline([(955, st_s_act.y2), (955, 388), (1495, 388), (1495, st_s_rev.y2)], stroke="#B91C1C", stroke_width=1.4)
+    c.arrow_open(1495, 388, 1495, st_s_rev.y2, color="#B91C1C")
+    c.text(1225, 398, "moveUserDepartment / clearDirectRolesAndRevokeAll", size=10, style="mono", fill="#991B1B", anchor="middle")
+
+    # Panel 3: RoleStatus (ENABLED, DISABLED)
+    c.rect(30, 480, 765, 365, fill="#F8FAFC", stroke="#CBD5E1", rx=8)
+    c.text(48, 492, "3. 全局角色启停与删除生命周期 — RoleStatus (ENABLED / DISABLED)", size=13, style="bold")
+
+    draw_init(66, 650)
+    st_r_en = draw_state(115, 618, 205, 64, "ENABLED", "参与继承闭包与会话激活", "#EEF2FF", "#4338CA")
+    st_r_dis = draw_state(395, 618, 205, 64, "DISABLED", "截断经该节点的继承路径", "#FEF3C7", "#D97706")
+    draw_final(752, 650)
+
+    c.line(74, 650, st_r_en.x, 650, stroke="#0F172A", stroke_width=1.5)
+    c.arrow_open(74, 650, st_r_en.x, 650, color="#0F172A")
+
+    c.polyline([(217, 618), (217, 570), (497, 570), (497, 618)], stroke="#334155", stroke_width=1.4)
+    c.arrow_open(497, 570, 497, 618, color="#334155")
+    c.text(357, 548, "disableRole [notBuiltin and preservesSuperAdmin] / bumpClosureVersion", size=10, style="mono", anchor="middle")
+
+    c.polyline([(497, 682), (497, 735), (217, 735), (217, 682)], stroke="#334155", stroke_width=1.4)
+    c.arrow_open(217, 735, 217, 682, color="#334155")
+    c.text(357, 745, "enableRole [allEnabledSystemsCompliant] / bumpClosureVersion", size=10, style="mono", anchor="middle")
+
+    c.line(st_r_dis.x2, 650, 741, 650, stroke="#B91C1C", stroke_width=1.4)
+    c.arrow_open(st_r_dis.x2, 650, 741, 650, color="#B91C1C")
+    c.text(672, 616, "deleteRole", size=10, style="mono", fill="#991B1B", anchor="middle")
+    c.text(672, 631, "[noReferences]", size=10, style="mono", fill="#991B1B", anchor="middle")
+
+    # Panel 4: ConstraintRule status
+    c.rect(825, 480, 765, 365, fill="#F8FAFC", stroke="#CBD5E1", rx=8)
+    c.text(843, 492, "4. RBAC2 约束规则生命周期 — ConstraintTargetStatus (ENABLED / DISABLED)", size=13, style="bold")
+
+    draw_init(862, 650)
+    st_c_en = draw_state(912, 618, 205, 64, "ENABLED", "由评估器注册表多态执行", "#ECFDF5", "#059669")
+    st_c_dis = draw_state(1192, 618, 205, 64, "DISABLED", "暂停评估；可删除释放编码", "#FEF3C7", "#D97706")
+    draw_final(1548, 650)
+
+    c.line(870, 650, st_c_en.x, 650, stroke="#0F172A", stroke_width=1.5)
+    c.arrow_open(870, 650, st_c_en.x, 650, color="#0F172A")
+
+    c.polyline([(1014, 618), (1014, 570), (1294, 570), (1294, 618)], stroke="#334155", stroke_width=1.4)
+    c.arrow_open(1294, 570, 1294, 618, color="#334155")
+    c.text(1154, 548, "disableConstraintRule / bumpSystemGrantVersion", size=10, style="mono", anchor="middle")
+
+    c.polyline([(1294, 682), (1294, 735), (1014, 735), (1014, 682)], stroke="#334155", stroke_width=1.4)
+    c.arrow_open(1014, 735, 1014, 682, color="#334155")
+    c.text(1154, 745, "enableConstraintRule [existingAssignmentsCompliant]", size=10, style="mono", anchor="middle")
+
+    c.line(st_c_dis.x2, 650, 1537, 650, stroke="#B91C1C", stroke_width=1.4)
+    c.arrow_open(st_c_dis.x2, 650, 1537, 650, color="#B91C1C")
+    c.text(1470, 628, "deleteDisabledRule", size=10, style="mono", fill="#991B1B", anchor="middle")
+
+    c.save(OUTPUT_DIR / "state-machines-rbac3.svg", OUTPUT_DIR / "state-machines-rbac3.png")
+
+
+def build_database_er() -> None:
+    c = DualCanvas(1620, 960, bg="#FFFFFF")
+    c.text(30, 18, "RBAC3 多存储物理架构与 20 张权威关系表 ER 总览图", size=19, style="bold")
+    c.text(30, 44, "关系数据库 20 张表（26 条逻辑外键，JPA + R2DBC 共库） + MongoDB 3 个结构化日志集合 + Redis 双层缓存键空间", size=12, fill="#475569")
+
+    tables = [
+        # Row 1: 系统与组织用户域 (5 tables)
+        (40, 88, 285, "1. sys_system", "#EFF6FF", "#1D4ED8", ["PK id: BIGINT", "UQ code: VARCHAR(64)", "status / system_grant_version", "version: BIGINT"]),
+        (355, 88, 290, "2. sys_system_constraint_switch", "#EFF6FF", "#1D4ED8", ["PK,FK system_id -> sys_system", "PK category: VARCHAR(40)", "enabled: BOOLEAN", "version: BIGINT"]),
+        (675, 88, 285, "3. sys_department", "#EFF6FF", "#1D4ED8", ["PK id: BIGINT", "FK parent_id -> sys_department", "UQ code / path ('/1/.../')", "status / version"]),
+        (990, 88, 295, "4. sys_user [BCrypt+AES+HMAC]", "#FEF2F2", "#DC2626", ["PK id / UQ subject / UQ username", "password_hash (BCrypt <=72B)", "name/phone/no_ciphertext (AES-GCM)", "token_version / integrity_mac"]),
+        (1315, 88, 265, "5. sys_department_allowed_role", "#EFF6FF", "#1D4ED8", ["PK id: BIGINT", "FK department_id -> sys_dept", "FK role_id -> sys_role", "UQ (department_id, role_id)"]),
+
+        # Row 2: 全局角色、继承图与跨系统赋权域 (5 tables)
+        (40, 260, 285, "6. sys_user_role [关系 HMAC]", "#FEF2F2", "#DC2626", ["PK id: BIGINT", "FK user_id -> sys_user", "FK role_id -> sys_role", "integrity_mac: CHAR(64)"]),
+        (355, 260, 290, "7. sys_role", "#EEF2FF", "#4338CA", ["PK id: BIGINT", "UQ code: VARCHAR(64)", "status / builtin: BOOLEAN", "closure_version / version"]),
+        (675, 260, 285, "8. sys_role_hierarchy [全局 DAG]", "#EEF2FF", "#4338CA", ["PK,FK senior_role_id -> sys_role", "PK,FK junior_role_id -> sys_role", "CHECK (senior <> junior)", "(无 system_id，全局跨系统共享)"]),
+        (990, 260, 295, "9. sys_role_ui_resource [HMAC]", "#FEF2F2", "#DC2626", ["PK,FK system_id -> sys_system", "PK,FK role_id -> sys_role", "PK,FK ui_resource_id -> sys_ui", "integrity_mac: CHAR(64)"]),
+        (1315, 260, 265, "19. sys_grant_version", "#FEF3C7", "#D97706", ["PK id: SMALLINT (固定 id=1)", "version: BIGINT", "(仅全局继承图加减边、静态约束", "启用与最后超管缩权短事务加锁)"]),
+
+        # Row 3: RBAC2 多态约束与会话令牌域 (5 tables)
+        (40, 432, 285, "10. sys_constraint_rule [OCP]", "#ECFDF5", "#059669", ["PK id / FK system_id", "code / dimension / kind", "scope: VARCHAR(40) (开放扩展)", "min_count / max_count / status"]),
+        (355, 432, 290, "11. sys_constraint_role_member", "#ECFDF5", "#059669", ["PK,FK constraint_id -> rule", "PK,FK role_id -> sys_role", "member_role (MUTEX / PREREQ", "/ DEPENDENT / TARGET)"]),
+        (675, 432, 285, "12. sys_constraint_ui_member", "#ECFDF5", "#059669", ["PK,FK constraint_id -> rule", "PK,FK ui_resource_id -> sys_ui", "system_id (同系统强校验)", "member_role: VARCHAR(24)"]),
+        (990, 432, 295, "13. sys_session", "#EFF6FF", "#1D4ED8", ["PK id: BIGINT", "FK user_id / FK system_id", "status (ACTIVE / REVOKED)", "expires_at / version"]),
+        (1315, 432, 265, "14. sys_session_active_role", "#EFF6FF", "#1D4ED8", ["PK,FK session_id -> sys_session", "PK,FK role_id -> sys_role", "(仅存直接指派激活子集，", "不冗余存储继承得来子角色)"]),
+
+        # Row 4: UI 资源树、API 映射、撤销与集中审计域 (5 tables)
+        (40, 604, 285, "15. sys_ui_resource", "#F8FAFC", "#334155", ["PK id / FK system_id / parent_id", "type (DIRECTORY/MENU/BUTTON)", "code (LOGIN 根) / label_zh", "status / protected_core"]),
+        (355, 604, 290, "16. sys_api_operation", "#F8FAFC", "#334155", ["PK id / FK system_id", "operation_id (含课程 80 操作)", "method + path_template", "access_policy / enabled"]),
+        (675, 604, 285, "17. sys_ui_api_mapping", "#F8FAFC", "#334155", ["PK,FK system_id -> sys_system", "PK,FK ui_resource_id -> sys_ui", "PK,FK api_operation_id -> api", "(唯一受控 API 权限自动推导源)"]),
+        (990, 604, 295, "18. sys_token_revocation", "#F8FAFC", "#334155", ["PK jti: VARCHAR(64)", "subject: VARCHAR(128)", "revoked_at / expires_at", "(登出与撤销令牌持久化黑名单)"]),
+        (1315, 604, 265, "20. sys_audit_log [课程幂等]", "#FAF5FF", "#7C3AED", ["PK id / UQ request_id", "source_system_code / actor_id", "actor_name_ciphertext (AES)", "term_id / course_id / class_id"]),
+    ]
+
+    rects: List[BoxRect] = []
+    for x, y, w, title, hfill, stroke, rows in tables:
+        h = 30 + len(rows) * 18 + 10
+        r = BoxRect(title, x, y, w, h)
+        for prev in rects:
+            if rects_overlap(prev, r, min_gap=14.0):
+                raise AssertionError(f"ER 图表框重叠: {prev.id} vs {r.id}")
+        rects.append(r)
+        c.rect(x, y, w, h, fill="#FFFFFF", stroke=stroke, stroke_width=1.4, rx=4)
+        c.rect(x, y, w, 28, fill=hfill, stroke=stroke, stroke_width=1.4, rx=4)
+        c.text(x + 10, y + 6, title, size=12, style="bold", fill="#0F172A")
+        ry = y + 34
+        for line_txt in rows:
+            c.text(x + 10, ry, line_txt, size=11, style="mono", fill="#334155")
+            ry += 18
+
+    # 底部：MongoDB 3 集合与 Redis 键空间分区
+    c.rect(40, 775, 755, 150, fill="#ECFDF5", stroke="#059669", stroke_width=1.6, rx=6)
+    c.text(58, 788, "MongoDB 结构化日志中心（Spring Data MongoDB · 三套设计范式同步启用）", size=13, style="bold", fill="#065F46")
+    c.text(58, 818, "1. rbac_operation_logs  : 按 traceId 串联 API/Service/Persistence 四层耗时，白名单脱敏，30 天 TTL 索引", size=11, style="mono")
+    c.text(58, 844, "2. rbac_security_logs   : 登录连续失败锁定、HMAC_TAMPER_DETECTED 篡改阻断 CRITICAL 告警，180 天 TTL 索引", size=11, style="mono")
+    c.text(58, 870, "3. rbac_audit_log_views : sys_audit_log 事务 afterCommit 异步投递的富文档检索视图（uq_request_id 幂等）", size=11, style="mono")
+    c.text(58, 896, "索引集: idx_op_trace_time | idx_sec_event_time | idx_audit_sys_course_time", size=11, fill="#047857")
+
+    c.rect(825, 775, 755, 150, fill="#FEF2F2", stroke="#DC2626", stroke_width=1.6, rx=6)
+    c.text(843, 788, "Redis 7 双层读缓存键空间（Spring Cache + 作用域角色闭包版本快照）", size=13, style="bold", fill="#991B1B")
+    c.text(843, 818, "1. Spring Cache 声明式分区 : rbac:user-lookup | rbac:dept-page | rbac:dept-users | rbac:system-meta", size=11, style="mono")
+    c.text(843, 844, "2. 作用域会话鉴权快照键   : rbac:authz:v2:{sys}:{sid}:tv{tv}:sv{sv}:sgv{sgv}:rc{activeClosureDigest}", size=11, style="mono")
+    c.text(843, 870, "3. 增量失效保证 (NFR-03)  : 修改角色 R1 仅递增 R1 及其启用祖先 closure_version，无关角色会话 100% 命中", size=11, style="mono")
+    c.text(843, 896, "容错策略: Redis 故障捕获自动回源关系库；三表 HMAC 失配严格 Fail-closed 返回 503", size=11, fill="#991B1B")
+
+    c.save(OUTPUT_DIR / "database-er-rbac3.svg", OUTPUT_DIR / "database-er-rbac3.png")
+
+
+ALL_BUILDERS = [
+    build_package_architecture,
+    build_domain_model,
+    build_state_machines,
+    build_ocp_constraint_class_diagram,
+    build_hierarchy_structured_class,
+    build_hierarchy_structured_seq,
+    build_hierarchy_ddd_class,
+    build_hierarchy_ddd_seq,
+    build_hierarchy_fullpower_class,
+    build_hierarchy_fullpower_seq,
+    build_reactive_fullpower_class,
+    build_reactive_vs_mvc_seq,
+    build_course_integration_seq,
+    build_database_er,
+]
+
+
+def check_existing_outputs() -> None:
+    for name in EXPECTED_DIAGRAMS:
+        svg = OUTPUT_DIR / f"{name}.svg"
+        png = OUTPUT_DIR / f"{name}.png"
+        if not svg.is_file() or svg.stat().st_size < 500:
+            raise AssertionError(f"缺失或损坏的 SVG 图文件: {svg}")
+        if "<svg" not in svg.read_text(encoding="utf-8"):
+            raise AssertionError(f"非法 SVG 内容: {svg}")
+        if not png.is_file() or png.stat().st_size < 2000:
+            raise AssertionError(f"缺失或损坏的 PNG 图文件: {png}")
+        with png.open("rb") as f:
+            sig = f.read(8)
+        if sig != b"\x89PNG\r\n\x1a\n":
+            raise AssertionError(f"非法 PNG 文件头: {png}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="RBAC3 代码锚定 UML 与架构设计图生成器")
+    parser.add_argument("--check", action="store_true", help="校验源码锚点、几何规则与已生成的 SVG/PNG 图集完整性")
+    args = parser.parse_args()
+
+    verify_java_code_anchors()
+
+    if args.check:
+        check_existing_outputs()
+        print(f"[OK] 源码符号锚点 ({len(CODE_ANCHORS)} 处) 与 {len(EXPECTED_DIAGRAMS)} 套 SVG/PNG 设计图校验全部通过。")
+        return 0
+
+    for builder_fn in ALL_BUILDERS:
+        builder_fn()
+
+    check_existing_outputs()
+    print(f"[OK] 已成功生成并通过全部几何防重叠/防穿框自检：{len(EXPECTED_DIAGRAMS)} 套 SVG + PNG -> {OUTPUT_DIR}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

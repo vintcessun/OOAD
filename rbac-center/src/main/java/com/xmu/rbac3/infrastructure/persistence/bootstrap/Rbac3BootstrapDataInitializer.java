@@ -203,6 +203,7 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         RoleEntity teacherBase = createRole("teacher", "任课教师", "基础教师角色", "ENABLED", false);
         RoleEntity courseSubmitter = createRole("COURSE_SUBMITTER", "课程申报制单员", "与课程审核员构成 DSD 动态职责分离", "ENABLED", false);
         RoleEntity studentRole = createRole("student", "选课学生", "课程项目学生角色", "ENABLED", false);
+        RoleEntity courseAdmin = createRole("admin", "课程系统管理员", "课程项目管理系统管理员角色", "ENABLED", false);
 
         addEdge(collegeDean.getId(), courseAuditor.getId());
         addEdge(collegeDean.getId(), courseLeader.getId());
@@ -237,6 +238,7 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         ApiOperationEntity opDelCon = createApi(rbacSys.getId(), "deleteDisabledConstraintRule", "DELETE", "/api/v1/constraints/{constraintId}", "PROTECTED", true);
         ApiOperationEntity opSwitch = createApi(rbacSys.getId(), "toggleSystemConstraintSwitch", "PUT", "/api/v1/systems/{systemId}/constraint-switches/{category}", "PROTECTED", true);
         ApiOperationEntity opMongoLog = createApi(rbacSys.getId(), "queryMongoSystemLogs", "GET", "/api/v1/system-logs", "PROTECTED", true);
+        ApiOperationEntity opAdminAuditLog = createApi(rbacSys.getId(), "queryAdminAuditLogs", "GET", "/api/v1/audit-logs", "PROTECTED", true);
         ApiOperationEntity opEvalAuthz = createApi(rbacSys.getId(), "evaluateAuthorization", "POST", "/api/v1/authorization/evaluations", "PROTECTED", true);
         ApiOperationEntity opExplainAuthz = createApi(rbacSys.getId(), "explainAuthorization", "POST", "/api/v1/authorization/explanations", "PROTECTED", true);
 
@@ -251,6 +253,7 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         mapUiApi(rbacSys.getId(), rbacBtnConEdit.getId(), opSwitch.getId());
         mapUiApi(rbacSys.getId(), rbacBtnConDel.getId(), opDelCon.getId());
         mapUiApi(rbacSys.getId(), rbacMenuLog.getId(), opMongoLog.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuLog.getId(), opAdminAuditLog.getId());
         mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opEvalAuthz.getId());
         mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opExplainAuthz.getId());
 
@@ -273,6 +276,15 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         ApiOperationEntity cpmApiTec = createApi(cpmSys.getId(), "TEC", "POST", "/teachers", "PROTECTED", false);
         ApiOperationEntity cpmApiUl = createApi(cpmSys.getId(), "UL", "GET", "/auth/departments", "PROTECTED", false);
         ApiOperationEntity cpmApiAv = createApi(cpmSys.getId(), "AV", "GET", "/audit-logs", "PROTECTED", false);
+        ApiOperationEntity cpmApiTc = createApi(cpmSys.getId(), "TC", "POST", "/terms", "PROTECTED", false);
+        ApiOperationEntity cpmOpGetMe = createApi(cpmSys.getId(), "getCurrentUser", "GET", "/me", "PROTECTED", false);
+        ApiOperationEntity cpmOpListTerms = createApi(cpmSys.getId(), "listTerms", "GET", "/terms", "PROTECTED", false);
+        ApiOperationEntity cpmOpCreateTerm = createApi(cpmSys.getId(), "createTerm", "POST", "/terms/create", "PROTECTED", false);
+        ApiOperationEntity cpmOpCreateCourse = createApi(cpmSys.getId(), "createCourse", "POST", "/terms/{termId}/courses", "PROTECTED", false);
+        ApiOperationEntity cpmOpCopyCourse = createApi(cpmSys.getId(), "copyCourse", "POST", "/courses/copy", "PROTECTED", false);
+        ApiOperationEntity cpmOpReviewCourse = createApi(cpmSys.getId(), "reviewCourse", "POST", "/courses/{courseId}/review-op", "PROTECTED", false);
+        ApiOperationEntity cpmOpUpdateOral = createApi(cpmSys.getId(), "updateOralRecord", "PATCH", "/oral-records/{oralRecordId}", "PROTECTED", false);
+        ApiOperationEntity cpmOpListAudits = createApi(cpmSys.getId(), "listAuditLogs", "GET", "/audit-logs/list", "PROTECTED", false);
 
         mapUiApi(cpmSys.getId(), cpmMenuCourse.getId(), cpmApiCv.getId());
         mapUiApi(cpmSys.getId(), cpmMenuStudent.getId(), cpmApiCv.getId());
@@ -283,6 +295,15 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         mapUiApi(cpmSys.getId(), cpmBtnTeacherAdd.getId(), cpmApiTec.getId());
         mapUiApi(cpmSys.getId(), cpmBtnTeacherAdd.getId(), cpmApiUl.getId());
         mapUiApi(cpmSys.getId(), cpmMenuAudit.getId(), cpmApiAv.getId());
+        mapUiApi(cpmSys.getId(), cpmMenuAudit.getId(), cpmOpListAudits.getId());
+        mapUiApi(cpmSys.getId(), cpmLogin.getId(), cpmOpGetMe.getId());
+        mapUiApi(cpmSys.getId(), cpmLogin.getId(), cpmOpListTerms.getId());
+        mapUiApi(cpmSys.getId(), cpmMenuCourse.getId(), cpmOpUpdateOral.getId());
+        mapUiApi(cpmSys.getId(), cpmBtnEdit.getId(), cpmOpCreateCourse.getId());
+        mapUiApi(cpmSys.getId(), cpmBtnCopy.getId(), cpmOpCopyCourse.getId());
+        mapUiApi(cpmSys.getId(), cpmBtnReview.getId(), cpmOpReviewCourse.getId());
+        mapUiApi(cpmSys.getId(), cpmBtnReview.getId(), cpmApiTc.getId());
+        mapUiApi(cpmSys.getId(), cpmBtnReview.getId(), cpmOpCreateTerm.getId());
 
         for (UiResourceEntity ui : List.of(
                 rbacLogin, rbacMenuHier, rbacBtnEdgeAdd, rbacBtnEdgeDel, rbacBtnGrantSave,
@@ -305,6 +326,11 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         for (UiResourceEntity ui : List.of(cpmLogin, cpmMenuStudent)) {
             grantRoleUiWithHmac(cpmSys.getId(), studentRole.getId(), ui.getId(), now);
         }
+        for (UiResourceEntity ui : List.of(
+                cpmLogin, cpmMenuCourse, cpmBtnReview, cpmBtnEdit, cpmBtnCopy,
+                cpmMenuTeacher, cpmBtnTeacherAdd, cpmMenuAudit)) {
+            grantRoleUiWithHmac(cpmSys.getId(), courseAdmin.getId(), ui.getId(), now);
+        }
 
         ConstraintRuleEntity dsd = new ConstraintRuleEntity();
         dsd.setSystemId(cpmSys.getId());
@@ -326,6 +352,7 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         UserEntity uStudent = createUser("sso-mock-student", "20260001", "Rbac3@2026", "王同学", "20260001", "13666667777", seDept.getId(), false, now);
 
         assignUserRoleWithHmac(uAdmin.getId(), superAdmin.getId(), null, now);
+        assignUserRoleWithHmac(uAdmin.getId(), courseAdmin.getId(), null, now);
         assignUserRoleWithHmac(uDean.getId(), collegeDean.getId(), uAdmin.getId(), now);
         assignUserRoleWithHmac(uDual.getId(), courseAuditor.getId(), uAdmin.getId(), now);
         assignUserRoleWithHmac(uDual.getId(), courseSubmitter.getId(), uAdmin.getId(), now);

@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 980" width="1620" height="980">
+<rect x="0" y="0" width="1620" height="980" fill="#FFFFFF"/>
+<rect x="40.0" y="95.0" width="345.0" height="236.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4"/>
+<rect x="40.0" y="95.0" width="345.0" height="46.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4"/>
+<line x1="40.0" y1="141.0" x2="385.0" y2="141.0" stroke="#1D4ED8" stroke-width="1.1"/>
+<line x1="40.0" y1="270.0" x2="385.0" y2="270.0" stroke="#1D4ED8" stroke-width="1.1"/>
+<rect x="40.0" y="395.0" width="345.0" height="202.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4"/>
+<rect x="40.0" y="395.0" width="345.0" height="46.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4"/>
+<line x1="40.0" y1="441.0" x2="385.0" y2="441.0" stroke="#1D4ED8" stroke-width="1.1"/>
+<line x1="40.0" y1="536.0" x2="385.0" y2="536.0" stroke="#1D4ED8" stroke-width="1.1"/>
+<rect x="40.0" y="660.0" width="345.0" height="168.0" fill="#FFFFFF" stroke="#475569" stroke-width="1.4"/>
+<rect x="40.0" y="660.0" width="345.0" height="46.0" fill="#F8FAFC" stroke="#475569" stroke-width="1.4"/>
+<line x1="40.0" y1="706.0" x2="385.0" y2="706.0" stroke="#475569" stroke-width="1.1"/>
+<line x1="40.0" y1="801.0" x2="385.0" y2="801.0" stroke="#475569" stroke-width="1.1"/>
+<rect x="485.0" y="95.0" width="390.0" height="168.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="2.2"/>
+<rect x="485.0" y="95.0" width="390.0" height="46.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="2.2"/>
+<line x1="485.0" y1="141.0" x2="875.0" y2="141.0" stroke="#4338CA" stroke-width="1.1"/>
+<line x1="485.0" y1="168.0" x2="875.0" y2="168.0" stroke="#4338CA" stroke-width="1.1"/>
+<rect x="485.0" y="365.0" width="390.0" height="185.0" fill="#FFFFFF" stroke="#475569" stroke-width="1.4"/>
+<rect x="485.0" y="365.0" width="390.0" height="46.0" fill="#F8FAFC" stroke="#475569" stroke-width="1.4"/>
+<line x1="485.0" y1="411.0" x2="875.0" y2="411.0" stroke="#475569" stroke-width="1.1"/>
+<line x1="485.0" y1="523.0" x2="875.0" y2="523.0" stroke="#475569" stroke-width="1.1"/>
+<rect x="485.0" y="635.0" width="390.0" height="185.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="1.4"/>
+<rect x="485.0" y="635.0" width="390.0" height="46.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.4"/>
+<line x1="485.0" y1="681.0" x2="875.0" y2="681.0" stroke="#4338CA" stroke-width="1.1"/>
+<line x1="485.0" y1="776.0" x2="875.0" y2="776.0" stroke="#4338CA" stroke-width="1.1"/>
+<rect x="985.0" y="95.0" width="585.0" height="236.0" fill="#FFFFFF" stroke="#059669" stroke-width="1.4"/>
+<rect x="985.0" y="95.0" width="585.0" height="46.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.4"/>
+<line x1="985.0" y1="141.0" x2="1570.0" y2="141.0" stroke="#059669" stroke-width="1.1"/>
+<line x1="985.0" y1="253.0" x2="1570.0" y2="253.0" stroke="#059669" stroke-width="1.1"/>
+<rect x="985.0" y="375.0" width="275.0" height="134.0" fill="#FFFFFF" stroke="#475569" stroke-width="1.4"/>
+<rect x="985.0" y="375.0" width="275.0" height="46.0" fill="#F8FAFC" stroke="#475569" stroke-width="1.4"/>
+<line x1="985.0" y1="421.0" x2="1260.0" y2="421.0" stroke="#475569" stroke-width="1.1"/>
+<line x1="985.0" y1="482.0" x2="1260.0" y2="482.0" stroke="#475569" stroke-width="1.1"/>
+<rect x="1295.0" y="375.0" width="275.0" height="151.0" fill="#FFFFFF" stroke="#059669" stroke-width="1.4"/>
+<rect x="1295.0" y="375.0" width="275.0" height="46.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.4"/>
+<line x1="1295.0" y1="421.0" x2="1570.0" y2="421.0" stroke="#059669" stroke-width="1.1"/>
+<line x1="1295.0" y1="499.0" x2="1570.0" y2="499.0" stroke="#059669" stroke-width="1.1"/>
+<rect x="985.0" y="575.0" width="585.0" height="93.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.4"/>
+<rect x="985.0" y="575.0" width="585.0" height="46.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4"/>
+<line x1="985.0" y1="621.0" x2="1570.0" y2="621.0" stroke="#D97706" stroke-width="1.1"/>
+<line x1="985.0" y1="641.0" x2="1570.0" y2="641.0" stroke="#D97706" stroke-width="1.1"/>
+<rect x="985.0" y="725.0" width="585.0" height="93.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.4"/>
+<rect x="985.0" y="725.0" width="585.0" height="46.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4"/>
+<line x1="985.0" y1="771.0" x2="1570.0" y2="771.0" stroke="#D97706" stroke-width="1.1"/>
+<line x1="985.0" y1="791.0" x2="1570.0" y2="791.0" stroke="#D97706" stroke-width="1.1"/>
+<rect x="485.0" y="845.0" width="390.0" height="93.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.4"/>
+<rect x="485.0" y="845.0" width="390.0" height="46.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4"/>
+<line x1="485.0" y1="891.0" x2="875.0" y2="891.0" stroke="#D97706" stroke-width="1.1"/>
+<line x1="485.0" y1="911.0" x2="875.0" y2="911.0" stroke="#D97706" stroke-width="1.1"/>
+<line x1="212.5" y1="331.0" x2="212.5" y2="395.0" stroke="#334155" stroke-width="1.45"/>
+<line x1="385.0" y1="264.9" x2="435.0" y2="265.0" stroke="#334155" stroke-width="1.45"/>
+<line x1="435.0" y1="265.0" x2="435.0" y2="415.0" stroke="#334155" stroke-width="1.45"/>
+<line x1="435.0" y1="415.0" x2="485.0" y2="411.2" stroke="#334155" stroke-width="1.45"/>
+<line x1="385.0" y1="479.8" x2="485.0" y2="472.3" stroke="#334155" stroke-width="1.45"/>
+<line x1="680.0" y1="263.0" x2="680.0" y2="365.0" stroke="#334155" stroke-width="1.45"/>
+<line x1="680.0" y1="550.0" x2="680.0" y2="635.0" stroke="#334155" stroke-width="1.45"/>
+<line x1="1113.7" y1="331.0" x2="1122.5" y2="375.0" stroke="#334155" stroke-width="1.45"/>
+<line x1="1432.5" y1="375.0" x2="1441.3" y2="331.0" stroke="#334155" stroke-width="1.45"/>
+<line x1="985.0" y1="607.5" x2="930.0" y2="608.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="930.0" y1="608.0" x2="930.0" y2="595.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="930.0" y1="595.0" x2="440.0" y2="595.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="440.0" y1="595.0" x2="440.0" y2="558.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="440.0" y1="558.0" x2="385.0" y2="556.6" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="1570.0" y1="771.5" x2="1600.0" y2="773.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="1600.0" y1="773.0" x2="1600.0" y2="210.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="1600.0" y1="210.0" x2="1570.0" y2="213.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="485.0" y1="891.5" x2="212.0" y2="892.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="212.0" y1="892.0" x2="212.5" y2="828.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<line x1="680.0" y1="845.0" x2="680.0" y2="820.0" stroke="#334155" stroke-width="1.35" stroke-dasharray="6,4"/>
+<text x="28.0" y="33.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="bold" fill="#0F172A" text-anchor="start">RBAC3 核心概念领域模型类图 (RBAC0 + RBAC1 全局继承 DAG + RBAC2 六类参数化约束)</text>
+<text x="28.0" y="53.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="start">严格采用标准领域构造型 «Aggregate Root» / «Value Object» / «Domain Policy» · 锚定 service.ddd.domain 与 service.shared</text>
+<text x="212.5" y="110.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Aggregate Root»</text>
+<text x="212.5" y="128.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">UserAccountAggregate</text>
+<text x="50.0" y="155.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- id: long</text>
+<text x="50.0" y="172.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- subject: String</text>
+<text x="50.0" y="189.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- username: String</text>
+<text x="50.0" y="206.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- departmentId: long</text>
+<text x="50.0" y="223.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- status: AccountStatus</text>
+<text x="50.0" y="240.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- tokenVersion: long</text>
+<text x="50.0" y="257.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- failedLoginCount: int</text>
+<text x="50.0" y="284.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ verifyLoginEligibility(now: Instant): void</text>
+<text x="50.0" y="301.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ recordFailedAttempt(now: Instant): boolean</text>
+<text x="50.0" y="318.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ changePassword(newHash: String): void</text>
+<text x="212.5" y="410.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Aggregate Root»</text>
+<text x="212.5" y="428.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">UserSessionAggregate</text>
+<text x="50.0" y="455.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- sessionId: long</text>
+<text x="50.0" y="472.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- systemCode: String</text>
+<text x="50.0" y="489.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- status: SessionStatus</text>
+<text x="50.0" y="506.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- sessionVersion: long</text>
+<text x="50.0" y="523.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- conflict: boolean</text>
+<text x="50.0" y="550.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ replaceActiveDirectRoles(roleIds: Set&lt;Long&gt;): void</text>
+<text x="50.0" y="567.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ isApiOperationAllowed(opId: String): boolean</text>
+<text x="50.0" y="584.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ mergedEffectivePermissions(): List&lt;String&gt;</text>
+<text x="212.5" y="675.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Value Object»</text>
+<text x="212.5" y="693.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">OperatorContext</text>
+<text x="50.0" y="720.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ userId: long</text>
+<text x="50.0" y="737.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ subject: String</text>
+<text x="50.0" y="754.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ departmentPath: String</text>
+<text x="50.0" y="771.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ rootDepartmentOperator: boolean</text>
+<text x="50.0" y="788.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ effectiveSuperAdmin: boolean</text>
+<text x="50.0" y="815.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ managesDepartmentPath(path: String): boolean</text>
+<text x="680.0" y="110.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Aggregate Root»</text>
+<text x="680.0" y="128.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">RoleHierarchyGraph</text>
+<text x="495.0" y="155.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- adjacency: Map&lt;Long, Set&lt;Long&gt;&gt;</text>
+<text x="495.0" y="182.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ failFastRejectSelfLoopOnAdd(s: long, j: long): void</text>
+<text x="495.0" y="199.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ requireRole(roleId: long): DomainRoleNode</text>
+<text x="495.0" y="216.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ enabledRoleIds(): Set&lt;Long&gt;</text>
+<text x="495.0" y="233.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ addEdge(seniorId: long, juniorId: long): Set&lt;Long&gt;</text>
+<text x="495.0" y="250.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ removeEdge(seniorId: long, juniorId: long): Set&lt;Long&gt;</text>
+<text x="680.0" y="380.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Value Object»</text>
+<text x="680.0" y="398.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">DomainRoleNode</text>
+<text x="495.0" y="425.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ id: long</text>
+<text x="495.0" y="442.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ code: String</text>
+<text x="495.0" y="459.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ status: RoleStatus</text>
+<text x="495.0" y="476.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ builtin: boolean</text>
+<text x="495.0" y="493.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ closureVersion: long</text>
+<text x="495.0" y="510.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ version: long</text>
+<text x="495.0" y="537.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ isEnabled(): boolean</text>
+<text x="680.0" y="650.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Aggregate Root»</text>
+<text x="680.0" y="668.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">RoleSystemGrantAggregate</text>
+<text x="495.0" y="695.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- roleId: long</text>
+<text x="495.0" y="712.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- builtinRole: boolean</text>
+<text x="495.0" y="729.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- systemCode: String</text>
+<text x="495.0" y="746.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- currentEtag: String</text>
+<text x="495.0" y="763.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- directUiResourceIds: Set&lt;Long&gt;</text>
+<text x="495.0" y="790.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertIfMatchSatisfied(ifMatch: String): void</text>
+<text x="495.0" y="807.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ validateTargetSelection(nodes: Map): void</text>
+<text x="1277.5" y="110.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Aggregate Root»</text>
+<text x="1277.5" y="128.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">ConstraintRuleAggregate</text>
+<text x="995.0" y="155.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- id: Long</text>
+<text x="995.0" y="172.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- systemCode: String</text>
+<text x="995.0" y="189.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- code: String</text>
+<text x="995.0" y="206.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- minCount: Integer</text>
+<text x="995.0" y="223.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- maxCount: Integer</text>
+<text x="995.0" y="240.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- enabled: boolean</text>
+<text x="995.0" y="267.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ validateWithEngine(engine: ConstraintRuleEngine): void</text>
+<text x="995.0" y="284.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ enable(): void</text>
+<text x="995.0" y="301.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ disable(): void</text>
+<text x="995.0" y="318.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertDeletable(): void</text>
+<text x="1122.5" y="390.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Value Object»</text>
+<text x="1122.5" y="408.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">ConstraintKey</text>
+<text x="995.0" y="435.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ dimension: ConstraintDimension</text>
+<text x="995.0" y="452.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ kind: ConstraintKind</text>
+<text x="995.0" y="469.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">+ scope: String</text>
+<text x="995.0" y="496.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ switchCategory(): String</text>
+<text x="1432.5" y="390.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Aggregate Root»</text>
+<text x="1432.5" y="408.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">SystemSessionPolicyContext</text>
+<text x="1305.0" y="435.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- systemId: long</text>
+<text x="1305.0" y="452.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- systemCode: String</text>
+<text x="1305.0" y="469.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- systemGrantVersion: long</text>
+<text x="1305.0" y="486.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">- enabledSwitches: Set&lt;String&gt;</text>
+<text x="1305.0" y="513.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ isCategoryEnabled(cat: String): boolean</text>
+<text x="1277.5" y="590.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Domain Policy»</text>
+<text x="1277.5" y="608.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">SessionAuthorizationPolicy</text>
+<text x="995.0" y="655.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ deriveSessionSnapshot(inputs: AuthoritativeSessionInputs): CachedSessionAuthzSnapshot</text>
+<text x="1277.5" y="740.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Domain Policy»</text>
+<text x="1277.5" y="758.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">StaticConstraintCompliancePolicy</text>
+<text x="995.0" y="805.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertAllEnabledSystemsCompliant(snap: GlobalComplianceSnapshot, adj: Map, ...): void</text>
+<text x="680.0" y="860.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#475569" text-anchor="middle">«Domain Policy»</text>
+<text x="680.0" y="878.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">OperatorPrivilegeCeilingPolicy</text>
+<text x="495.0" y="925.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertHierarchyDeltaWithinOperatorCeiling(...): void</text>
+<line x1="208.7" y1="387.4" x2="212.5" y2="395.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="216.3" y1="387.4" x2="212.5" y2="395.0" stroke="#334155" stroke-width="1.5"/>
+<rect x="217.5" y="373.0" width="49.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="220.5" y="384.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">sessions</text>
+<rect x="184.5" y="373.0" width="23.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="204.5" y="384.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#475569" text-anchor="end">0..*</text>
+<line x1="477.7" y1="415.6" x2="485.0" y2="411.2" stroke="#334155" stroke-width="1.5"/>
+<line x1="477.1" y1="408.1" x2="485.0" y2="411.2" stroke="#334155" stroke-width="1.5"/>
+<rect x="400.0" y="391.2" width="80.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="477.0" y="402.5" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="end">assignedRoles</text>
+<rect x="457.0" y="414.2" width="23.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="477.0" y="425.5" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#475569" text-anchor="end">0..*</text>
+<line x1="477.7" y1="476.6" x2="485.0" y2="472.3" stroke="#334155" stroke-width="1.5"/>
+<line x1="477.1" y1="469.1" x2="485.0" y2="472.3" stroke="#334155" stroke-width="1.5"/>
+<rect x="384.0" y="452.3" width="96.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="477.0" y="463.5" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="end">activeDirectRoles</text>
+<rect x="457.0" y="475.3" width="23.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="477.0" y="486.5" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#475569" text-anchor="end">0..*</text>
+<line x1="676.2" y1="357.4" x2="680.0" y2="365.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="683.8" y1="357.4" x2="680.0" y2="365.0" stroke="#334155" stroke-width="1.5"/>
+<rect x="685.0" y="343.0" width="54.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="688.0" y="354.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">rolesById</text>
+<rect x="652.0" y="343.0" width="23.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="672.0" y="354.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#475569" text-anchor="end">1..*</text>
+<line x1="676.2" y1="627.4" x2="680.0" y2="635.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="683.8" y1="627.4" x2="680.0" y2="635.0" stroke="#334155" stroke-width="1.5"/>
+<rect x="685.0" y="613.0" width="77.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="688.0" y="624.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">systemGrants</text>
+<rect x="652.0" y="613.0" width="23.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="672.0" y="624.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#475569" text-anchor="end">0..*</text>
+<line x1="1117.3" y1="368.3" x2="1122.5" y2="375.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1124.7" y1="366.8" x2="1122.5" y2="375.0" stroke="#334155" stroke-width="1.5"/>
+<rect x="1127.5" y="353.0" width="24.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="1130.5" y="364.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">key</text>
+<rect x="1105.5" y="353.0" width="12.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="1114.5" y="364.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#475569" text-anchor="end">1</text>
+<line x1="1443.5" y1="339.2" x2="1441.3" y2="331.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1436.1" y1="337.7" x2="1441.3" y2="331.0" stroke="#334155" stroke-width="1.5"/>
+<rect x="1446.3" y="336.0" width="31.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="1449.3" y="347.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">rules</text>
+<rect x="1413.3" y="336.0" width="23.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="1433.3" y="347.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#475569" text-anchor="end">0..*</text>
+<line x1="393.2" y1="552.8" x2="385.0" y2="556.6" stroke="#334155" stroke-width="1.5"/>
+<line x1="393.0" y1="560.8" x2="385.0" y2="556.6" stroke="#334155" stroke-width="1.5"/>
+<line x1="1577.6" y1="208.2" x2="1570.0" y2="213.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="1578.4" y1="216.2" x2="1570.0" y2="213.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="216.4" y1="836.1" x2="212.5" y2="828.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="208.4" y1="836.0" x2="212.5" y2="828.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="684.0" y1="828.1" x2="680.0" y2="820.0" stroke="#334155" stroke-width="1.5"/>
+<line x1="676.0" y1="828.1" x2="680.0" y2="820.0" stroke="#334155" stroke-width="1.5"/>
+</svg>
