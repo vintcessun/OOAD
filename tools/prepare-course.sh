@@ -40,13 +40,16 @@ git -C "$SOURCE" cat-file -e "$HASH^{commit}"
 BUILD="$CACHE/$variant"
 case "$BUILD/" in "$SOURCE/"*) echo 'Build cache must not modify the reference checkout' >&2; exit 1;; esac
 rm -rf "$BUILD"; mkdir -p "$BUILD"
-git -C "$SOURCE" archive "$HASH" backend api prototype deploy/stack.yml LICENSE | tar -xf - -C "$BUILD"
+git -C "$SOURCE" archive "$HASH" backend api web deploy/stack.yml LICENSE | tar -xf - -C "$BUILD"
 # No roster, screenshot, uploaded fixture, local environment or upstream node_modules enters build context.
-rm -rf "$BUILD/prototype/screenshots" "$BUILD/prototype/node_modules" "$BUILD/prototype/dist"
+rm -rf "$BUILD/web/screenshots" "$BUILD/web/node_modules" "$BUILD/web/dist"
+find "$BUILD/web" -maxdepth 1 -type f -iname '*.png' -delete
 find "$BUILD" -type f \( -iname '*.xlsx' -o -name '.env*' \) -delete
 if [[ "$variant" == prepared ]]; then
- for patch in "$ROOT"/course-integration/patches/*.patch; do [[ ! -f "$patch" ]] || patch --batch --forward -p1 -d "$BUILD" < "$patch"; done
- cp -R "$ROOT/course-integration/overlay/." "$BUILD/"
+ # The pinned monolith implements the identity, audit, Redis and Swarm clients natively.
+ # Keep the legacy integration profile and patches out of the official application.
+ cp "$ROOT/course-integration/overlay/.dockerignore" "$BUILD/.dockerignore"
+ printf '%s\n' 'VITE_API_BASE_URL=/api' 'VITE_IDENTITY_BASE_URL=/' 'VITE_MOCK_ENABLED=false' > "$BUILD/web/.env.production"
 fi
 printf '%s\n' "$HASH" > "$BUILD/UPSTREAM_COMMIT"
 echo "Prepared $BUILD from $HASH (MIT LICENSE retained)"
@@ -55,5 +58,5 @@ if [[ "$build" == true ]]; then
  export PATH="$JAVA_HOME/bin:$PATH"
  "$JAVA_HOME/bin/java" -version 2>&1 | grep -Eq 'version "21\.'
  bash "$ROOT/mvnw" -B -ntp -s "$ROOT/course-integration/maven-settings.xml" -gs "$ROOT/course-integration/maven-settings.xml" -f "$BUILD/backend/pom.xml" clean verify
- (cd "$ROOT/course-integration/frontend" && npm ci && npm run build)
+ (cd "$BUILD/web" && npm ci && npm run build)
 fi

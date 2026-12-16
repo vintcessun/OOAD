@@ -41,9 +41,10 @@ jobs:
         run: |
           node --test tools/prepare-course.test.mjs course-integration/tests/real-environment.test.mjs
           bash tools/prepare-course.sh
+          node --test tools/course-swarm.test.mjs
           bash course-integration/tests/run-domain-tests.sh
       - name: Verify course-integration frontend build
-        working-directory: course-integration/frontend
+        working-directory: .cache/course-source/prepared/web
         run: npm ci && npm run build
       - uses: actions/upload-artifact@v4
         if: always()

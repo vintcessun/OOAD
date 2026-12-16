@@ -41,6 +41,9 @@ export function createAppRouter() {
     ] },
   ] })
   router.beforeEach(async (to, from) => {
+    if (import.meta.env.PROD && (to.path === '/' || to.path === '/login')) {
+      return '/rbac3/hierarchy-constraints'
+    }
     if (to.path.startsWith('/rbac3/')) return true
     const matchedPath = to.matched.at(-1)?.path
     if (matchedPath && matchedPath !== to.path && pageByPath.has(matchedPath)) {

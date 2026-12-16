@@ -22,6 +22,7 @@ import {
   type SessionActiveRolesVO,
 } from '@/api/rbac3'
 
+const showLocalPresets = import.meta.env.DEV
 const loginForm = reactive({
   username: 'T1001',
   password: '',
@@ -341,7 +342,7 @@ onMounted(() => {
         </div>
         <NButton type="primary" data-testid="login-submit-btn" @click="handleLogin()">登录</NButton>
 
-        <div class="preset-group">
+        <div v-if="showLocalPresets" class="preset-group">
           <span class="help-text">演示账号：</span>
           <NButton
             size="small"

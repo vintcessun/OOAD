@@ -53,6 +53,7 @@ const ELEVEN_SCOPES = [
   { scope: 'UI_CO_OCCURRENCE', dimension: 'ROLE_PERMISSION' as const, kind: 'CO_OCCURRENCE' as const, label: '角色内界面权限共现 (UI_CO_OCCURRENCE)' },
 ]
 
+const showLocalPresets = import.meta.env.DEV
 const loginForm = reactive({ username: 'admin', password: '' })
 const currentSubject = ref('')
 const currentPermissions = ref<Set<string>>(new Set())
@@ -342,7 +343,7 @@ onMounted(() => {
           />
         </div>
         <NButton type="primary" data-testid="chain1-login-btn" @click="signInCenter()">登录</NButton>
-        <div class="preset-group">
+        <div v-if="showLocalPresets" class="preset-group">
           <span class="help-text">演示账号：</span>
           <NButton size="small" @click="signInCenter('admin', 'Rbac3@2026')">系统管理员</NButton>
           <NButton size="small" @click="signInCenter('T1001', 'Rbac3@2026')">教学院长（只读）</NButton>

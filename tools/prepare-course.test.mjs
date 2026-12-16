@@ -8,7 +8,8 @@ import test from 'node:test'
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'course-fetch-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  for (const path of ['tools', 'bin', 'course-integration/overlay', 'course-integration/patches', 'archive/backend', 'archive/api', 'archive/prototype', 'archive/deploy']) mkdirSync(join(dir, path), { recursive: true })
+  for (const path of ['tools', 'bin', 'course-integration/overlay', 'archive/backend', 'archive/api', 'archive/web', 'archive/deploy']) mkdirSync(join(dir, path), { recursive: true })
+  writeFileSync(join(dir, 'course-integration/overlay/.dockerignore'), '**\n')
   copyFileSync(new URL('./prepare-course.sh', import.meta.url), join(dir, 'tools/prepare-course.sh'))
   copyFileSync(new URL('../course-integration/UPSTREAM.lock', import.meta.url), join(dir, 'course-integration/UPSTREAM.lock'))
   writeFileSync(join(dir, 'archive/deploy/stack.yml'), 'services: {}\n')
@@ -23,7 +24,7 @@ case "$*" in
     n=$((n+1)); echo "$n" > "$COUNTER"
     [[ "$n" -gt "$FAIL_COUNT" ]] || exit 128;;
   *'cat-file -e'*) [[ "$VERIFY_FAIL" != 1 ]] || exit 1;;
-  *'archive '*) exec tar -cf - -C "$ARCHIVE_ROOT" backend api prototype deploy/stack.yml LICENSE;;
+  *'archive '*) exec tar -cf - -C "$ARCHIVE_ROOT" backend api web deploy/stack.yml LICENSE;;
 esac
 `, { mode: 0o755 })
   return (extra = {}) => {
@@ -45,7 +46,7 @@ test('CI exports before the isolated course database verifier and builds the rea
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   assert.doesNotMatch(ci, /bash tools\/prepare-course\.sh --build/)
   assert.ok(ci.indexOf('bash tools/prepare-course.sh') < ci.indexOf('bash course-integration/tests/run-domain-tests.sh'))
-  assert.ok(ci.includes('working-directory: course-integration/frontend'))
+  assert.ok(ci.includes('working-directory: .cache/course-source/prepared/web'))
 })
 
 test('course transport retries remain bounded and never export after three failures', t => {
@@ -59,7 +60,8 @@ test('course transport may recover but must verify the exact pinned commit befor
   const result = fixture(t)({ FAIL_COUNT: '2' })
   assert.equal(result.status, 0, result.stderr)
   assert.equal((result.calls.match(/fetch --depth=1/g) ?? []).length, 3)
-  assert.match(result.calls, /cat-file -e e9a6dff454cc6af23297458320f9c58d469850c9\^\{commit\}/)
+  assert.match(result.calls, /cat-file -e 64ef8e8176729e7110f42c532095c1172f90e4ff\^\{commit\}/)
+  assert.match(result.calls, /backend api web deploy\/stack.yml LICENSE/)
   assert.ok(result.calls.indexOf('cat-file') < result.calls.indexOf('archive '))
   assert.doesNotMatch(result.calls, /sslVerify=false|sslverify=false/)
 })

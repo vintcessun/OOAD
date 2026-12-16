@@ -1,6 +1,10 @@
 # Course Management Center (`course-project-mgt`) Integration with RBAC3 (`rbac-center`)
 
-Pinned MIT upstream: `https://gitee.com/mingqcn/course-project-mgt.git`, commit `e9a6dff454cc6af23297458320f9c58d469850c9`.
+The current [Swarm deployment](../deploy/RBAC3-SWARM.md) pins both upstream `web` and `backend` to [64ef8e8176729e7110f42c532095c1172f90e4ff](https://gitee.com/mingqcn/course-project-mgt/tree/64ef8e8176729e7110f42c532095c1172f90e4ff). Run `bash deploy/build-swarm.sh` at the repository root. The native DDD service uses the swarm profile. Run `node --test tools/course-swarm.test.mjs` after preparation to check the route and permission contracts.
+
+## Historical integration notes for e9a6dff
+
+The remaining notes document the original integration fixture. The legacy frontend, Java overlay, six patches, m6 stack and historical runner are excluded from the current deployment.
 Original MIT notice is `LICENSE.upstream` and remains `LICENSE` in the prepared source/runtime image.
 
 ## Preparation & Build

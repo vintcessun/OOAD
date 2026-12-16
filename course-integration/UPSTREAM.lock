@@ -1,5 +1,5 @@
 url=https://gitee.com/mingqcn/course-project-mgt.git
-commit=e9a6dff454cc6af23297458320f9c58d469850c9
+commit=64ef8e8176729e7110f42c532095c1172f90e4ff
 license=MIT
-export=backend,api,prototype,deploy/stack.yml,LICENSE
+export=backend,api,web,deploy/stack.yml,LICENSE
 exclude=root roster,all xlsx,local env,node_modules,screenshots,build outputs

@@ -63,6 +63,8 @@ intro-spec-coding/bench/docker/vendor/
 
 # Isolated deployment secrets and pinned external source cache (never commit)
 .runtime/
+deploy/private/
+deploy/schema-mysql.sql
 .cache/
 
 # Python deployment-tool bytecode

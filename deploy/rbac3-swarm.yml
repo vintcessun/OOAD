@@ -1,0 +1,266 @@
+version: '3.8'
+# 单管理节点教学集群，所有应用镜像已预载到固定节点。
+x-deploy: &base
+  replicas: 1
+  restart_policy: {condition: any, delay: 10s}
+  update_config: {parallelism: 1, order: stop-first, failure_action: rollback}
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+services:
+  mysql:
+    image: swr.cn-north-4.myhuaweicloud.com/egret-hill/ooad-mysql@sha256:24c32e2688db4ccd7f18660805a3531394559feb979eba3691c2529350fbf597
+    networks: [db]
+    logging: *logs
+    deploy:
+      <<: *base
+      placement: {constraints: ['node.hostname == mysql']}
+      resources:
+        reservations: {memory: 320M}
+        limits: {memory: 768M}
+    command: [--innodb-buffer-pool-size=128M, --max-connections=70, --performance-schema=OFF, --default-time-zone=+00:00]
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql-root-password
+    volumes: [mysql-data:/var/lib/mysql]
+    secrets: [mysql-root-password, center-db-password, course-db-password]
+    configs:
+      - {source: init, target: /docker-entrypoint-initdb.d/10-databases.sh, mode: 0555}
+      - {source: schema, target: /docker-entrypoint-initdb.d/20-rbac.sql}
+    healthcheck:
+      test: [CMD-SHELL, "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 15s
+      retries: 10
+  mongodb:
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/mongo@sha256:07f76000f2edb06085902f10ea904442cfc450a8d99322e7b25b76d63a3925cc
+    networks: [auth]
+    logging: *logs
+    deploy:
+      <<: *base
+      placement: {constraints: ['node.hostname == log']}
+      resources:
+        reservations: {memory: 320M}
+        limits: {memory: 896M}
+    command: ["mongod","--wiredTigerCacheSizeGB","0.25"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/mongo-root-password
+    volumes: [mongo-data:/data/db, mongo-config:/data/configdb]
+    secrets: [mongo-password, mongo-root-password]
+    configs:
+      - {source: mongo, target: /docker-entrypoint-initdb.d/10-user.sh, mode: 0555}
+  redis:
+    image: swr.cn-north-4.myhuaweicloud.com/egret-hill/ooad-redis@sha256:dcbb2bdc63df1a1682c3e2599450b60c7474019884428f207e51e951b212e7b5
+    networks: [auth]
+    logging: *logs
+    deploy:
+      <<: *base
+      placement: {constraints: ['node.hostname == mysql']}
+      resources:
+        reservations: {memory: 48M}
+        limits: {memory: 160M}
+    command: ["redis-server", "/run/secrets/redis.conf", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    secrets: [redis.conf]
+  course-redis:
+    image: swr.cn-north-4.myhuaweicloud.com/egret-hill/ooad-redis@sha256:dcbb2bdc63df1a1682c3e2599450b60c7474019884428f207e51e951b212e7b5
+    networks: [course]
+    logging: *logs
+    deploy:
+      <<: *base
+      placement: {constraints: ['node.hostname == mysql']}
+      resources:
+        reservations: {memory: 48M}
+        limits: {memory: 160M}
+    command: ["redis-server", "/run/secrets/course-redis.conf", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction", "--save", ""]
+    secrets: [course-redis.conf]
+  rbac-backend:
+    image: ooad/rbac-center:rbac3-1216b
+    networks: [edge, db, auth, metrics]
+    logging: *logs
+    deploy:
+      <<: *base
+      replicas: ${MVC_REPLICAS:-1}
+      placement: {constraints: ['node.hostname == project']}
+      resources:
+        reservations: {memory: 448M}
+        limits: {memory: 960M}
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms96m -Xmx448m -XX:ActiveProcessorCount=2 -Duser.timezone=UTC"
+      APP_BACKEND_STRATEGY: fullpower
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_SQL_INIT_MODE: never
+      SPRING_DATA_REDIS_HOST: redis
+      RBAC_JWT_ALLOW_EPHEMERAL_KEY: 'false'
+      RBAC_JWT_ISSUER: "${RBAC_ISSUER:-https://identity.rbac3.xmu.edu.cn}"
+      SERVER_PORT: '8081'
+      COURSE_UPSTREAM: http://course-backend:8080
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: rbac_center
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '8'
+    secrets:
+      - {source: center-db-password, target: spring.datasource.password}
+      - {source: mongo-uri, target: spring.data.mongodb.uri}
+      - {source: redis-password, target: spring.data.redis.password}
+      - {source: aes, target: app.crypto.aes-key-base64}
+      - {source: blind, target: app.crypto.blind-index-key-base64}
+      - {source: row-hmac, target: app.crypto.row-hmac-key-base64}
+      - {source: jwt-private.pem, target: app.jwt.private-key-pem}
+      - {source: jwt-public.pem, target: app.jwt.public-key-pem}
+      - {source: audit-service-key, target: app.integration.service-key}
+      - {source: admin-password, target: app.bootstrap.admin-password}
+      - {source: teacher-password, target: app.bootstrap.teacher-password}
+      - {source: student-password, target: app.bootstrap.student-password}
+      - {source: dual-password, target: app.bootstrap.dual-password}
+  rbac-reactive:
+    image: ooad/rbac-center:rbac3-1216b
+    networks: [edge, db, auth, metrics]
+    logging: *logs
+    deploy:
+      <<: *base
+      replicas: ${READ_REPLICAS:-1}
+      placement: {constraints: ['node.hostname == monitor']}
+      resources:
+        reservations: {memory: 448M}
+        limits: {memory: 760M}
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms96m -Xmx352m -XX:ActiveProcessorCount=2 -Duser.timezone=UTC"
+      APP_BACKEND_STRATEGY: fullpower
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_SQL_INIT_MODE: never
+      SPRING_DATA_REDIS_HOST: redis
+      RBAC_JWT_ALLOW_EPHEMERAL_KEY: 'false'
+      RBAC_JWT_ISSUER: "${RBAC_ISSUER:-https://identity.rbac3.xmu.edu.cn}"
+      SPRING_PROFILES_ACTIVE: reactive
+      REACTIVE_SERVER_PORT: '8082'
+      SPRING_R2DBC_URL: r2dbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC
+      SPRING_R2DBC_USERNAME: rbac_center
+    secrets:
+      - {source: center-db-password, target: spring.r2dbc.password}
+      - {source: mongo-uri, target: spring.data.mongodb.uri}
+      - {source: redis-password, target: spring.data.redis.password}
+      - {source: aes, target: app.crypto.aes-key-base64}
+      - {source: blind, target: app.crypto.blind-index-key-base64}
+      - {source: row-hmac, target: app.crypto.row-hmac-key-base64}
+      - {source: jwt-private.pem, target: app.jwt.private-key-pem}
+      - {source: jwt-public.pem, target: app.jwt.public-key-pem}
+  course-backend:
+    image: ooad/course-backend:64ef8e8
+    networks: [edge, db, course, metrics]
+    logging: *logs
+    deploy:
+      <<: *base
+      replicas: ${COURSE_REPLICAS:-1}
+      placement: {constraints: ['node.hostname == node1']}
+      resources:
+        reservations: {memory: 512M}
+        limits: {memory: 1024M}
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms96m -Xmx480m -XX:ActiveProcessorCount=2 -Duser.timezone=Asia/Shanghai"
+      APP_BACKEND_STRATEGY: ddd
+      SPRING_PROFILES_ACTIVE: swarm
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '8'
+      DB_HOST: mysql
+      DB_NAME: rbac_course
+      DB_USER: rbac_course
+      REDIS_HOST: course-redis
+      IDENTITY_BASE_URL: http://rbac-backend:8081
+      LOGGING_LEVEL_CN_EDU_XMU_PROJECTMGT: INFO
+      LOGGING_LEVEL_CN_EDU_XMU_PROJECTMGT_API: INFO
+      LOGGING_LEVEL_CN_EDU_XMU_PROJECTMGT_SERVICE: INFO
+      LOGGING_LEVEL_CN_EDU_XMU_PROJECTMGT_INFRASTRUCTURE: INFO
+    secrets:
+      - {source: course-db-password, target: spring.datasource.password}
+      - {source: course-redis-password, target: spring.data.redis.password}
+  rbac-web:
+    image: ooad/rbac-web:rbac3-1216b
+    networks: [edge]
+    logging: *logs
+    deploy:
+      <<: *base
+      replicas: ${WEB_REPLICAS:-1}
+      placement: {constraints: ['node.hostname == package']}
+      resources:
+        reservations: {memory: 24M}
+        limits: {memory: 96M}
+    environment:
+      RBAC_PORT: "8081"
+      RBAC_REACTIVE_PORT: "8082"
+      COURSE_PORT: "8080"
+    secrets: [tls.key, tls.crt]
+    configs:
+      - {source: rbac-v2, target: /etc/nginx/templates/default.conf.template}
+    ports: ["8443:443"]
+  course-web:
+    image: ooad/course-web:64ef8e8
+    networks: [edge]
+    logging: *logs
+    deploy:
+      <<: *base
+      replicas: ${WEB_REPLICAS:-1}
+      placement: {constraints: ['node.hostname == package']}
+      resources:
+        reservations: {memory: 24M}
+        limits: {memory: 96M}
+    environment:
+      RBAC_PORT: "8081"
+      RBAC_REACTIVE_PORT: "8082"
+      COURSE_PORT: "8080"
+    secrets: [tls.key, tls.crt]
+    configs:
+      - {source: course, target: /etc/nginx/templates/default.conf.template}
+    ports: ["9443:443"]
+  prometheus:
+    image: swr.cn-north-4.myhuaweicloud.com/oomall-javaee/prom/prometheus@sha256:6573196e5dbe834779ac4d34cb053113cc502a69e9e20ba3be96d37f33e81545
+    networks: [metrics]
+    logging: *logs
+    deploy:
+      <<: *base
+      placement: {constraints: ['node.hostname == monitor']}
+      resources:
+        reservations: {memory: 96M}
+        limits: {memory: 288M}
+    command: ["--config.file=/etc/prometheus/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=7d"]
+    configs:
+      - {source: metrics, target: /etc/prometheus/prometheus.yml}
+    volumes: [prom-data:/prometheus]
+networks:
+  edge: {driver: overlay}
+  db: {driver: overlay}
+  auth: {driver: overlay}
+  course: {driver: overlay}
+  metrics: {driver: overlay}
+volumes:
+  mysql-data:
+  mongo-data:
+  mongo-config:
+  prom-data:
+secrets:
+  mysql-root-password: {file: ./private/mysql-root-password}
+  center-db-password: {file: ./private/center-db-password}
+  course-db-password: {file: ./private/course-db-password}
+  redis-password: {file: ./private/redis-password}
+  course-redis-password: {file: ./private/course-redis-password}
+  redis.conf: {file: ./private/redis.conf}
+  course-redis.conf: {file: ./private/course-redis.conf}
+  mongo-password: {file: ./private/mongo-password}
+  mongo-root-password: {file: ./private/mongo-root-password}
+  mongo-uri: {file: ./private/mongo-uri}
+  audit-service-key: {file: ./private/audit-service-key}
+  admin-password: {file: ./private/admin-password}
+  teacher-password: {file: ./private/teacher-password}
+  student-password: {file: ./private/student-password}
+  dual-password: {file: ./private/dual-password}
+  aes: {file: ./private/aes}
+  blind: {file: ./private/blind}
+  row-hmac: {file: ./private/row-hmac}
+  jwt-private.pem: {file: ./private/jwt-private.pem}
+  jwt-public.pem: {file: ./private/jwt-public.pem}
+  tls.key: {file: ./private/tls.key}
+  tls.crt: {file: ./private/tls.crt}
+configs:
+  init: {file: ./full-mysql-init.sh}
+  schema: {file: ./schema-mysql.sql}
+  mongo: {file: ./mongo-init.sh}
+  rbac-v2: {file: ./rbac3-fullpower-nginx.conf}
+  course: {file: ./full-course-nginx.conf}
+  metrics: {file: ./course-prometheus.yml}

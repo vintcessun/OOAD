@@ -33,6 +33,7 @@ import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.EncryptedField;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.FieldEncryptionPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.PasswordCryptoPort;
 import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
 import java.util.List;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -64,6 +65,15 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
             "ROLE_PERMISSION_CARDINALITY",
             "ROLE_PERMISSION_MUTUAL_EXCLUSION",
             "ROLE_PERMISSION_CO_OCCURRENCE");
+
+    @Value("${app.bootstrap.admin-password:Rbac3@2026}")
+    private String adminPassword;
+    @Value("${app.bootstrap.teacher-password:Rbac3@2026}")
+    private String teacherPassword;
+    @Value("${app.bootstrap.dual-password:Rbac3@2026}")
+    private String dualPassword;
+    @Value("${app.bootstrap.student-password:Rbac3@2026}")
+    private String studentPassword;
 
     private final GrantVersionJpaRepository grantVersionRepo;
     private final SystemJpaRepository systemRepo;
@@ -257,53 +267,131 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opEvalAuthz.getId());
         mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opExplainAuthz.getId());
 
-        UiResourceEntity cpmLogin = createUi(cpmSys.getId(), null, "MENU", "LOGIN", "登录课程项目管理系统", "/entry", false);
-        UiResourceEntity cpmDirAdmin = createUi(cpmSys.getId(), cpmLogin.getId(), "DIRECTORY", "DIR_CPM_ADMIN", "课程管理后台", null, false);
-        UiResourceEntity cpmMenuCourse = createUi(cpmSys.getId(), cpmDirAdmin.getId(), "MENU", "MCO", "课程管理", "/admin/courses", false);
-        UiResourceEntity cpmBtnReview = createUi(cpmSys.getId(), cpmMenuCourse.getId(), "BUTTON", "MCOR", "审核课程立项", null, false);
-        UiResourceEntity cpmBtnEdit = createUi(cpmSys.getId(), cpmMenuCourse.getId(), "BUTTON", "MCOE", "编辑与申报课程", null, false);
-        UiResourceEntity cpmBtnCopy = createUi(cpmSys.getId(), cpmMenuCourse.getId(), "BUTTON", "MCOC", "复制历史课程", null, false);
-        UiResourceEntity cpmMenuTeacher = createUi(cpmSys.getId(), cpmDirAdmin.getId(), "MENU", "MTR", "教师名录管理", "/admin/teachers", false);
-        UiResourceEntity cpmBtnTeacherAdd = createUi(cpmSys.getId(), cpmMenuTeacher.getId(), "BUTTON", "MTRC", "从统一身份选人添加教师", null, false);
-        UiResourceEntity cpmMenuAudit = createUi(cpmSys.getId(), cpmDirAdmin.getId(), "MENU", "MLG", "课程审计日志", "/admin/logs", false);
-        UiResourceEntity cpmMenuStudent = createUi(cpmSys.getId(), cpmLogin.getId(), "MENU", "project.submit", "学生项目里程碑提交", "/student/projects", false);
+        long cid = cpmSys.getId();
+        UiResourceEntity cpmLOGIN = createUi(cid, null, "MENU", "LOGIN", "登录课程项目管理系统", "/entry", false);
+        UiResourceEntity adminDirectory = createUi(cid, cpmLOGIN.getId(), "DIRECTORY", "DIR_CPM_ADMIN", "课程管理后台", null, false);
+        UiResourceEntity cpmMCO = createUi(cid, adminDirectory.getId(), "MENU", "MCO", "课程管理", "/admin/courses", false);
+        UiResourceEntity cpmMCOR = createUi(cid, cpmMCO.getId(), "BUTTON", "MCOR", "审核课程", null, false);
+        UiResourceEntity cpmMCOE = createUi(cid, cpmMCO.getId(), "BUTTON", "MCOE", "申报和编辑课程", null, false);
+        UiResourceEntity cpmMCOC = createUi(cid, cpmMCO.getId(), "BUTTON", "MCOC", "复制课程", null, false);
+        UiResourceEntity cpmMCOD = createUi(cid, cpmMCO.getId(), "BUTTON", "MCOD", "删除课程", null, false);
+        UiResourceEntity cpmMCOT = createUi(cid, cpmMCO.getId(), "BUTTON", "MCOT", "课程团队", null, false);
+        UiResourceEntity cpmMCOS = createUi(cid, cpmMCO.getId(), "BUTTON", "MCOS", "重置课程", null, false);
+        UiResourceEntity cpmMTR = createUi(cid, adminDirectory.getId(), "MENU", "MTR", "学期管理", "/admin/terms", false);
+        UiResourceEntity cpmMTRC = createUi(cid, cpmMTR.getId(), "BUTTON", "MTRC", "新建学期", null, false);
+        UiResourceEntity cpmMTRE = createUi(cid, cpmMTR.getId(), "BUTTON", "MTRE", "编辑学期", null, false);
+        UiResourceEntity cpmMTRD = createUi(cid, cpmMTR.getId(), "BUTTON", "MTRD", "删除学期", null, false);
+        UiResourceEntity cpmMTRM = createUi(cid, cpmMTR.getId(), "BUTTON", "MTRM", "管理当前学期", null, false);
+        UiResourceEntity cpmMTE = createUi(cid, adminDirectory.getId(), "MENU", "MTE", "教师管理", "/admin/teachers", false);
+        UiResourceEntity cpmMTEC = createUi(cid, cpmMTE.getId(), "BUTTON", "MTEC", "新建教师", null, false);
+        UiResourceEntity cpmMTEE = createUi(cid, cpmMTE.getId(), "BUTTON", "MTEE", "编辑教师", null, false);
+        UiResourceEntity cpmMTED = createUi(cid, cpmMTE.getId(), "BUTTON", "MTED", "删除教师", null, false);
+        UiResourceEntity cpmMTEL = createUi(cid, cpmMTE.getId(), "BUTTON", "MTEL", "查询组织目录", null, false);
+        UiResourceEntity cpmMLG = createUi(cid, adminDirectory.getId(), "MENU", "MLG", "审计日志", "/admin/logs", false);
+        UiResourceEntity cpmTEACH = createUi(cid, cpmLOGIN.getId(), "MENU", "TEACH", "我的教学", "/teacher/courses", false);
+        UiResourceEntity cpmSTUDY = createUi(cid, cpmLOGIN.getId(), "MENU", "project.submit", "学生项目", "/student/courses", false);
+        UiResourceEntity cpmLEARN = createUi(cid, cpmLOGIN.getId(), "MENU", "LEARN", "课程成员操作", "/courses", false);
 
-        ApiOperationEntity cpmApiCv = createApi(cpmSys.getId(), "CV", "GET", "/admin/courses", "PROTECTED", false);
-        ApiOperationEntity cpmApiCr = createApi(cpmSys.getId(), "CR", "POST", "/courses/{courseId}/review", "PROTECTED", false);
-        ApiOperationEntity cpmApiCe = createApi(cpmSys.getId(), "CE", "PATCH", "/courses/{courseId}", "PROTECTED", false);
-        ApiOperationEntity cpmApiCc = createApi(cpmSys.getId(), "CC", "POST", "/courses/{courseId}/copy", "PROTECTED", false);
-        ApiOperationEntity cpmApiTv = createApi(cpmSys.getId(), "TV", "GET", "/teachers", "PROTECTED", false);
-        ApiOperationEntity cpmApiTec = createApi(cpmSys.getId(), "TEC", "POST", "/teachers", "PROTECTED", false);
-        ApiOperationEntity cpmApiUl = createApi(cpmSys.getId(), "UL", "GET", "/auth/departments", "PROTECTED", false);
-        ApiOperationEntity cpmApiAv = createApi(cpmSys.getId(), "AV", "GET", "/audit-logs", "PROTECTED", false);
-        ApiOperationEntity cpmApiTc = createApi(cpmSys.getId(), "TC", "POST", "/terms", "PROTECTED", false);
-        ApiOperationEntity cpmOpGetMe = createApi(cpmSys.getId(), "getCurrentUser", "GET", "/me", "PROTECTED", false);
-        ApiOperationEntity cpmOpListTerms = createApi(cpmSys.getId(), "listTerms", "GET", "/terms", "PROTECTED", false);
-        ApiOperationEntity cpmOpCreateTerm = createApi(cpmSys.getId(), "createTerm", "POST", "/terms/create", "PROTECTED", false);
-        ApiOperationEntity cpmOpCreateCourse = createApi(cpmSys.getId(), "createCourse", "POST", "/terms/{termId}/courses", "PROTECTED", false);
-        ApiOperationEntity cpmOpCopyCourse = createApi(cpmSys.getId(), "copyCourse", "POST", "/courses/copy", "PROTECTED", false);
-        ApiOperationEntity cpmOpReviewCourse = createApi(cpmSys.getId(), "reviewCourse", "POST", "/courses/{courseId}/review-op", "PROTECTED", false);
-        ApiOperationEntity cpmOpUpdateOral = createApi(cpmSys.getId(), "updateOralRecord", "PATCH", "/oral-records/{oralRecordId}", "PROTECTED", false);
-        ApiOperationEntity cpmOpListAudits = createApi(cpmSys.getId(), "listAuditLogs", "GET", "/audit-logs/list", "PROTECTED", false);
-
-        mapUiApi(cpmSys.getId(), cpmMenuCourse.getId(), cpmApiCv.getId());
-        mapUiApi(cpmSys.getId(), cpmMenuStudent.getId(), cpmApiCv.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnReview.getId(), cpmApiCr.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnEdit.getId(), cpmApiCe.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnCopy.getId(), cpmApiCc.getId());
-        mapUiApi(cpmSys.getId(), cpmMenuTeacher.getId(), cpmApiTv.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnTeacherAdd.getId(), cpmApiTec.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnTeacherAdd.getId(), cpmApiUl.getId());
-        mapUiApi(cpmSys.getId(), cpmMenuAudit.getId(), cpmApiAv.getId());
-        mapUiApi(cpmSys.getId(), cpmMenuAudit.getId(), cpmOpListAudits.getId());
-        mapUiApi(cpmSys.getId(), cpmLogin.getId(), cpmOpGetMe.getId());
-        mapUiApi(cpmSys.getId(), cpmLogin.getId(), cpmOpListTerms.getId());
-        mapUiApi(cpmSys.getId(), cpmMenuCourse.getId(), cpmOpUpdateOral.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnEdit.getId(), cpmOpCreateCourse.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnCopy.getId(), cpmOpCopyCourse.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnReview.getId(), cpmOpReviewCourse.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnReview.getId(), cpmApiTc.getId());
-        mapUiApi(cpmSys.getId(), cpmBtnReview.getId(), cpmOpCreateTerm.getId());
+        // 上游 DDD 按短码检查管理能力，网关按 OpenAPI operationId 拦截业务路由。
+        // 二者从同一个界面资源推导，短码与代理路径使用独立的登记空间。
+        mapUiApi(cid, cpmMTRC.getId(), createApi(cid, "TC", "GET", "/auth/api-permissions/TC", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTRE.getId(), createApi(cid, "TE", "GET", "/auth/api-permissions/TE", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTRD.getId(), createApi(cid, "TD", "GET", "/auth/api-permissions/TD", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTRM.getId(), createApi(cid, "TCM", "GET", "/auth/api-permissions/TCM", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTE.getId(), createApi(cid, "TV", "GET", "/auth/api-permissions/TV", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTEC.getId(), createApi(cid, "TEC", "GET", "/auth/api-permissions/TEC", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTEE.getId(), createApi(cid, "TEE", "GET", "/auth/api-permissions/TEE", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTED.getId(), createApi(cid, "TED", "GET", "/auth/api-permissions/TED", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTEL.getId(), createApi(cid, "UL", "GET", "/auth/api-permissions/UL", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCO.getId(), createApi(cid, "CV", "GET", "/auth/api-permissions/CV", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOR.getId(), createApi(cid, "CR", "GET", "/auth/api-permissions/CR", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOE.getId(), createApi(cid, "CE", "GET", "/auth/api-permissions/CE", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOD.getId(), createApi(cid, "CD", "GET", "/auth/api-permissions/CD", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOT.getId(), createApi(cid, "CTM", "GET", "/auth/api-permissions/CTM", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOC.getId(), createApi(cid, "CC", "GET", "/auth/api-permissions/CC", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOS.getId(), createApi(cid, "CRS", "GET", "/auth/api-permissions/CRS", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMLG.getId(), createApi(cid, "AV", "GET", "/auth/api-permissions/AV", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLOGIN.getId(), createApi(cid, "getCurrentUser", "GET", "/api/me", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLOGIN.getId(), createApi(cid, "listTerms", "GET", "/api/terms", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTRC.getId(), createApi(cid, "createTerm", "POST", "/api/terms", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTRE.getId(), createApi(cid, "updateTerm", "PATCH", "/api/terms/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTRD.getId(), createApi(cid, "deleteTerm", "DELETE", "/api/terms/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOE.getId(), createApi(cid, "createCourse", "POST", "/api/terms/*/courses", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOE.getId(), createApi(cid, "submitCourseReview", "POST", "/api/courses/*/submit-review", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOS.getId(), createApi(cid, "resetCourseToApplication", "POST", "/api/courses/*/reset-to-application", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOR.getId(), createApi(cid, "reviewCourse", "POST", "/api/courses/*/review", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "getCourse", "GET", "/api/courses/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOE.getId(), createApi(cid, "updateCourse", "PATCH", "/api/courses/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOD.getId(), createApi(cid, "deleteCourse", "DELETE", "/api/courses/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOE.getId(), createApi(cid, "updateCourseDescription", "PATCH", "/api/courses/*/description", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCOT.getId(), createApi(cid, "setCourseLeaders", "PUT", "/api/courses/*/leaders", "PROTECTED", false).getId());
+        ApiOperationEntity copyCourse = createApi(cid, "copyCourse", "POST", "/api/courses/copy", "PROTECTED", false);
+        mapUiApi(cid, cpmMCOC.getId(), copyCourse.getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "listStudentCourses", "GET", "/api/me/courses", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMCO.getId(), createApi(cid, "listAdminCourses", "GET", "/api/admin/courses", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "listClasses", "GET", "/api/courses/*/classes", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "createClasses", "POST", "/api/courses/*/classes", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "updateClass", "PATCH", "/api/classes/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "deleteClass", "DELETE", "/api/classes/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "setClassTeachers", "PUT", "/api/classes/*/teachers", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "listClassStudents", "GET", "/api/classes/*/students", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "addStudent", "POST", "/api/classes/*/students", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "searchStudentCandidates", "GET", "/api/classes/*/student-candidates", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "removeStudent", "DELETE", "/api/classes/*/students/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "importRoster", "POST", "/api/classes/*/roster/import", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "getCourseGroupRule", "GET", "/api/courses/*/group-rule", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "updateCourseGroupRule", "PATCH", "/api/courses/*/group-rule", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "getClassGroupRule", "GET", "/api/classes/*/group-rule", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "setClassGroupRule", "POST", "/api/classes/*/group-rule", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "deleteClassGroupRule", "DELETE", "/api/classes/*/group-rule", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "listCourseGroups", "GET", "/api/courses/*/groups", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "createGroupAsStudent", "POST", "/api/courses/*/groups", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "listClassGroups", "GET", "/api/classes/*/groups", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "createGroupAsTeacher", "POST", "/api/classes/*/groups", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "getGroup", "GET", "/api/groups/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "updateGroup", "PATCH", "/api/groups/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "dissolveGroup", "DELETE", "/api/groups/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "listGroupJoinRequests", "GET", "/api/groups/*/join-requests", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "createGroupJoinRequest", "POST", "/api/groups/*/join-requests", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "decideGroupJoinRequest", "PATCH", "/api/join-requests/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "cancelGroupJoinRequest", "DELETE", "/api/join-requests/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "removeGroupMemberAsLeader", "DELETE", "/api/groups/*/members/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "transferGroupLeader", "PUT", "/api/groups/*/leader", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "leaveGroup", "POST", "/api/groups/*/leave", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "listMilestones", "GET", "/api/courses/*/milestones", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "createMilestone", "POST", "/api/courses/*/milestones", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "updateMilestone", "PATCH", "/api/milestones/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "deleteMilestone", "DELETE", "/api/milestones/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "listSubmissions", "GET", "/api/classes/*/milestones/*/submissions", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "getGroupSubmission", "GET", "/api/groups/*/milestones/*/submission", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "submitMaterials", "POST", "/api/groups/*/milestones/*/submissions", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "getMyMilestoneSubmission", "GET", "/api/me/courses/*/milestones/*/submission", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "submitMyMaterials", "POST", "/api/me/courses/*/milestones/*/submissions", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "getSubmissionById", "GET", "/api/submissions/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "reviewSubmission", "POST", "/api/submissions/*/review", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "listOralSlots", "GET", "/api/classes/*/milestones/*/oral-slots", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "createOralSlot", "POST", "/api/classes/*/milestones/*/oral-slots", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "deleteOralSlot", "DELETE", "/api/oral-slots/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "bookOralSlot", "POST", "/api/oral-slots/*/bookings", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "cancelBooking", "DELETE", "/api/bookings/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "listOralStatus", "GET", "/api/classes/*/milestones/*/oral-status", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "createGroupOralRecord", "POST", "/api/milestones/*/groups/*/oral-records", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "createStudentOralRecord", "POST", "/api/milestones/*/students/*/oral-records", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "updateOralRecord", "PATCH", "/api/oral-records/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "summarizeOralMemo", "POST", "/api/oral-records/*/memo-summary", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "getClassGrades", "GET", "/api/classes/*/grades", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "exportClassGrades", "POST", "/api/classes/*/grades/export", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmSTUDY.getId(), createApi(cid, "getMyGrades", "GET", "/api/me/courses/*/grades", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmLEARN.getId(), createApi(cid, "downloadFile", "GET", "/api/files/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMLG.getId(), createApi(cid, "listAuditLogs", "GET", "/api/audit-logs", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTE.getId(), createApi(cid, "listTeachers", "GET", "/api/teachers", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTEC.getId(), createApi(cid, "createTeacher", "POST", "/api/teachers", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTEE.getId(), createApi(cid, "updateTeacher", "PATCH", "/api/teachers/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTED.getId(), createApi(cid, "deleteTeacher", "DELETE", "/api/teachers/*", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTRM.getId(), createApi(cid, "replaceCurrentTerm", "PUT", "/api/current-term", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmMTRM.getId(), createApi(cid, "clearCurrentTerm", "DELETE", "/api/current-term", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), createApi(cid, "listTeacherCourses", "GET", "/api/teacher/courses", "PROTECTED", false).getId());
+        mapUiApi(cid, cpmTEACH.getId(), copyCourse.getId());
 
         for (UiResourceEntity ui : List.of(
                 rbacLogin, rbacMenuHier, rbacBtnEdgeAdd, rbacBtnEdgeDel, rbacBtnGrantSave,
@@ -313,23 +401,23 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         for (UiResourceEntity ui : List.of(rbacLogin, rbacMenuHier, rbacMenuCon, rbacMenuLog, rbacMenuSim)) {
             grantRoleUiWithHmac(rbacSys.getId(), collegeDean.getId(), ui.getId(), now);
         }
-        for (UiResourceEntity ui : List.of(cpmLogin, cpmMenuCourse, cpmMenuAudit)) {
-            grantRoleUiWithHmac(cpmSys.getId(), teacherBase.getId(), ui.getId(), now);
+        for (UiResourceEntity ui : List.of(cpmLOGIN, cpmTEACH, cpmLEARN, cpmMCO, cpmMLG)) {
+            grantRoleUiWithHmac(cid, teacherBase.getId(), ui.getId(), now);
         }
-        for (UiResourceEntity ui : List.of(cpmBtnEdit, cpmBtnCopy, cpmMenuTeacher, cpmBtnTeacherAdd)) {
-            grantRoleUiWithHmac(cpmSys.getId(), courseLeader.getId(), ui.getId(), now);
+        for (UiResourceEntity ui : List.of(cpmMCOE, cpmMCOC, cpmMTE, cpmMTEC, cpmMTEL, cpmMTR, cpmMTRC)) {
+            grantRoleUiWithHmac(cid, courseLeader.getId(), ui.getId(), now);
         }
-        grantRoleUiWithHmac(cpmSys.getId(), courseAuditor.getId(), cpmBtnReview.getId(), now);
-        for (UiResourceEntity ui : List.of(cpmLogin, cpmMenuCourse, cpmBtnEdit)) {
-            grantRoleUiWithHmac(cpmSys.getId(), courseSubmitter.getId(), ui.getId(), now);
+        for (UiResourceEntity ui : List.of(cpmMCOR)) {
+            grantRoleUiWithHmac(cid, courseAuditor.getId(), ui.getId(), now);
         }
-        for (UiResourceEntity ui : List.of(cpmLogin, cpmMenuStudent)) {
-            grantRoleUiWithHmac(cpmSys.getId(), studentRole.getId(), ui.getId(), now);
+        for (UiResourceEntity ui : List.of(cpmLOGIN, cpmMCO, cpmMCOE, cpmTEACH, cpmLEARN)) {
+            grantRoleUiWithHmac(cid, courseSubmitter.getId(), ui.getId(), now);
         }
-        for (UiResourceEntity ui : List.of(
-                cpmLogin, cpmMenuCourse, cpmBtnReview, cpmBtnEdit, cpmBtnCopy,
-                cpmMenuTeacher, cpmBtnTeacherAdd, cpmMenuAudit)) {
-            grantRoleUiWithHmac(cpmSys.getId(), courseAdmin.getId(), ui.getId(), now);
+        for (UiResourceEntity ui : List.of(cpmLOGIN, cpmSTUDY, cpmLEARN)) {
+            grantRoleUiWithHmac(cid, studentRole.getId(), ui.getId(), now);
+        }
+        for (UiResourceEntity ui : List.of(cpmLOGIN, cpmMCO, cpmMCOR, cpmMCOE, cpmMCOC, cpmMCOD, cpmMCOT, cpmMCOS, cpmMTR, cpmMTRC, cpmMTRE, cpmMTRD, cpmMTRM, cpmMTE, cpmMTEC, cpmMTEE, cpmMTED, cpmMTEL, cpmMLG, cpmTEACH, cpmLEARN)) {
+            grantRoleUiWithHmac(cid, courseAdmin.getId(), ui.getId(), now);
         }
 
         ConstraintRuleEntity dsd = new ConstraintRuleEntity();
@@ -346,10 +434,10 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         constraintRoleMemberRepo.save(new ConstraintRoleMemberEntity(dsd.getId(), courseAuditor.getId(), "MEMBER"));
         constraintRoleMemberRepo.save(new ConstraintRoleMemberEntity(dsd.getId(), courseSubmitter.getId(), "MEMBER"));
 
-        UserEntity uAdmin = createUser("sso-super-admin", "admin", "Rbac3@2026", "系统超级管理员", "A0001", "13800138000", rootDept.getId(), false, now);
-        UserEntity uDean = createUser("sso-mock-teacher", "T1001", "Rbac3@2026", "张院长", "T1001", "13912345678", rootDept.getId(), false, now);
-        UserEntity uDual = createUser("sso-dual-teacher", "T1002", "Rbac3@2026", "李双岗老师", "T1002", "13788889999", infoDept.getId(), false, now);
-        UserEntity uStudent = createUser("sso-mock-student", "20260001", "Rbac3@2026", "王同学", "20260001", "13666667777", seDept.getId(), false, now);
+        UserEntity uAdmin = createUser("sso-super-admin", "admin", adminPassword, "系统超级管理员", "A0001", "13800138000", rootDept.getId(), false, now);
+        UserEntity uDean = createUser("sso-mock-teacher", "T1001", teacherPassword, "张院长", "T1001", "13912345678", rootDept.getId(), false, now);
+        UserEntity uDual = createUser("sso-dual-teacher", "T1002", dualPassword, "李双岗老师", "T1002", "13788889999", infoDept.getId(), false, now);
+        UserEntity uStudent = createUser("sso-mock-student", "20260001", studentPassword, "王同学", "20260001", "13666667777", seDept.getId(), false, now);
 
         assignUserRoleWithHmac(uAdmin.getId(), superAdmin.getId(), null, now);
         assignUserRoleWithHmac(uAdmin.getId(), courseAdmin.getId(), null, now);

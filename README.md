@@ -100,4 +100,4 @@ RBAC_API=http://localhost:8081 RBAC_REACTIVE_API=http://localhost:8082 npm --pre
 
 ### 与 `course-project-management` 全栈容器联调
 
-准备好固定版本课程源码（`bash tools/prepare-course.sh --build`）并配置环境变量后，可通过根目录 [`docker-compose.yml`](docker-compose.yml) 一键拉起 `mysql`、`redis`、`mongodb`、`rbac-mvc`、`rbac-reactive`、`course-backend` 与 `course-web`（或使用 `node course-integration/tests/run-real-centers.mjs` 执行双中心真实进程端到端验证）。
+六节点上线采用 [Swarm 部署手册](deploy/RBAC3-SWARM.md) 和 [完整编排](deploy/rbac3-swarm.yml)。课程中心使用同一上游提交的官方 Vue 前端与单体 DDD 后端，权限中心使用 FullPower 双平面。管理节点运行 `python3 /root/rbac3/verify.py` 验收。上面的演示密码仅用于本地，线上使用独立随机口令。

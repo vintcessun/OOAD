@@ -17,6 +17,8 @@ logs
 **/*.xlsx
 **/*.xls
 **/target/*
+!rbac-center/target/rbac-center.jar
+deploy/private
 !rbac-structured/target/rbac-structured.jar
 !rbac-ddd/target/rbac-ddd.jar
 !rbac-gateway/target/rbac-gateway.jar
