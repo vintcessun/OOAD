@@ -1,158 +1,189 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 960" width="1620" height="960">
 <rect x="0" y="0" width="1620" height="960" fill="#FFFFFF"/>
-<rect x="40.0" y="88.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="40.0" y="88.0" width="285.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="355.0" y="88.0" width="290.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="355.0" y="88.0" width="290.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="675.0" y="88.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="675.0" y="88.0" width="285.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="990.0" y="88.0" width="295.0" height="112.0" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="990.0" y="88.0" width="295.0" height="28.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="1315.0" y="88.0" width="265.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="1315.0" y="88.0" width="265.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="40.0" y="260.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="40.0" y="260.0" width="285.0" height="28.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="355.0" y="260.0" width="290.0" height="112.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="355.0" y="260.0" width="290.0" height="28.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="675.0" y="260.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="675.0" y="260.0" width="285.0" height="28.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="990.0" y="260.0" width="295.0" height="112.0" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="990.0" y="260.0" width="295.0" height="28.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="1315.0" y="260.0" width="265.0" height="112.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="1315.0" y="260.0" width="265.0" height="28.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="40.0" y="432.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#059669" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="40.0" y="432.0" width="285.0" height="28.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="355.0" y="432.0" width="290.0" height="112.0" fill="#FFFFFF" stroke="#059669" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="355.0" y="432.0" width="290.0" height="28.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="675.0" y="432.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#059669" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="675.0" y="432.0" width="285.0" height="28.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="990.0" y="432.0" width="295.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="990.0" y="432.0" width="295.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="1315.0" y="432.0" width="265.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="1315.0" y="432.0" width="265.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="40.0" y="604.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="40.0" y="604.0" width="285.0" height="28.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="355.0" y="604.0" width="290.0" height="112.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="355.0" y="604.0" width="290.0" height="28.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="675.0" y="604.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="675.0" y="604.0" width="285.0" height="28.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="990.0" y="604.0" width="295.0" height="112.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="990.0" y="604.0" width="295.0" height="28.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="1315.0" y="604.0" width="265.0" height="112.0" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.4" rx="4" ry="4"/>
-<rect x="1315.0" y="604.0" width="265.0" height="28.0" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.4" rx="4" ry="4"/>
+<rect x="0.0" y="0.0" width="1620.0" height="68.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<line x1="0.0" y1="68.0" x2="1620.0" y2="68.0" stroke="#CBD5E1" stroke-width="1.5"/>
+<rect x="1148.0" y="10.0" width="444.0" height="48.0" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="1160.0" y="18.0" width="14.0" height="12.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.6"/>
+<rect x="1332.0" y="18.0" width="14.0" height="12.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.6"/>
+<rect x="1160.0" y="38.0" width="14.0" height="12.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.6"/>
+<rect x="1332.0" y="38.0" width="14.0" height="12.0" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.6"/>
+<rect x="42.0" y="90.0" width="285.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="40.0" y="88.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="40.0" y="88.0" width="285.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="357.0" y="90.0" width="290.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="355.0" y="88.0" width="290.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="355.0" y="88.0" width="290.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="677.0" y="90.0" width="285.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="675.0" y="88.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="675.0" y="88.0" width="285.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="992.0" y="90.0" width="295.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="990.0" y="88.0" width="295.0" height="112.0" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="990.0" y="88.0" width="295.0" height="28.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="1317.0" y="90.0" width="265.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="1315.0" y="88.0" width="265.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="1315.0" y="88.0" width="265.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="42.0" y="262.0" width="285.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="40.0" y="260.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="40.0" y="260.0" width="285.0" height="28.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="357.0" y="262.0" width="290.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="355.0" y="260.0" width="290.0" height="112.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="355.0" y="260.0" width="290.0" height="28.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="677.0" y="262.0" width="285.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="675.0" y="260.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="675.0" y="260.0" width="285.0" height="28.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="992.0" y="262.0" width="295.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="990.0" y="260.0" width="295.0" height="112.0" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="990.0" y="260.0" width="295.0" height="28.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="1317.0" y="262.0" width="265.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="1315.0" y="260.0" width="265.0" height="112.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="1315.0" y="260.0" width="265.0" height="28.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="42.0" y="434.0" width="285.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="40.0" y="432.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#059669" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="40.0" y="432.0" width="285.0" height="28.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="357.0" y="434.0" width="290.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="355.0" y="432.0" width="290.0" height="112.0" fill="#FFFFFF" stroke="#059669" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="355.0" y="432.0" width="290.0" height="28.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="677.0" y="434.0" width="285.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="675.0" y="432.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#059669" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="675.0" y="432.0" width="285.0" height="28.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="992.0" y="434.0" width="295.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="990.0" y="432.0" width="295.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="990.0" y="432.0" width="295.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="1317.0" y="434.0" width="265.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="1315.0" y="432.0" width="265.0" height="112.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="1315.0" y="432.0" width="265.0" height="28.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="42.0" y="606.0" width="285.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="40.0" y="604.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="40.0" y="604.0" width="285.0" height="28.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="357.0" y="606.0" width="290.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="355.0" y="604.0" width="290.0" height="112.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="355.0" y="604.0" width="290.0" height="28.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="677.0" y="606.0" width="285.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="675.0" y="604.0" width="285.0" height="112.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="675.0" y="604.0" width="285.0" height="28.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="992.0" y="606.0" width="295.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="990.0" y="604.0" width="295.0" height="112.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="990.0" y="604.0" width="295.0" height="28.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="1317.0" y="606.0" width="265.0" height="112.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<rect x="1315.0" y="604.0" width="265.0" height="112.0" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.75" rx="4" ry="4"/>
+<rect x="1315.0" y="604.0" width="265.0" height="28.0" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.75" rx="4" ry="4"/>
 <rect x="40.0" y="775.0" width="755.0" height="150.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.6" rx="6" ry="6"/>
 <rect x="825.0" y="775.0" width="755.0" height="150.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.6" rx="6" ry="6"/>
-<text x="30.0" y="34.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" fill="#0F172A" text-anchor="start">RBAC3 多存储物理架构与 20 张权威关系表 ER 总览图</text>
-<text x="30.0" y="54.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="start">关系数据库 20 张表（26 条逻辑外键，JPA + R2DBC 共库） + MongoDB 3 个结构化日志集合 + Redis 双层缓存键空间</text>
-<text x="50.0" y="104.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">1. sys_system</text>
-<text x="50.0" y="131.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id: BIGINT</text>
-<text x="50.0" y="149.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">UQ code: VARCHAR(64)</text>
-<text x="50.0" y="167.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">status / system_grant_version</text>
-<text x="50.0" y="185.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">version: BIGINT</text>
-<text x="365.0" y="104.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">2. sys_system_constraint_switch</text>
-<text x="365.0" y="131.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK system_id -&gt; sys_system</text>
-<text x="365.0" y="149.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK category: VARCHAR(40)</text>
-<text x="365.0" y="167.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">enabled: BOOLEAN</text>
-<text x="365.0" y="185.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">version: BIGINT</text>
-<text x="685.0" y="104.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">3. sys_department</text>
-<text x="685.0" y="131.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id: BIGINT</text>
-<text x="685.0" y="149.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">FK parent_id -&gt; sys_department</text>
-<text x="685.0" y="167.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">UQ code / path (&#x27;/1/.../&#x27;)</text>
-<text x="685.0" y="185.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">status / version</text>
-<text x="1000.0" y="104.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">4. sys_user [BCrypt+AES+HMAC]</text>
-<text x="1000.0" y="131.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id / UQ subject / UQ username</text>
-<text x="1000.0" y="149.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">password_hash (BCrypt &lt;=72B)</text>
-<text x="1000.0" y="167.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">name/phone/no_ciphertext (AES-GCM)</text>
-<text x="1000.0" y="185.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">token_version / integrity_mac</text>
-<text x="1325.0" y="104.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">5. sys_department_allowed_role</text>
-<text x="1325.0" y="131.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id: BIGINT</text>
-<text x="1325.0" y="149.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">FK department_id -&gt; sys_dept</text>
-<text x="1325.0" y="167.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">FK role_id -&gt; sys_role</text>
-<text x="1325.0" y="185.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">UQ (department_id, role_id)</text>
-<text x="50.0" y="276.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">6. sys_user_role [关系 HMAC]</text>
-<text x="50.0" y="303.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id: BIGINT</text>
-<text x="50.0" y="321.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">FK user_id -&gt; sys_user</text>
-<text x="50.0" y="339.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">FK role_id -&gt; sys_role</text>
-<text x="50.0" y="357.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">integrity_mac: CHAR(64)</text>
-<text x="365.0" y="276.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">7. sys_role</text>
-<text x="365.0" y="303.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id: BIGINT</text>
-<text x="365.0" y="321.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">UQ code: VARCHAR(64)</text>
-<text x="365.0" y="339.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">status / builtin: BOOLEAN</text>
-<text x="365.0" y="357.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">closure_version / version</text>
-<text x="685.0" y="276.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">8. sys_role_hierarchy [全局 DAG]</text>
-<text x="685.0" y="303.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK senior_role_id -&gt; sys_role</text>
-<text x="685.0" y="321.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK junior_role_id -&gt; sys_role</text>
-<text x="685.0" y="339.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">CHECK (senior &lt;&gt; junior)</text>
-<text x="685.0" y="357.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">(无 system_id，全局跨系统共享)</text>
-<text x="1000.0" y="276.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">9. sys_role_ui_resource [HMAC]</text>
-<text x="1000.0" y="303.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK system_id -&gt; sys_system</text>
-<text x="1000.0" y="321.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK role_id -&gt; sys_role</text>
-<text x="1000.0" y="339.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK ui_resource_id -&gt; sys_ui</text>
-<text x="1000.0" y="357.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">integrity_mac: CHAR(64)</text>
-<text x="1325.0" y="276.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">19. sys_grant_version</text>
-<text x="1325.0" y="303.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id: SMALLINT (固定 id=1)</text>
-<text x="1325.0" y="321.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">version: BIGINT</text>
-<text x="1325.0" y="339.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">(仅全局继承图加减边、静态约束</text>
-<text x="1325.0" y="357.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">启用与最后超管缩权短事务加锁)</text>
-<text x="50.0" y="448.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">10. sys_constraint_rule [OCP]</text>
-<text x="50.0" y="475.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id / FK system_id</text>
-<text x="50.0" y="493.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">code / dimension / kind</text>
-<text x="50.0" y="511.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">scope: VARCHAR(40) (开放扩展)</text>
-<text x="50.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">min_count / max_count / status</text>
-<text x="365.0" y="448.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">11. sys_constraint_role_member</text>
-<text x="365.0" y="475.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK constraint_id -&gt; rule</text>
-<text x="365.0" y="493.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK role_id -&gt; sys_role</text>
-<text x="365.0" y="511.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">member_role (MUTEX / PREREQ</text>
-<text x="365.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">/ DEPENDENT / TARGET)</text>
-<text x="685.0" y="448.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">12. sys_constraint_ui_member</text>
-<text x="685.0" y="475.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK constraint_id -&gt; rule</text>
-<text x="685.0" y="493.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK ui_resource_id -&gt; sys_ui</text>
-<text x="685.0" y="511.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">system_id (同系统强校验)</text>
-<text x="685.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">member_role: VARCHAR(24)</text>
-<text x="1000.0" y="448.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">13. sys_session</text>
-<text x="1000.0" y="475.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id: BIGINT</text>
-<text x="1000.0" y="493.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">FK user_id / FK system_id</text>
-<text x="1000.0" y="511.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">status (ACTIVE / REVOKED)</text>
-<text x="1000.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">expires_at / version</text>
-<text x="1325.0" y="448.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">14. sys_session_active_role</text>
-<text x="1325.0" y="475.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK session_id -&gt; sys_session</text>
-<text x="1325.0" y="493.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK role_id -&gt; sys_role</text>
-<text x="1325.0" y="511.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">(仅存直接指派激活子集，</text>
-<text x="1325.0" y="529.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">不冗余存储继承得来子角色)</text>
-<text x="50.0" y="620.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">15. sys_ui_resource</text>
-<text x="50.0" y="647.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id / FK system_id / parent_id</text>
-<text x="50.0" y="665.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">type (DIRECTORY/MENU/BUTTON)</text>
-<text x="50.0" y="683.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">code (LOGIN 根) / label_zh</text>
-<text x="50.0" y="701.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">status / protected_core</text>
-<text x="365.0" y="620.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">16. sys_api_operation</text>
-<text x="365.0" y="647.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id / FK system_id</text>
-<text x="365.0" y="665.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">operation_id (含课程 80 操作)</text>
-<text x="365.0" y="683.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">method + path_template</text>
-<text x="365.0" y="701.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">access_policy / enabled</text>
-<text x="685.0" y="620.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">17. sys_ui_api_mapping</text>
-<text x="685.0" y="647.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK system_id -&gt; sys_system</text>
-<text x="685.0" y="665.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK ui_resource_id -&gt; sys_ui</text>
-<text x="685.0" y="683.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK,FK api_operation_id -&gt; api</text>
-<text x="685.0" y="701.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">(唯一受控 API 权限自动推导源)</text>
-<text x="1000.0" y="620.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">18. sys_token_revocation</text>
-<text x="1000.0" y="647.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK jti: VARCHAR(64)</text>
-<text x="1000.0" y="665.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">subject: VARCHAR(128)</text>
-<text x="1000.0" y="683.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">revoked_at / expires_at</text>
-<text x="1000.0" y="701.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">(登出与撤销令牌持久化黑名单)</text>
-<text x="1325.0" y="620.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">20. sys_audit_log [课程幂等]</text>
-<text x="1325.0" y="647.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">PK id / UQ request_id</text>
-<text x="1325.0" y="665.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">source_system_code / actor_id</text>
-<text x="1325.0" y="683.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">actor_name_ciphertext (AES)</text>
-<text x="1325.0" y="701.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">term_id / course_id / class_id</text>
+<text x="30.0" y="30.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="bold" fill="#0F172A" text-anchor="start">RBAC3 多存储物理架构与 20 张权威关系表 ER 总览图</text>
+<text x="30.0" y="52.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">关系数据库 20 张表（26 条逻辑外键，JPA + R2DBC 共库） + MongoDB 3 个结构化日志集合 + Redis 双层缓存键空间</text>
+<text x="1180.0" y="25.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="start">三表逐行 HMAC 防篡改</text>
+<text x="1352.0" y="25.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#065F46" text-anchor="start">RBAC2 多态约束域 (OCP)</text>
+<text x="1180.0" y="45.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#312E81" text-anchor="start">全局角色与无环继承 DAG</text>
+<text x="1352.0" y="45.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#5B21B6" text-anchor="start">按 requestId 幂等业务审计</text>
+<text x="50.0" y="103.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">1. sys_system</text>
+<text x="50.0" y="131.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id: BIGINT</text>
+<text x="50.0" y="149.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">UQ code: VARCHAR(64)</text>
+<text x="50.0" y="167.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">status / system_grant_version</text>
+<text x="50.0" y="185.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">version: BIGINT</text>
+<text x="365.0" y="103.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">2. sys_system_constraint_switch</text>
+<text x="365.0" y="131.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK system_id -&gt; sys_system</text>
+<text x="365.0" y="149.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK category: VARCHAR(40)</text>
+<text x="365.0" y="167.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">enabled: BOOLEAN</text>
+<text x="365.0" y="185.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">version: BIGINT</text>
+<text x="685.0" y="103.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">3. sys_department</text>
+<text x="685.0" y="131.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id: BIGINT</text>
+<text x="685.0" y="149.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">FK parent_id -&gt; sys_department</text>
+<text x="685.0" y="167.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">UQ code / path (&#x27;/1/.../&#x27;)</text>
+<text x="685.0" y="185.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">status / version</text>
+<text x="1000.0" y="103.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">4. sys_user [BCrypt+AES+HMAC]</text>
+<text x="1000.0" y="131.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id / UQ subject / UQ username</text>
+<text x="1000.0" y="149.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">password_hash (BCrypt &lt;=72B)</text>
+<text x="1000.0" y="167.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">name/phone/no_ciphertext (AES-GCM)</text>
+<text x="1000.0" y="185.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">token_version / integrity_mac</text>
+<text x="1325.0" y="103.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">5. sys_department_allowed_role</text>
+<text x="1325.0" y="131.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id: BIGINT</text>
+<text x="1325.0" y="149.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">FK department_id -&gt; sys_dept</text>
+<text x="1325.0" y="167.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">FK role_id -&gt; sys_role</text>
+<text x="1325.0" y="185.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">UQ (department_id, role_id)</text>
+<text x="50.0" y="275.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">6. sys_user_role [关系 HMAC]</text>
+<text x="50.0" y="303.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id: BIGINT</text>
+<text x="50.0" y="321.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">FK user_id -&gt; sys_user</text>
+<text x="50.0" y="339.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">FK role_id -&gt; sys_role</text>
+<text x="50.0" y="357.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">integrity_mac: CHAR(64)</text>
+<text x="365.0" y="275.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">7. sys_role</text>
+<text x="365.0" y="303.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id: BIGINT</text>
+<text x="365.0" y="321.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">UQ code: VARCHAR(64)</text>
+<text x="365.0" y="339.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">status / builtin: BOOLEAN</text>
+<text x="365.0" y="357.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">closure_version / version</text>
+<text x="685.0" y="275.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">8. sys_role_hierarchy [全局 DAG]</text>
+<text x="685.0" y="303.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK senior_role_id -&gt; sys_role</text>
+<text x="685.0" y="321.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK junior_role_id -&gt; sys_role</text>
+<text x="685.0" y="339.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">CHECK (senior &lt;&gt; junior)</text>
+<text x="685.0" y="357.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">(无 system_id，全局跨系统共享)</text>
+<text x="1000.0" y="275.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">9. sys_role_ui_resource [HMAC]</text>
+<text x="1000.0" y="303.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK system_id -&gt; sys_system</text>
+<text x="1000.0" y="321.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK role_id -&gt; sys_role</text>
+<text x="1000.0" y="339.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK ui_resource_id -&gt; sys_ui</text>
+<text x="1000.0" y="357.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">integrity_mac: CHAR(64)</text>
+<text x="1325.0" y="275.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">19. sys_grant_version</text>
+<text x="1325.0" y="303.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id: SMALLINT (固定 id=1)</text>
+<text x="1325.0" y="321.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">version: BIGINT</text>
+<text x="1325.0" y="339.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">(仅全局继承图加减边、静态约束</text>
+<text x="1325.0" y="357.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">启用与最后超管缩权短事务加锁)</text>
+<text x="50.0" y="447.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">10. sys_constraint_rule [OCP]</text>
+<text x="50.0" y="475.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id / FK system_id</text>
+<text x="50.0" y="493.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">code / dimension / kind</text>
+<text x="50.0" y="511.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">scope: VARCHAR(40) (开放扩展)</text>
+<text x="50.0" y="529.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">min_count / max_count / status</text>
+<text x="365.0" y="447.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">11. sys_constraint_role_member</text>
+<text x="365.0" y="475.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK constraint_id -&gt; rule</text>
+<text x="365.0" y="493.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK role_id -&gt; sys_role</text>
+<text x="365.0" y="511.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">member_role (MUTEX / PREREQ</text>
+<text x="365.0" y="529.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">/ DEPENDENT / TARGET)</text>
+<text x="685.0" y="447.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">12. sys_constraint_ui_member</text>
+<text x="685.0" y="475.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK constraint_id -&gt; rule</text>
+<text x="685.0" y="493.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK ui_resource_id -&gt; sys_ui</text>
+<text x="685.0" y="511.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">system_id (同系统强校验)</text>
+<text x="685.0" y="529.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">member_role: VARCHAR(24)</text>
+<text x="1000.0" y="447.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">13. sys_session</text>
+<text x="1000.0" y="475.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id: BIGINT</text>
+<text x="1000.0" y="493.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">FK user_id / FK system_id</text>
+<text x="1000.0" y="511.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">status (ACTIVE / REVOKED)</text>
+<text x="1000.0" y="529.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">expires_at / version</text>
+<text x="1325.0" y="447.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">14. sys_session_active_role</text>
+<text x="1325.0" y="475.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK session_id -&gt; sys_session</text>
+<text x="1325.0" y="493.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK role_id -&gt; sys_role</text>
+<text x="1325.0" y="511.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">(仅存直接指派激活子集，</text>
+<text x="1325.0" y="529.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">不冗余存储继承得来子角色)</text>
+<text x="50.0" y="619.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">15. sys_ui_resource</text>
+<text x="50.0" y="647.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id / FK system_id / parent_id</text>
+<text x="50.0" y="665.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">type (DIRECTORY/MENU/BUTTON)</text>
+<text x="50.0" y="683.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">code (LOGIN 根) / label_zh</text>
+<text x="50.0" y="701.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">status / protected_core</text>
+<text x="365.0" y="619.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">16. sys_api_operation</text>
+<text x="365.0" y="647.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id / FK system_id</text>
+<text x="365.0" y="665.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">operation_id (含课程 80 操作)</text>
+<text x="365.0" y="683.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">method + path_template</text>
+<text x="365.0" y="701.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">access_policy / enabled</text>
+<text x="685.0" y="619.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">17. sys_ui_api_mapping</text>
+<text x="685.0" y="647.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK system_id -&gt; sys_system</text>
+<text x="685.0" y="665.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK ui_resource_id -&gt; sys_ui</text>
+<text x="685.0" y="683.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK,FK api_operation_id -&gt; api</text>
+<text x="685.0" y="701.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">(唯一受控 API 权限自动推导源)</text>
+<text x="1000.0" y="619.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">18. sys_token_revocation</text>
+<text x="1000.0" y="647.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK jti: VARCHAR(64)</text>
+<text x="1000.0" y="665.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">subject: VARCHAR(128)</text>
+<text x="1000.0" y="683.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">revoked_at / expires_at</text>
+<text x="1000.0" y="701.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">(登出与撤销令牌持久化黑名单)</text>
+<text x="1325.0" y="619.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">20. sys_audit_log [课程幂等]</text>
+<text x="1325.0" y="647.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id / UQ request_id</text>
+<text x="1325.0" y="665.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">source_system_code / actor_id</text>
+<text x="1325.0" y="683.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">actor_name_ciphertext (AES)</text>
+<text x="1325.0" y="701.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">term_id / course_id / class_id</text>
 <text x="58.0" y="798.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#065F46" text-anchor="start">MongoDB 结构化日志中心（Spring Data MongoDB · 三套设计范式同步启用）</text>
-<text x="58.0" y="827.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">1. rbac_operation_logs  : 按 traceId 串联 API/Service/Persistence 四层耗时，白名单脱敏，30 天 TTL 索引</text>
-<text x="58.0" y="853.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">2. rbac_security_logs   : 登录连续失败锁定、HMAC_TAMPER_DETECTED 篡改阻断 CRITICAL 告警，180 天 TTL 索引</text>
-<text x="58.0" y="879.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">3. rbac_audit_log_views : sys_audit_log 事务 afterCommit 异步投递的富文档检索视图（uq_request_id 幂等）</text>
+<text x="58.0" y="827.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">1. rbac_operation_logs  : 按 traceId 串联 API/Service/Persistence 四层耗时，白名单脱敏，30 天 TTL 索引</text>
+<text x="58.0" y="853.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">2. rbac_security_logs   : 登录连续失败锁定、HMAC_TAMPER_DETECTED 篡改阻断 CRITICAL 告警，180 天 TTL 索引</text>
+<text x="58.0" y="879.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">3. rbac_audit_log_views : sys_audit_log 事务 afterCommit 异步投递的富文档检索视图（uq_request_id 幂等）</text>
 <text x="58.0" y="905.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#047857" text-anchor="start">索引集: idx_op_trace_time | idx_sec_event_time | idx_audit_sys_course_time</text>
 <text x="843.0" y="798.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#991B1B" text-anchor="start">Redis 7 双层读缓存键空间（Spring Cache + 作用域角色闭包版本快照）</text>
-<text x="843.0" y="827.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">1. Spring Cache 声明式分区 : rbac:user-lookup | rbac:dept-page | rbac:dept-users | rbac:system-meta</text>
-<text x="843.0" y="853.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">2. 作用域会话鉴权快照键   : rbac:authz:v2:{sys}:{sid}:tv{tv}:sv{sv}:sgv{sgv}:rc{activeClosureDigest}</text>
-<text x="843.0" y="879.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">3. 增量失效保证 (NFR-03)  : 修改角色 R1 仅递增 R1 及其启用祖先 closure_version，无关角色会话 100% 命中</text>
+<text x="843.0" y="827.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">1. Spring Cache 声明式分区 : rbac:user-lookup | rbac:dept-page | rbac:dept-users | rbac:system-meta</text>
+<text x="843.0" y="853.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">2. 作用域会话鉴权快照键   : rbac:authz:v2:{sys}:{sid}:tv{tv}:sv{sv}:sgv{sgv}:rc{activeClosureDigest}</text>
+<text x="843.0" y="879.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">3. 增量失效保证 (NFR-03)  : 修改角色 R1 仅递增 R1 及其启用祖先 closure_version，无关角色会话 100% 命中</text>
 <text x="843.0" y="905.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#991B1B" text-anchor="start">容错策略: Redis 故障捕获自动回源关系库；三表 HMAC 失配严格 Fail-closed 返回 503</text>
 </svg>

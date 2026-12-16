@@ -2,6 +2,7 @@ package com.xmu.rbac3.api.common;
 
 import com.xmu.rbac3.api.authz.AuthorizationSimulationController;
 import com.xmu.rbac3.api.constraint.ConstraintRuleController;
+import com.xmu.rbac3.api.governance.AdminGovernanceController;
 import com.xmu.rbac3.api.log.SystemAndAuditLogController;
 import com.xmu.rbac3.api.role.RoleHierarchyGrantController;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
@@ -30,7 +31,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
     RoleHierarchyGrantController.class,
     ConstraintRuleController.class,
     SystemAndAuditLogController.class,
-    AuthorizationSimulationController.class
+    AuthorizationSimulationController.class,
+    AdminGovernanceController.class
 })
 @Order(1)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)

@@ -67,6 +67,9 @@ public final class RoleConstraintSessionJpaRepositories {
         /** 查询全局全部角色继承边记录。 */
         @Override
         List<RoleHierarchyEntity> findAll();
+
+        /** 判断指定角色是否在全局继承图中作为上级或下级被引用。 */
+        boolean existsByIdSeniorRoleIdOrIdJuniorRoleId(long seniorRoleId, long juniorRoleId);
     }
 
     /**
@@ -88,6 +91,12 @@ public final class RoleConstraintSessionJpaRepositories {
         @Modifying(flushAutomatically = true, clearAutomatically = true)
         @Query("delete from RoleUiResourceEntity g where g.id.systemId = :systemId and g.id.roleId = :roleId")
         int deleteBySystemIdAndRoleId(@Param("systemId") long systemId, @Param("roleId") long roleId);
+
+        /** 判断指定角色是否仍在任一系统中持有直接 UI 授权记录。 */
+        boolean existsByIdRoleId(long roleId);
+
+        /** 判断指定 UI 资源节点是否仍被任一角色直接授权引用。 */
+        boolean existsByIdUiResourceId(long uiResourceId);
     }
 
     /**
@@ -121,6 +130,9 @@ public final class RoleConstraintSessionJpaRepositories {
         @Modifying(flushAutomatically = true, clearAutomatically = true)
         @Query("delete from ConstraintRoleMemberEntity m where m.id.constraintId = :constraintId")
         int deleteByConstraintId(@Param("constraintId") long constraintId);
+
+        /** 判断指定角色是否被任一约束规则成员子表引用。 */
+        boolean existsByIdRoleId(long roleId);
     }
 
     /**
@@ -139,6 +151,9 @@ public final class RoleConstraintSessionJpaRepositories {
         @Modifying(flushAutomatically = true, clearAutomatically = true)
         @Query("delete from ConstraintUiMemberEntity m where m.id.constraintId = :constraintId")
         int deleteByConstraintId(@Param("constraintId") long constraintId);
+
+        /** 判断指定 UI 资源节点是否被任一约束规则成员子表引用。 */
+        boolean existsByIdUiResourceId(long uiResourceId);
     }
 
     /**
@@ -170,6 +185,9 @@ public final class RoleConstraintSessionJpaRepositories {
         @Modifying(flushAutomatically = true, clearAutomatically = true)
         @Query("delete from SessionActiveRoleEntity a where a.id.sessionId = :sessionId")
         int deleteBySessionId(@Param("sessionId") long sessionId);
+
+        /** 判断指定角色是否仍存在于会话激活角色记录中。 */
+        boolean existsByIdRoleId(long roleId);
     }
 
     /**
@@ -204,6 +222,16 @@ public final class RoleConstraintSessionJpaRepositories {
 
         /** 查询指定业务系统的全部 {@code UI <-> API} 映射记录。 */
         List<UiApiMappingEntity> findByIdSystemId(long systemId);
+
+        /** 清理指定系统下某个 UI 资源节点的全部接口映射记录。 */
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("delete from UiApiMappingEntity m where m.id.systemId = :systemId and m.id.uiResourceId = :uiResourceId")
+        int deleteBySystemIdAndUiResourceId(@Param("systemId") long systemId, @Param("uiResourceId") long uiResourceId);
+
+        /** 清理指定系统下某个后端 API 操作的全部界面节点映射记录。 */
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("delete from UiApiMappingEntity m where m.id.systemId = :systemId and m.id.apiOperationId = :apiOperationId")
+        int deleteBySystemIdAndApiOperationId(@Param("systemId") long systemId, @Param("apiOperationId") long apiOperationId);
     }
 
     /**

@@ -6,14 +6,14 @@ import ELK from 'elkjs/lib/elk-api'
 import type { ElkNode } from 'elkjs/lib/elk-api'
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url'
 import '@vue-flow/core/dist/style.css'
-import type { HierarchyVO, RoleVO } from '@/api/types'
+import type { GlobalRoleHierarchyVO, RoleNodeVO } from '@/api/rbac3'
 import ReadState from './ReadState.vue'
 import { edgeId } from '@/views/hierarchy'
 
-const props = defineProps<{ graph: HierarchyVO; selected?: number | null; target?: number | null; activeEdges?: ReadonlySet<string>; filtered?: boolean }>()
+const props = defineProps<{ graph: GlobalRoleHierarchyVO; selected?: number | null; target?: number | null; activeEdges?: ReadonlySet<string>; filtered?: boolean }>()
 const emit = defineEmits<{ select: [number] }>()
 const width = 184, height = 56
-const nodes = shallowRef<Node<RoleVO>[]>([]), edges = shallowRef<Edge<{ path: string; disabled: boolean }>[]>([])
+const nodes = shallowRef<Node<RoleNodeVO>[]>([]), edges = shallowRef<Edge<{ path: string; disabled: boolean }>[]>([])
 const loading = ref(false), error = ref('')
 const flow = useVueFlow()
 const zoom = computed(() => Math.round(flow.viewport.value.zoom * 100))

@@ -20,7 +20,7 @@
 * **开闭原则（OCP）与满血重附加白盒测试**：`OcpExtensibilityAndFullPowerReattachTest`。
 * **并发防写偏斜工程测试**：`ConcurrencyWriteSkewTest`。
 * **架构红线、密钥轮换与课程网关代理单测**：`Rbac3ArchitectureRedlineTest` 与 `course-integration/tests/real-environment.test.mjs`。
-* **Vue 3 前端交互与权限拦截单测**：`rbac-web/tests/rbac3-chains.spec.ts` 及全部 13 个前端 Vitest 测试文件（共 82 项前端测试）。
+* **Vue 3 前端交互与权限拦截单测**：`rbac-web/tests/auth-router-guard.spec.ts`、`rbac-web/tests/permission-tree-and-grants.spec.ts` 与 `rbac-web/tests/api-client-and-session-recovery.spec.ts`（强制门禁覆盖率 `lines >= 85%`、`branches >= 80%`）。
 
 == 2. 36 项需求全量等价类、边界值与自动化测试追踪矩阵
 
@@ -49,7 +49,7 @@
 |`GET /auth/me` 返回目标系统有效角色与 `UI + API` 权限并集；本人校验旧密码后修改新密码，撤销该用户全部在途会话；`POST /auth/logout` 仅撤销当前单会话
 |旧密码错误（`401`/`400`）；新密码违背长度或 72 字节上限（`400`）；已登出或改密前的旧令牌再次访问受保护接口（`401`）
 |同一用户同时登录 `rbac-center` 与 `course-project-management`：单系统登出不影响另一系统会话 (`1` 撤 `1` 留)；本人改密使 `2` 个会话全部失效
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/rbac3-chains.spec.ts`
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/auth-router-guard.spec.ts`
 
 |`ID-04`
 |用户生命周期与个人信息保护
@@ -176,7 +176,7 @@
 |`GET /auth/session/active-roles` 查看可激活直接角色与动态约束；当新启用 `DSD` 致在途会话进入冲突态时，普通接口返 `403 SESSION_ROLE_CONFLICT`，用户通过 `PUT /auth/session/active-roles` 勾选无冲突子集在线恢复且无需重签发 JWT
 |请求激活未被直接指派的角色或仅靠继承获得的下级子角色（`400`/`403`）；提交违背 `DSD`、`DYNAMIC_CO` 或 `SESSION_ROLE_COUNT` 的角色子集（`409 CONSTRAINT_VIOLATION`）；会话 `version` 过期（`409`）
 |激活直接角色子集为空集 `[]`（允许保存，此时仅放行自助接口，其余受控接口返 `403`） vs 单角色 `[COURSE_AUDITOR]` 在线解除双岗 `DSD` 冲突
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/rbac3-chains.spec.ts`
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/auth-router-guard.spec.ts`
 |===
 
 === 2.5 资源映射、鉴权模拟、外部课程中心集成、审计日志与前端交互（`RES-01` ～ `UI-04`）

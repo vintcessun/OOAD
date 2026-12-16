@@ -1,95 +1,120 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 820" width="1620" height="820">
 <rect x="0" y="0" width="1620" height="820" fill="#FFFFFF"/>
-<line x1="90.0" y1="116.0" x2="90.0" y2="790.0" stroke="#64748B" stroke-width="1.2" stroke-dasharray="6,4"/>
-<line x1="300.0" y1="116.0" x2="300.0" y2="790.0" stroke="#64748B" stroke-width="1.2" stroke-dasharray="6,4"/>
-<line x1="555.0" y1="116.0" x2="555.0" y2="790.0" stroke="#64748B" stroke-width="1.2" stroke-dasharray="6,4"/>
-<line x1="795.0" y1="116.0" x2="795.0" y2="790.0" stroke="#64748B" stroke-width="1.2" stroke-dasharray="6,4"/>
-<line x1="1025.0" y1="116.0" x2="1025.0" y2="790.0" stroke="#64748B" stroke-width="1.2" stroke-dasharray="6,4"/>
-<line x1="1255.0" y1="116.0" x2="1255.0" y2="790.0" stroke="#64748B" stroke-width="1.2" stroke-dasharray="6,4"/>
-<line x1="1485.0" y1="116.0" x2="1485.0" y2="790.0" stroke="#64748B" stroke-width="1.2" stroke-dasharray="6,4"/>
-<rect x="15.0" y="458.0" width="1580.0" height="302.0" fill="#F8FAFC" stroke="#475569" stroke-width="1.3" fill-opacity="0.45"/>
-<polygon points="15.0,458.0 59.0,458.0 59.0,472.0 51.0,480.0 15.0,480.0" fill="#E2E8F0" stroke="#475569" stroke-width="1.2"/>
-<line x1="15.0" y1="692.0" x2="1595.0" y2="692.0" stroke="#475569" stroke-width="1.2" stroke-dasharray="6,4"/>
-<rect x="25.0" y="74.0" width="130.0" height="42.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="3" ry="3"/>
-<rect x="182.5" y="74.0" width="235.0" height="42.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="3" ry="3"/>
-<rect x="445.0" y="74.0" width="220.0" height="42.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="3" ry="3"/>
-<rect x="690.0" y="74.0" width="210.0" height="42.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="3" ry="3"/>
-<rect x="922.5" y="74.0" width="205.0" height="42.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="3" ry="3"/>
-<rect x="1147.5" y="74.0" width="215.0" height="42.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="3" ry="3"/>
-<rect x="1385.0" y="74.0" width="200.0" height="42.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.4" rx="3" ry="3"/>
-<rect x="84.0" y="145.0" width="12.0" height="645.0" fill="#E2E8F0" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="294.0" y="160.0" width="12.0" height="615.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="1249.0" y="205.0" width="12.0" height="28.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="549.0" y="255.0" width="12.0" height="30.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="789.0" y="305.0" width="12.0" height="34.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="549.0" y="360.0" width="12.0" height="30.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="1019.0" y="412.0" width="12.0" height="30.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<text x="22.0" y="471.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="start">alt</text>
-<text x="69.0" y="471.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">[cycle == false]</text>
-<text x="27.0" y="706.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">[cycle == true]</text>
-<rect x="1249.0" y="504.0" width="12.0" height="30.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="1249.0" y="548.0" width="12.0" height="30.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="789.0" y="592.0" width="12.0" height="24.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="549.0" y="624.0" width="12.0" height="24.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<rect x="1479.0" y="658.0" width="12.0" height="24.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.3"/>
-<text x="28.0" y="31.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="bold" fill="#0F172A" text-anchor="start">范式一（structured 结构化设计）：addRoleInheritance 添加全局角色继承边顺序图</text>
-<text x="28.0" y="51.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#475569" text-anchor="start">重 Service 事务脚本顺序协调零 I/O 快检、全局协调锁、JPA 读写、RbacDerivationAlgorithms 静态判环与共享合规策略</text>
-<text x="90.0" y="97.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="middle">caller: 调用者</text>
-<text x="300.0" y="94.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="9" font-weight="bold" fill="#0F172A" text-anchor="middle">service: StructuredRoleHierarchyGrantService</text>
-<text x="555.0" y="95.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#0F172A" text-anchor="middle">loader: RbacSnapshotPersistenceLoader</text>
-<text x="795.0" y="97.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="middle">repos: Role &amp; HierarchyJpaRepo</text>
-<text x="1025.0" y="87.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="normal" fill="#475569" text-anchor="middle">«MetaClass»</text>
-<text x="1025.0" y="105.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="middle">: RbacDerivationAlgorithms</text>
-<text x="1255.0" y="97.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="middle">policies: Ceiling &amp; Compliance</text>
-<text x="1485.0" y="94.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="9" font-weight="bold" fill="#0F172A" text-anchor="middle">auditRecorder: MutationAuditRecorder</text>
-<line x1="96.0" y1="160.0" x2="294.0" y2="160.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="294.0,160.0 285.8,163.7 285.8,156.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="101.0" y="141.0" width="151.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="104.0" y="152.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">1: addRoleInheritance(cmd)</text>
-<line x1="306.0" y1="205.0" x2="1249.0" y2="205.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="1249.0,205.0 1240.8,208.7 1240.8,201.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="186.0" width="327.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="197.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">2: assertRootOperatorAndSuperAdminProtection(actor, false)</text>
-<line x1="306.0" y1="255.0" x2="549.0" y2="255.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="549.0,255.0 540.8,258.7 540.8,251.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="236.0" width="202.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="247.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">3: lockAndBumpGlobalGrantVersion()</text>
-<line x1="306.0" y1="305.0" x2="789.0" y2="305.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="789.0,305.0 780.8,308.7 780.8,301.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="286.0" width="265.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="297.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">4: senior, junior = findById &amp; existsById(edgeKey)</text>
-<line x1="306.0" y1="360.0" x2="549.0" y2="360.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="549.0,360.0 540.8,363.7 540.8,356.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="341.0" width="167.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="352.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">5: adj = loadGlobalAdjacency()</text>
-<line x1="306.0" y1="412.0" x2="1019.0" y2="412.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="1019.0,412.0 1010.8,415.7 1010.8,408.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="393.0" width="272.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="404.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">6: cycle = wouldCreateCycle(adj, seniorId, juniorId)</text>
-<line x1="306.0" y1="504.0" x2="1249.0" y2="504.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="1249.0,504.0 1240.8,507.7 1240.8,500.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="485.0" width="293.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="496.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">7: assertHierarchyDeltaWithinOperatorCeiling(actor, ...)</text>
-<line x1="306.0" y1="548.0" x2="1249.0" y2="548.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="1249.0,548.0 1240.8,551.7 1240.8,544.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="529.0" width="333.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="540.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">8: assertAllEnabledSystemsCompliant(snapshot, candidateAdj)</text>
-<line x1="306.0" y1="592.0" x2="789.0" y2="592.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="789.0,592.0 780.8,595.7 780.8,588.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="573.0" width="247.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="584.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">9: saveAndFlush(new RoleHierarchyEntity(s, j))</text>
-<line x1="306.0" y1="624.0" x2="549.0" y2="624.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="549.0,624.0 540.8,627.7 540.8,620.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="605.0" width="391.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="616.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">10: bumped = bumpAffectedRoleClosureVersions(seniorId, candidateAdj)</text>
-<line x1="306.0" y1="658.0" x2="1479.0" y2="658.0" stroke="#0F172A" stroke-width="1.45"/>
-<polygon points="1479.0,658.0 1470.8,661.7 1470.8,654.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.2"/>
-<rect x="311.0" y="639.0" width="276.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="314.0" y="650.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">11: recordMutation(edgeId, summary, before, after)</text>
-<line x1="294.0" y1="734.0" x2="96.0" y2="734.0" stroke="#B91C1C" stroke-width="1.35" stroke-dasharray="6,4"/>
-<line x1="103.6" y1="730.2" x2="96.0" y2="734.0" stroke="#B91C1C" stroke-width="1.5"/>
-<line x1="103.6" y1="737.8" x2="96.0" y2="734.0" stroke="#B91C1C" stroke-width="1.5"/>
-<rect x="79.5" y="716.0" width="231.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="195.0" y="727.2" font-family="'Consolas', 'Microsoft YaHei', monospace" font-size="11" font-weight="normal" fill="#B91C1C" text-anchor="middle">throw BusinessException(409 ROLE_CYCLE)</text>
+<rect x="0.0" y="0.0" width="1620.0" height="66.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<line x1="0.0" y1="66.0" x2="1620.0" y2="66.0" stroke="#CBD5E1" stroke-width="1.5"/>
+<rect x="27.0" y="78.0" width="130.0" height="44.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<line x1="90.0" y1="120.0" x2="90.0" y2="792.0" stroke="#475569" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="184.5" y="78.0" width="235.0" height="44.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<line x1="300.0" y1="120.0" x2="300.0" y2="792.0" stroke="#475569" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="447.0" y="78.0" width="220.0" height="44.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<line x1="555.0" y1="120.0" x2="555.0" y2="792.0" stroke="#475569" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="692.0" y="78.0" width="210.0" height="44.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<line x1="795.0" y1="120.0" x2="795.0" y2="792.0" stroke="#475569" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="924.5" y="78.0" width="205.0" height="44.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<line x1="1025.0" y1="120.0" x2="1025.0" y2="792.0" stroke="#475569" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="1149.5" y="78.0" width="215.0" height="44.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<line x1="1255.0" y1="120.0" x2="1255.0" y2="792.0" stroke="#475569" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="1387.0" y="78.0" width="200.0" height="44.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="4" ry="4"/>
+<line x1="1485.0" y1="120.0" x2="1485.0" y2="792.0" stroke="#475569" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="15.0" y="458.0" width="1580.0" height="306.0" fill="#F8FAFC" stroke="#334155" stroke-width="1.65" fill-opacity="0.45"/>
+<polygon points="15.0,458.0 63.0,458.0 63.0,473.0 55.0,482.0 15.0,482.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.5"/>
+<line x1="15.0" y1="698.0" x2="1595.0" y2="698.0" stroke="#334155" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="1178.0" y="8.0" width="418.0" height="50.0" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4" rx="6" ry="6"/>
+<line x1="1252.0" y1="22.0" x2="1292.0" y2="22.0" stroke="#0F172A" stroke-width="1.9"/>
+<line x1="1392.0" y1="22.0" x2="1432.0" y2="22.0" stroke="#B91C1C" stroke-width="1.7" stroke-dasharray="6,4"/>
+<rect x="1254.0" y="37.0" width="14.0" height="14.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.6"/>
+<rect x="1392.0" y="37.0" width="34.0" height="14.0" fill="#E2E8F0" stroke="#334155" stroke-width="1.4"/>
+<rect x="25.0" y="76.0" width="130.0" height="44.0" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="1.8" rx="4" ry="4"/>
+<rect x="182.5" y="76.0" width="235.0" height="44.0" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="1.8" rx="4" ry="4"/>
+<rect x="445.0" y="76.0" width="220.0" height="44.0" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="1.8" rx="4" ry="4"/>
+<rect x="690.0" y="76.0" width="210.0" height="44.0" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="1.8" rx="4" ry="4"/>
+<rect x="922.5" y="76.0" width="205.0" height="44.0" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="1.8" rx="4" ry="4"/>
+<rect x="1147.5" y="76.0" width="215.0" height="44.0" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="1.8" rx="4" ry="4"/>
+<rect x="1385.0" y="76.0" width="200.0" height="44.0" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="1.8" rx="4" ry="4"/>
+<rect x="83.0" y="145.0" width="14.0" height="645.0" fill="#E2E8F0" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="293.0" y="160.0" width="14.0" height="615.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="1248.0" y="205.0" width="14.0" height="28.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="548.0" y="255.0" width="14.0" height="30.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="788.0" y="305.0" width="14.0" height="34.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="548.0" y="360.0" width="14.0" height="30.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="1018.0" y="412.0" width="14.0" height="30.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="1248.0" y="502.0" width="14.0" height="26.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="1248.0" y="546.0" width="14.0" height="26.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="788.0" y="588.0" width="14.0" height="20.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="548.0" y="626.0" width="14.0" height="20.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<rect x="1478.0" y="664.0" width="14.0" height="20.0" fill="#DBEAFE" stroke="#1E3A8A" stroke-width="1.65"/>
+<text x="28.0" y="29.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" fill="#0F172A" text-anchor="start">范式一（structured 结构化设计）：addRoleInheritance 添加全局角色继承边顺序图</text>
+<text x="28.0" y="50.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">重 Service 事务脚本顺序协调零 I/O 快检、全局协调锁、JPA 读写、RbacDerivationAlgorithms 静态判环与共享合规策略</text>
+<text x="1188.0" y="24.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="start">UML图例</text>
+<polygon points="1292.0,22.0 1283.4,26.0 1283.4,18.0" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<text x="1298.0" y="24.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="start">编号同步调用</text>
+<line x1="1424.5" y1="25.9" x2="1432.0" y2="22.0" stroke="#B91C1C" stroke-width="1.9"/>
+<line x1="1424.5" y1="18.1" x2="1432.0" y2="22.0" stroke="#B91C1C" stroke-width="1.9"/>
+<text x="1438.0" y="24.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="start">返回 / 异常传播</text>
+<text x="1276.0" y="46.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#1E3A8A" text-anchor="start">独立激活执行条</text>
+<text x="1398.0" y="45.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#0F172A" text-anchor="start">alt</text>
+<text x="1434.0" y="46.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="start">条件/可选控制片段</text>
+<text x="90.0" y="99.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">caller: 调用者</text>
+<text x="300.0" y="96.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="9" font-weight="bold" fill="#0F172A" text-anchor="middle">service: StructuredRoleHierarchyGrantService</text>
+<text x="555.0" y="97.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#0F172A" text-anchor="middle">loader: RbacSnapshotPersistenceLoader</text>
+<text x="795.0" y="99.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="middle">repos: Role &amp; HierarchyJpaRepo</text>
+<text x="1025.0" y="90.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">«MetaClass»</text>
+<text x="1025.0" y="108.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">: RbacDerivationAlgorithms</text>
+<text x="1255.0" y="99.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">policies: Ceiling &amp; Compliance</text>
+<text x="1485.0" y="96.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="9" font-weight="bold" fill="#0F172A" text-anchor="middle">auditRecorder: MutationAuditRecorder</text>
+<line x1="97.0" y1="160.0" x2="293.0" y2="160.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="293.0,160.0 283.5,164.5 283.5,155.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="102.0" y="140.0" width="173.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="105.0" y="152.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">1: addRoleInheritance(cmd)</text>
+<line x1="307.0" y1="205.0" x2="1248.0" y2="205.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="1248.0,205.0 1238.5,209.5 1238.5,200.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="185.0" width="378.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="197.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">2: assertRootOperatorAndSuperAdminProtection(actor, false)</text>
+<line x1="307.0" y1="255.0" x2="548.0" y2="255.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="548.0,255.0 538.5,259.5 538.5,250.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="235.0" width="233.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="247.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">3: lockAndBumpGlobalGrantVersion()</text>
+<line x1="307.0" y1="305.0" x2="788.0" y2="305.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="788.0,305.0 778.5,309.5 778.5,300.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="285.0" width="308.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="297.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">4: senior, junior = findById &amp; existsById(edgeKey)</text>
+<line x1="307.0" y1="360.0" x2="548.0" y2="360.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="548.0,360.0 538.5,364.5 538.5,355.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="340.0" width="191.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="352.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">5: adj = loadGlobalAdjacency()</text>
+<line x1="307.0" y1="412.0" x2="1018.0" y2="412.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="1018.0,412.0 1008.5,416.5 1008.5,407.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="392.0" width="313.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="404.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">6: cycle = wouldCreateCycle(adj, seniorId, juniorId)</text>
+<text x="23.0" y="472.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">alt</text>
+<rect x="101.0" y="460.0" width="99.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="104.0" y="472.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#1E293B" text-anchor="start">[cycle == false]</text>
+<rect x="101.0" y="702.0" width="95.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="104.0" y="714.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#991B1B" text-anchor="start">[cycle == true]</text>
+<line x1="307.0" y1="502.0" x2="1248.0" y2="502.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="1248.0,502.0 1238.5,506.5 1238.5,497.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="482.0" width="340.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="494.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">7: assertHierarchyDeltaWithinOperatorCeiling(actor, ...)</text>
+<line x1="307.0" y1="546.0" x2="1248.0" y2="546.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="1248.0,546.0 1238.5,550.5 1238.5,541.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="526.0" width="384.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="538.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">8: assertAllEnabledSystemsCompliant(snapshot, candidateAdj)</text>
+<line x1="307.0" y1="588.0" x2="788.0" y2="588.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="788.0,588.0 778.5,592.5 778.5,583.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="568.0" width="287.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="580.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">9: saveAndFlush(new RoleHierarchyEntity(s, j))</text>
+<line x1="307.0" y1="626.0" x2="548.0" y2="626.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="548.0,626.0 538.5,630.5 538.5,621.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="606.0" width="450.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="618.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">10: bumped = bumpAffectedRoleClosureVersions(seniorId, candidateAdj)</text>
+<line x1="307.0" y1="664.0" x2="1478.0" y2="664.0" stroke="#0F172A" stroke-width="1.85"/>
+<polygon points="1478.0,664.0 1468.5,668.5 1468.5,659.5" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<rect x="312.0" y="644.0" width="320.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="315.0" y="656.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">11: recordMutation(edgeId, summary, before, after)</text>
+<line x1="293.0" y1="740.0" x2="97.0" y2="740.0" stroke="#B91C1C" stroke-width="1.75" stroke-dasharray="6,4"/>
+<line x1="105.4" y1="735.6" x2="97.0" y2="740.0" stroke="#B91C1C" stroke-width="1.9"/>
+<line x1="105.4" y1="744.4" x2="97.0" y2="740.0" stroke="#B91C1C" stroke-width="1.9"/>
+<rect x="62.0" y="720.0" width="266.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="195.0" y="732.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#B91C1C" text-anchor="middle">throw BusinessException(409 ROLE_CYCLE)</text>
 </svg>

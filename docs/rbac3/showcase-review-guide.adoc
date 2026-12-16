@@ -5,8 +5,8 @@
 :sectnums:
 :icons: font
 :source-highlighter: highlight.js
-:revnumber: v2.4
-:revdate: 2026-12-15
+:revnumber: v2.5
+:revdate: 2026-12-16
 
 == 交付定位与审查范围总览
 
@@ -34,27 +34,41 @@
 
 |双链路共用 API 与协议层
 |`rbac-web/src/api/rbac3.ts`
-|严格区分内部管理端 `/api/v1/*`（解包 `{ data, traceId }`、收发 `ETag` 与 `If-Match` 头）与外部接入端 `/auth/*`（顶层无包裹 JSON）；拦截 `403 SESSION_ROLE_CONFLICT` 自动广播在线自救事件；内置最小化 JWT Payload 解码器与 UTF-8 72 字节精确计数器。
+|严格区分内部管理端 `/api/v1/*`（解包 `{ data, traceId }`、收发 `ETag` 与 `If-Match` 头）与外部接入端 `/auth/*`（顶层无包裹 JSON）；统一维护单点令牌存储 `rbac3.access_token`；拦截 `401` 自动跳转登录并拦截 `403 SESSION_ROLE_CONFLICT` 自动广播在线自救事件；内置最小化 JWT Payload 解码器与 UTF-8 72 字节精确计数器。
 
-|统一导航外壳与视觉规范
-|`rbac-web/src/components/Rbac3Shell.vue`
-|复用全站 `.shell` / `.sidebar` / `.topbar` / `PageHeader` / `Notice` 视觉体系，提供侧边分组导航、面包屑、当前会话身份与请求 `TraceId` 状态栏。
+|独立登录守卫、会话 Store 与统一外壳
+|`rbac-web/src/router/index.ts` +
+`rbac-web/src/stores/auth.ts` +
+`rbac-web/src/layouts/AppLayout.vue` +
+`rbac-web/src/views/LoginView.vue` +
+`rbac-web/src/views/ForcePasswordChangeView.vue`
+|未认证访问统一拦截至独立 `/login` 并安全保留站内 `redirect` 深链，首次登录强制锁定 `/change-password`；顶栏右侧个人下拉集成 `个人档案`（`/me`）、`切换当前会话激活角色` 与 `退出登录`；侧栏按有效菜单权限渲染 `用户与部门`、`角色与授权`、`应用与资源`、`审计与排查` 四组 12 视图。
 
-|角色继承与约束工作台
-|`rbac-web/src/views/Rbac3HierarchyConstraintView.vue`
-|① 全局角色继承边独立添加与移除（零控制耦合）；② 多系统 UI 树赋权（`DIRECTORY` 节点禁选、展示菱形多路径溯源、处理 `412 PRECONDITION_FAILED` 一键重载新 `ETag`、实时展示自动推导接口码）；③ 6 类系统开关与全部 11 种 `scope` 约束创建/启停/停用后删除；④ 无权限写按钮禁用并带中文操作权限悬停提示（`缺少「…」操作权限`）。
+|树形角色授权、继承图、约束与资源目录工作台
+|`rbac-web/src/views/RoleGrantsView.vue` +
+`rbac-web/src/views/HierarchyView.vue` +
+`rbac-web/src/views/ConstraintsView.vue` +
+`rbac-web/src/views/ResourcesDirectoryView.vue`
+|① 可折叠 `LOGIN -> 目录 -> 菜单 -> 按钮` 权限树（`DIRECTORY` 节点不渲染勾选框，支持保留上级路径搜索、父链补齐建议、保存前差异预览与 `412` 保留草稿一键重载最新 `ETag`）；② 右侧区分 `状态：有效` 与 `状态：已断开（含停用节点原因）` 的多继承路径卡片与可折叠推导接口；③ 统一接口登记绑定与清单差异预览同步；④ `v-perm` 指令提供无障碍可聚焦中文禁用原因（`缺少「…」操作权限`）。
 
-|会话鉴权与运行日志工作台
-|`rbac-web/src/views/Rbac3SessionAuthzView.vue`
-|① 多系统统一登录、最小化 JWT Payload 实时审阅（核验不含 `roles`/`permissions`）、72 字节边界本人改密与退出；② `/auth/me`、`/auth/api-permissions/{operationId}` 回显核验、启用部门目录与 `AES-256-GCM` 解密成员检索；③ `Spring Data MongoDB` 四层耗时日志（`OPERATION`）与安全篡改告警日志（`SECURITY`）检索台。
+|用户部门、接入系统、鉴权排查与日志中心视图
+|`rbac-web/src/views/UsersView.vue` +
+`DepartmentsView.vue` +
+`SystemsView.vue` +
+`AuthorizationView.vue` +
+`AuditView.vue` +
+`SystemLogsView.vue`
+|覆盖单根部门树与角色准入白名单预览、加密用户档案与成套直接角色替换、业务系统与六类约束开关、选择器式五步鉴权排查、集中业务审计与 `Spring Data MongoDB` 运行/安全日志检索。
 
 |动态会话冲突在线自救弹窗
 |`rbac-web/src/components/SessionConflictRecoveryModal.vue`
-|监听任意受保护接口返回的 `403 SESSION_ROLE_CONFLICT` 自动弹出，展示中文违规原因与当前系统生效的 `DSD` / `DYNAMIC_CO` / `SESSION_ROLE_COUNT` 规则，勾选合法直接指派角色子集调用 `PUT /auth/session/active-roles` 在线恢复（无需重签发 JWT）。
+|监听任意受保护接口返回的 `403 SESSION_ROLE_CONFLICT`（或顶栏主动触发）弹出，区分可勾选直接指派角色与只读 `继承获得` 角色，支持清空角色风险提示及 `409 VERSION_CONFLICT` 保留草稿自动刷新版本重试。
 
-|前端自动化测试
-|`rbac-web/tests/rbac3-chains.spec.ts`
-|覆盖菱形双路径渲染、无权限按钮中文提示、`If-Match` `412` 冲突重载、`403 SESSION_ROLE_CONFLICT` 自救弹窗、`operationId` 原样回显、72 字节改密拦截及 MongoDB 日志渲染。
+|前端自动化测试套件
+|`rbac-web/tests/auth-router-guard.spec.ts` +
+`rbac-web/tests/permission-tree-and-grants.spec.ts` +
+`rbac-web/tests/api-client-and-session-recovery.spec.ts`
+|完整覆盖独立 `/login` 与强制改密守卫、深链恢复与无权限 `/403`、`v-perm` 中文禁用提示、`DIRECTORY` 禁选、有效/断开双继承路径、`If-Match` `412` 保留草稿重载、`403 SESSION_ROLE_CONFLICT` 与 `409` 会话角色自救及双平面 9 路由精确分流。
 |===
 
 === 2. 共享 API 入口、公共入站契约与业务策略裁决层（`rbac-center`）
@@ -63,9 +77,10 @@
 |===
 |模块职责 |源码路径 |核心审查要点
 
-|角色与约束共享 MVC Controller 与协议异常映射
+|角色与约束共享 MVC Controller、管理治理 Controller 与协议异常映射
 |`com.xmu.rbac3.api.role.RoleHierarchyGrantController` +
 `com.xmu.rbac3.api.constraint.ConstraintRuleController` +
+`com.xmu.rbac3.api.governance.AdminGovernanceController` +
 `com.xmu.rbac3.api.common.AdminApiExceptionAdvice` +
 `com.xmu.rbac3.api.common.HttpErrorStatusMapper`
 |仅依赖 `service.port.*` 入站接口；请求 DTO 采用强类型枚举 `ConstraintTargetStatus` 与编译期 `@CopyTo` + `CloneFactory.copy`；管理端异常处理器按 `assignableTypes` 独立输出 `AdminEnvelope`，通过穷尽 `switch` 将无传输耦合的 `BusinessErrorCode` 映射为 HTTP 状态码。
@@ -211,8 +226,9 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 $env:RBAC_API = "http://localhost:8081"
 $env:RBAC_REACTIVE_API = "http://localhost:8082"
 npm --prefix D:\Scripts\OOAD\rbac-web run dev
-# 角色继承与约束工作台：http://localhost:5173/rbac3/hierarchy-constraints
-# 会话鉴权与运行日志工作台：http://localhost:5173/rbac3/session-authz
+# 登录入口：http://localhost:5173/login
+# 角色与树形授权：http://localhost:5173/roles
+# 权限目录与清单同步：http://localhost:5173/resources
 # 预置演示账号（默认密码均为 Rbac3@2026）：
 #   - admin（超级管理员，全量按钮权限与 MongoDB 日志查询权限）
 #   - T1001（张院长，跨系统菱形继承顶点角色，在 rbac-center 拥有只读查看权限以演示按钮级中文禁用提示）

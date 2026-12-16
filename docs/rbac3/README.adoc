@@ -6,7 +6,7 @@
 :sectnums:
 :icons: font
 
-更新日期：2026-12-15（按 `course-project-mgt` 文档规范完成需求/领域模型/概要设计/详细设计分离，修复全部公式字符渲染问题，配套代码锚定 SVG+PNG 设计图集） · 厦门大学面向对象分析与设计课程设计（3-1 组）
+更新日期：2026-12-16（按软件工程阶段规范在概要设计确立 `M1`～`M7` 七大均衡功能模块与构件导引图，在详细设计落实“先类定义再类协作图、子模块输入输出清单、伪代码流程与顺序图排列逻辑说明”，并升级全套大字号带图例高清 SVG+PNG 设计图集） · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
 == 核心文档套件总览
 
@@ -23,12 +23,12 @@
 |**概念领域模型与状态机说明**：对标 `course-project-mgt/docs/domain-model.md`，定义 RBAC0/1/2 核心领域概念、关联多重性、DDD 纯聚合与 FullPower 满血聚合边界、双维度六类（11 种作用域）约束矩阵及真实生命周期状态机（配 `diagrams/domain-model-rbac3.*`、`diagrams/state-machines-rbac3.*`）。
 
 |link:overview-design.adoc[overview-design.adoc]
-|v3.0（2026-12-15）
-|**概要设计说明书**：聚焦六边形总体架构、四维设计范式（`structured` / `ddd` / `fullpower` / `fullpower WebFlux+R2DBC`）对比、真实 `com.xmu.rbac3` 包结构与 ArchUnit 红线、内外双层 HTTP 契约与课程项目管理系统集成架构、多存储与三级并发/增量缓存总体策略（配 `diagrams/package-architecture-rbac3.*`）。
+|v3.1（2026-12-16）
+|**概要设计说明书**：确立六边形总体架构、四维设计范式（`structured` / `ddd` / `fullpower` / `fullpower WebFlux+R2DBC`）对比、**`M1`～`M7` 七大粒度均衡的一级功能模块划分与构件协作导引图**（配 `diagrams/package-architecture-rbac3.*`、`diagrams/module-component-rbac3.*`）、内外双层 HTTP 契约与课程中心集成架构、多存储与并发缓存策略及任务化管理前端架构。
 
 |link:detailed-design.adoc[detailed-design.adoc]
-|v1.0（2026-12-15）
-|**详细设计说明书**：100% 锚定 `rbac-center` 真实 Java 类与方法签名，涵盖 `Spring Security` 粗粒度守门与 `Service/Domain` 细粒度鉴权分工、OCP 多态 `ConstraintEvaluatorRegistry` 类图、三范式角色继承类图与顺序图、9 项高频只读 API 函数式响应式（WebFlux + R2DBC）详细机制及课程系统幂等审计联调顺序图。
+|v2.0（2026-12-16）
+|**详细设计说明书**：严格承接概要设计 `M1`～`M7` 七大功能模块，按“参与类职责表在前、类协作图在后、子模块输入输出与错误码清单、核心处理伪代码、性能并发容错策略、顺序图设图目的与排列逻辑说明”规范完整锚定 `rbac-center` 真实 Java 源码。
 
 |link:database-rbac3-final.adoc[database-rbac3-final.adoc]
 |v2.1（2026-12-15）
@@ -47,12 +47,12 @@
 |**唯一 HTTP 接口契约事实来源**：完整覆盖外部接入契约 `/auth/*`（字节级兼容 `course-project-management`）与内部管理后台契约 `/api/v1/*`。
 
 |link:showcase-review-guide.adoc[showcase-review-guide.adoc]
-|v2.4（2026-12-15）
-|**双代表全栈链路与课程集成代码走查指南**：面向代码走查与答辩演示的逐文件导航、三范式对照表及本地一键回归与双平面联调命令。
+|v2.5（2026-12-16）
+|**双代表全栈链路与课程集成代码走查指南**：面向代码走查与答辩演示的逐文件导航（含重构后的任务化四组管理前端与树形授权目录）、三范式对照表及本地一键回归与双平面联调命令。
 
 |link:diagrams/[diagrams/]
-|SVG + PNG
-|**代码锚定设计图集**：由 `tools/render-rbac3-design.py` 自动校验符号、检测防重叠防穿框并生成全套高清 `.svg` 与 `.png`。
+|15 套 SVG + PNG
+|**代码锚定高可读性设计图集**：由 `tools/render-rbac3-design.py` 自动校验符号、增强字号对比度与标准 UML 图例、检测防重叠防穿框并生成全套高清 `.svg` 与 `.png`。
 |===
 
 == 固定需求编号清单（共 36 项：30 项功能需求 + 6 项非功能需求）

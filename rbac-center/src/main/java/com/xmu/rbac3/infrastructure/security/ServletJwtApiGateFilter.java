@@ -355,6 +355,9 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
         if ("GET".equalsIgnoreCase(method) && pathMatcher.match("/auth/permissions/{permission}", path)) {
             return true;
         }
+        if ("GET".equalsIgnoreCase(method) && "/api/v1/session/profile".equals(path)) {
+            return true;
+        }
         return ("GET".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))
                 && "/auth/session/active-roles".equals(path);
     }

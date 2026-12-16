@@ -260,4 +260,26 @@ public class HmacIntegrityPersistenceSupport {
                 user.getPiiKeyVersion());
         return no == null ? user.getUsername() : no;
     }
+
+    /**
+     * 解密用户实体中的加密手机号（{@code phone}）字段并执行中间四位掩码脱敏。
+     *
+     * <p>职责：面向管理工作台与个人档案展示统一输出脱敏手机号，杜绝管理接口返回完整明文手机号。
+     * <p>GRASP：间接（Indirection）与信息专家（Information Expert）。
+     *
+     * @param user 已通过行级 HMAC 验签的用户实体
+     * @return 脱敏后的手机号；若未登记手机号则返回空字符串
+     */
+    public String decryptMaskedUserPhone(UserEntity user) {
+        if (user.getPhoneCiphertext() == null || user.getPhoneCiphertext().isBlank()) {
+            return "";
+        }
+        String rawPhone = fieldEncryptionPort.decryptUserPii(
+                user.getSubject(),
+                "phone",
+                user.getPhoneCiphertext(),
+                user.getPhoneNonce(),
+                user.getPiiKeyVersion());
+        return rawPhone == null ? "" : fieldEncryptionPort.maskPhone(rawPhone);
+    }
 }

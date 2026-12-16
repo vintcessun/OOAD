@@ -91,6 +91,14 @@ public final class SystemOrgUserJpaRepositories {
 
         /** 查询指定部门允许指派的全部角色关联记录。 */
         List<DepartmentAllowedRoleEntity> findByDepartmentId(long departmentId);
+
+        /** 判断指定角色是否被任一部门角色准入白名单引用。 */
+        boolean existsByRoleId(long roleId);
+
+        /** 清空指定部门原有的全部准入角色白名单记录。 */
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("delete from DepartmentAllowedRoleEntity a where a.departmentId = :departmentId")
+        int deleteByDepartmentId(@Param("departmentId") long departmentId);
     }
 
     /**
@@ -114,6 +122,12 @@ public final class SystemOrgUserJpaRepositories {
 
         /** 查询全部不等于排除状态（如非 {@code DELETED}）的用户列表。 */
         List<UserEntity> findByStatusNot(String excludedStatus);
+
+        /** 按归属部门查询不等于排除状态的用户列表。 */
+        List<UserEntity> findByDepartmentIdAndStatusNot(long departmentId, String excludedStatus);
+
+        /** 判断指定部门下是否存在任何现存或历史逻辑删除的用户记录。 */
+        boolean existsByDepartmentId(long departmentId);
     }
 
     /**
@@ -126,6 +140,19 @@ public final class SystemOrgUserJpaRepositories {
 
         /** 查询直接持有一组角色中任意角色的用户关系记录。 */
         List<UserRoleEntity> findByRoleIdIn(Collection<Long> roleIds);
+
+        /** 判断指定角色是否被任一用户直接持有。 */
+        boolean existsByRoleId(long roleId);
+
+        /** 清空指定用户原有的全部直接角色指派记录。 */
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("delete from UserRoleEntity ur where ur.userId = :userId")
+        int deleteByUserId(@Param("userId") long userId);
+
+        /** 移除指定用户的单条直接角色指派记录。 */
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("delete from UserRoleEntity ur where ur.userId = :userId and ur.roleId = :roleId")
+        int deleteByUserIdAndRoleId(@Param("userId") long userId, @Param("roleId") long roleId);
     }
 
     /**

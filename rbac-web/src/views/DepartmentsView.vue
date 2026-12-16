@@ -1,153 +1,433 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { NButton, NTree } from 'naive-ui'
-import { get, post, patch, del, put } from '@/api'
-import type { DepartmentVO, HierarchyVO, RoleVO } from '@/api/types'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { NButton, NModal, NTag } from 'naive-ui'
+import {
+  formatApiError,
+  rbac3AdminApi,
+  rbac3Chain1Api,
+  type DepartmentAllowedRolesPreviewVO,
+  type DepartmentTreeNodeVO,
+  type RoleNodeVO,
+} from '@/api/rbac3'
+import ConfirmAction from '@/components/ConfirmAction.vue'
+import Notice from '@/components/Notice.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ReadState from '@/components/ReadState.vue'
-import RecordForm from '@/components/RecordForm.vue'
-import ConfirmAction from '@/components/ConfirmAction.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import TechText from '@/components/TechText.vue'
-import WorkspaceFeedback from '@/components/WorkspaceFeedback.vue'
-import { departmentOptions, flatten, sameIds, text, useRead, useWorkspace } from './workspace'
+import { useAuthStore } from '@/stores/auth'
 
-const tree = useRead<DepartmentVO[]>(() => [])
-const approved = useRead<RoleVO[]>(() => [])
-const catalog = useRead<RoleVO[]>(() => [])
-const currentId = ref<number | null>(null), pattern = ref(''), roleSearch = ref('')
-const draft = ref<number[]>([])
-const all = computed(() => flatten(tree.data.value))
-const current = computed(() => all.value.find(dept => dept.id === currentId.value))
-const baseline = computed(() => approved.data.value.map(role => role.id))
-const selected = computed(() => new Set(draft.value))
-const dirty = computed(() => !sameIds(baseline.value, draft.value))
-const candidates = computed(() => [...new Map([...catalog.data.value, ...approved.data.value].map(role => [role.id, role])).values()]
-  .filter(role => (role.name + ' ' + role.code).toLowerCase().includes(roleSearch.value.trim().toLowerCase())))
-const { auth, form, confirmation, error, message, stale, busy, allowed, confirm, mutate, refresh, reset } = useWorkspace(reload, () => `${currentId.value}:${auth.targetSystem}`)
-const treeOptions = computed(() => departmentOptions(tree.data.value))
-const parentOptions = computed(() => departmentOptions(tree.data.value, true))
-const cannotDisable = computed(() => {
-  const department = current.value
-  if (department?.status !== 'ENABLED') return undefined
-  if (department.parentId === null) return '根部门必须保持启用。'
-  if (department.children?.length) return '该部门仍有子部门，无法停用。'
-  return undefined
-})
-function loadTree() {
-  return tree.read(() => get<DepartmentVO[]>('/departments/tree'))
+const auth = useAuthStore()
+
+const loading = ref(false)
+const error = ref('')
+const feedback = ref('')
+
+const departments = ref<DepartmentTreeNodeVO[]>([])
+const roles = ref<RoleNodeVO[]>([])
+const selectedDeptId = ref<number>(0)
+const draftAllowedRoleIds = ref<Set<number>>(new Set())
+
+const showDeptModal = ref(false)
+const editingDept = ref<DepartmentTreeNodeVO | null>(null)
+const deptBusy = ref(false)
+const deptModalError = ref('')
+const deptForm = reactive({ parentId: 0, code: '', name: '' })
+
+const showAllowedPreviewModal = ref(false)
+const previewData = ref<DepartmentAllowedRolesPreviewVO | null>(null)
+const allowedBusy = ref(false)
+const allowedError = ref('')
+
+const confirmDialog = ref<{
+  title: string
+  description: string
+  confirmText?: string
+  danger?: boolean
+  submit: () => Promise<void>
+} | null>(null)
+
+const selectedDept = computed(
+  () => departments.value.find(d => d.id === selectedDeptId.value) ?? departments.value[0] ?? null,
+)
+
+function deptDepth(path: string): number {
+  return Math.max(0, path.split('/').filter(Boolean).length - 1)
 }
-async function loadEligibility() {
-  const id = currentId.value, system = auth.targetSystem
-  if (id === null) return true
-  const results = await Promise.all([
-    approved.read(() => get<RoleVO[]>(`/departments/${id}/assignable-roles`, { systemCode: system })),
-    catalog.read(async () => (await get<HierarchyVO>(`/systems/${encodeURIComponent(system)}/role-hierarchy`)).roles),
-  ])
-  if (results[0] && id === currentId.value && system === auth.targetSystem) draft.value = [...baseline.value]
-  return results.every(Boolean)
+
+function selectDept(dept: DepartmentTreeNodeVO) {
+  selectedDeptId.value = dept.id
+  draftAllowedRoleIds.value = new Set(dept.allowedRoles.map(r => r.id))
 }
-async function reload() {
-  const loaded = await loadTree()
-  if (loaded && !current.value) {
-    currentId.value = tree.data.value[0]?.id ?? null
-    return true
+
+async function loadTreeAndRoles() {
+  loading.value = true
+  error.value = ''
+  try {
+    const [deptResp, hierResp] = await Promise.all([
+      rbac3AdminApi.getDepartmentTree(),
+      rbac3Chain1Api.getGlobalRoleHierarchy(),
+    ])
+    departments.value = deptResp.data
+    roles.value = hierResp.data.roles
+    const current = deptResp.data.find(d => d.id === selectedDeptId.value) ?? deptResp.data[0]
+    if (current) selectDept(current)
+  } catch (cause) {
+    error.value = formatApiError(cause, '加载部门树与角色准入数据失败')
+  } finally {
+    loading.value = false
   }
-  return loaded && await loadEligibility()
 }
-function pick(keys: Array<string | number>) {
-  if (typeof keys[0] === 'number') currentId.value = keys[0]
+
+function toggleAllowedRole(roleId: number) {
+  const next = new Set(draftAllowedRoleIds.value)
+  if (next.has(roleId)) next.delete(roleId)
+  else next.add(roleId)
+  draftAllowedRoleIds.value = next
 }
-function toggle(id: number, checked: boolean) {
-  draft.value = checked ? [...draft.value, id] : draft.value.filter(value => value !== id)
-}
-function edit(department?: DepartmentVO) {
-  const parent = current.value?.status === 'ENABLED' ? current.value : undefined
-  form.value = {
-    title: department ? '编辑部门' : '创建部门',
-    initial: department ? { name: department.name } : parent ? { parentId: parent.id } : undefined,
-    fields: department ? [text('name', '部门名称')] : [
-      text('code', '部门编码'), text('name', '部门名称'),
-      { key: 'parentId', label: '上级部门', type: 'tree', required: true, tree: parentOptions.value },
-    ],
-    submit: data => mutate(() => department ? patch(`/departments/${department.id}`, data) : post('/departments', data)),
+
+async function openAllowedRolesPreview() {
+  if (!selectedDept.value || allowedBusy.value) return
+  allowedBusy.value = true
+  allowedError.value = ''
+  try {
+    const resp = await rbac3AdminApi.previewDepartmentAllowedRoles(
+      selectedDept.value.id,
+      [...draftAllowedRoleIds.value],
+    )
+    previewData.value = resp.data
+    showAllowedPreviewModal.value = true
+  } catch (cause) {
+    error.value = formatApiError(cause, '预览部门准入变更影响失败')
+  } finally {
+    allowedBusy.value = false
   }
 }
-function changeStatus(department: DepartmentVO) {
-  const enable = department.status === 'DISABLED'
-  confirm(enable ? '启用部门' : '停用部门', enable
-    ? `启用「${department.name}」后，将恢复接纳新成员、新子部门和新增角色指派，并在课程目录中显示。`
-    : `停用「${department.name}」后，将暂停接纳新成员、新子部门和新增角色指派，并从课程目录隐藏。已有成员的账号状态和角色指派会保留。`,
-    () => put<DepartmentVO>(`/departments/${department.id}/status`, { status: enable ? 'ENABLED' : 'DISABLED' }))
+
+async function commitAllowedRoles() {
+  if (!selectedDept.value || allowedBusy.value) return
+  allowedBusy.value = true
+  allowedError.value = ''
+  try {
+    await rbac3AdminApi.replaceDepartmentAllowedRoles(selectedDept.value.id, [...draftAllowedRoleIds.value])
+    showAllowedPreviewModal.value = false
+    feedback.value = `已更新部门「${selectedDept.value.name}」的角色准入白名单并同步完成受影响成员角色回收`
+    await loadTreeAndRoles()
+  } catch (cause) {
+    allowedError.value = formatApiError(cause, '保存部门角色准入白名单失败')
+  } finally {
+    allowedBusy.value = false
+  }
 }
-function remove(department: DepartmentVO) {
-  confirm('删除部门', `将删除「${department.name}」。该部门仍有成员或子部门时，系统将拒绝删除。`, () => del(`/departments/${department.id}`))
+
+function openCreateChildModal(parent: DepartmentTreeNodeVO) {
+  editingDept.value = null
+  deptForm.parentId = parent.id
+  deptForm.code = `${parent.code}-`
+  deptForm.name = ''
+  deptModalError.value = ''
+  showDeptModal.value = true
 }
-function save() {
-  const id = currentId.value, system = auth.targetSystem, before = [...baseline.value], after = [...draft.value]
-  if (id === null || !dirty.value) return
-  const removed = approved.data.value.filter(role => !after.includes(role.id)).map(role => role.name)
-  confirm('保存部门准入', removed.length
-    ? `将取消「${current.value?.name}」对 ${removed.join('、')} 的准入，并回收该部门中相应的角色指派。`
-    : `将更新「${current.value?.name}」在当前系统的可指派角色。`, async () => {
-    const latest = await get<RoleVO[]>(`/departments/${id}/assignable-roles`)
-    if (id !== currentId.value || system !== auth.targetSystem) throw new Error('管理范围已切换，请重新确认。')
-    const latestForSystem = latest.filter(role => role.systemCode === system)
-    if (!sameIds(latestForSystem.map(role => role.id), before)) {
-      approved.data.value = latestForSystem
-      throw new Error('该部门的准入已更新。草稿仍保留，关闭确认框并核对后可重新保存。')
+
+function openRenameModal(dept: DepartmentTreeNodeVO) {
+  editingDept.value = dept
+  deptForm.parentId = dept.parentId ?? 0
+  deptForm.code = dept.code
+  deptForm.name = dept.name
+  deptModalError.value = ''
+  showDeptModal.value = true
+}
+
+async function submitDeptForm() {
+  if (deptBusy.value) return
+  deptBusy.value = true
+  deptModalError.value = ''
+  try {
+    if (editingDept.value) {
+      await rbac3AdminApi.updateDepartment(editingDept.value.id, {
+        name: deptForm.name.trim(),
+        version: editingDept.value.version,
+      })
+      feedback.value = `已更新部门名称为「${deptForm.name.trim()}」`
+    } else {
+      const created = await rbac3AdminApi.createDepartment({
+        parentId: deptForm.parentId,
+        code: deptForm.code.trim(),
+        name: deptForm.name.trim(),
+      })
+      selectedDeptId.value = created.data.id
+      feedback.value = `已新建子部门「${created.data.name}」`
     }
-    await put(`/departments/${id}/assignable-roles`, { roleIds: [...new Set([...latest.filter(role => role.systemCode !== system).map(role => role.id), ...after])] })
-  })
+    showDeptModal.value = false
+    await loadTreeAndRoles()
+  } catch (cause) {
+    deptModalError.value = formatApiError(cause)
+  } finally {
+    deptBusy.value = false
+  }
 }
-watch([currentId, () => auth.targetSystem], () => {
-  reset(); approved.reset(); catalog.reset()
-  draft.value = []; roleSearch.value = ''
-  void loadEligibility()
+
+function disableReasonForDept(dept: DepartmentTreeNodeVO): string | undefined {
+  if (!auth.has('DEPT_EDIT')) return auth.permDisabledReason('DEPT_EDIT')
+  if (!dept.withinOperatorScope) return '该部门超出当前管理员管辖范围'
+  if (dept.parentId === null) return '顶层根部门禁止停用'
+  if (dept.status === 'ENABLED' && dept.enabledChildCount > 0) {
+    return '仍存在启用中的下级子部门，请先自底向上停用下级叶部门'
+  }
+  return undefined
+}
+
+function deleteReasonForDept(dept: DepartmentTreeNodeVO): string | undefined {
+  if (!auth.has('DEPT_EDIT')) return auth.permDisabledReason('DEPT_EDIT')
+  if (!dept.withinOperatorScope) return '该部门超出当前管理员管辖范围'
+  if (dept.parentId === null) return '顶层根部门禁止删除'
+  if (dept.status !== 'DISABLED') return '请先停用该叶部门后再执行物理删除'
+  if (dept.childCount > 0) return '存在下级子部门，禁止删除'
+  if (dept.totalUserCount > 0) return '该部门存在在职或历史逻辑删除人员记录，禁止物理删除'
+  return undefined
+}
+
+function promptToggleDeptStatus(dept: DepartmentTreeNodeVO) {
+  const next = dept.status === 'ENABLED' ? 'DISABLED' : 'ENABLED'
+  confirmDialog.value = {
+    title: `${next === 'DISABLED' ? '停用叶部门' : '恢复启用部门'}「${dept.name}」`,
+    description:
+      next === 'DISABLED'
+        ? `停用叶部门「${dept.name}」后，外部业务系统选人目录将立即隐藏该部门，且禁止向该部门新建或调入用户。确定停用吗？`
+        : `确定恢复启用部门「${dept.name}」吗？`,
+    confirmText: next === 'DISABLED' ? '确认停用' : '确认启用',
+    danger: next === 'DISABLED',
+    submit: async () => {
+      await rbac3AdminApi.changeDepartmentStatus(dept.id, next, dept.version)
+      feedback.value = `已${next === 'DISABLED' ? '停用' : '启用'}部门「${dept.name}」`
+      await loadTreeAndRoles()
+    },
+  }
+}
+
+function promptDeleteDept(dept: DepartmentTreeNodeVO) {
+  confirmDialog.value = {
+    title: `物理删除空叶部门「${dept.name}」`,
+    description: `确定永久删除已停用且无任何人员记录的空叶部门「${dept.name} (${dept.code})」吗？`,
+    submit: async () => {
+      await rbac3AdminApi.deleteDepartment(dept.id)
+      feedback.value = `已删除空叶部门「${dept.name}」`
+      selectedDeptId.value = 0
+      await loadTreeAndRoles()
+    },
+  }
+}
+
+onMounted(() => {
+  void loadTreeAndRoles()
 })
-void reload()
 </script>
 
 <template>
-  <PageHeader title="部门准入" description="管理成员的唯一所属部门，以及各部门可以直接指派的角色。">
-    <template #actions><NButton v-if="allowed('createDepartment')" type="primary" :disabled="!parentOptions.length" @click="edit()">创建部门</NButton></template>
-  </PageHeader>
-  <WorkspaceFeedback :error="error" :message="message" :stale="stale" @retry="refresh" />
-  <div class="split-grid">
-    <section class="surface tree-pane">
-      <h2>组织结构</h2>
-      <input v-model="pattern" aria-label="搜索部门" placeholder="搜索部门名称" />
-      <ReadState :loading="tree.loading.value" :error="tree.error.value" :empty="!treeOptions.length" @retry="reload" />
-      <NTree v-if="treeOptions.length" :data="treeOptions" :pattern="pattern" :selected-keys="currentId ? [currentId] : []" selectable block-line default-expand-all @update:selected-keys="pick" />
-    </section>
-    <section v-if="current" class="surface padded">
-      <div class="section-heading department-heading">
-        <div><h2>{{ current.name }}</h2><TechText :value="current.code" /></div>
-        <div class="row-actions">
-          <StatusTag :value="current.status" />
-          <NButton v-if="allowed('updateDepartment')" size="small" @click="edit(current)">编辑</NButton>
-          <NButton v-if="allowed('setDepartmentStatus')" size="small" :disabled="busy || Boolean(cannotDisable)" :title="cannotDisable" @click="changeStatus(current)">{{ current.status === 'ENABLED' ? '停用部门' : '启用部门' }}</NButton>
-          <NButton v-if="allowed('deleteDepartment')" size="small" @click="remove(current)">删除</NButton>
+  <div>
+    <PageHeader
+      title="部门与角色准入"
+      description="维护单根组织部门树、叶部门启停/空叶清理，以及各部门允许直接指派给成员的角色白名单。"
+    />
+
+    <Notice v-if="feedback" type="success">{{ feedback }}</Notice>
+    <ReadState v-if="loading && departments.length === 0" :loading="true" />
+    <Notice v-if="error" type="error" urgent>{{ error }}</Notice>
+
+    <div v-if="departments.length > 0" class="split-grid">
+      <!-- 左侧单根部门树 -->
+      <aside class="surface padded" aria-label="组织部门树">
+        <h2 style="margin-bottom: 10px">组织架构树（{{ departments.length }}）</h2>
+        <ul class="dept-tree-nav">
+          <li v-for="dept in departments" :key="dept.id">
+            <button
+              type="button"
+              class="dept-nav-btn"
+              :class="{ 'is-active': selectedDept?.id === dept.id }"
+              :style="{ paddingLeft: `${10 + deptDepth(dept.path) * 18}px` }"
+              @click="selectDept(dept)"
+            >
+              <span>
+                <strong>{{ dept.name }}</strong>
+                <small class="muted" style="margin-left: 6px">{{ dept.code }}</small>
+              </span>
+              <span>
+                <StatusTag :value="dept.status" />
+              </span>
+            </button>
+          </li>
+        </ul>
+      </aside>
+
+      <!-- 右侧部门治理与角色准入白名单 -->
+      <section v-if="selectedDept" class="surface padded">
+        <div class="section-heading" style="padding-top: 0">
+          <div>
+            <h2>{{ selectedDept.name }}</h2>
+            <TechText :value="`编码 ${selectedDept.code} · 路径 ${selectedDept.path}`" />
+          </div>
+          <div class="row-actions" style="flex-wrap: wrap">
+            <span v-perm="'DEPT_EDIT'">
+              <NButton
+                size="small"
+                type="primary"
+                :disabled="!selectedDept.withinOperatorScope || selectedDept.status !== 'ENABLED' || !auth.has('DEPT_EDIT')"
+                :title="selectedDept.status !== 'ENABLED' ? '已停用部门下禁止新建子部门' : auth.permDisabledReason('DEPT_EDIT')"
+                @click="openCreateChildModal(selectedDept)"
+              >
+                新建下级子部门
+              </NButton>
+            </span>
+            <span v-perm="'DEPT_EDIT'">
+              <NButton
+                size="small"
+                :disabled="!selectedDept.withinOperatorScope || !auth.has('DEPT_EDIT')"
+                @click="openRenameModal(selectedDept)"
+              >
+                重命名
+              </NButton>
+            </span>
+            <span v-perm="'DEPT_EDIT'">
+              <NButton
+                size="small"
+                :disabled="Boolean(disableReasonForDept(selectedDept))"
+                :title="disableReasonForDept(selectedDept)"
+                @click="promptToggleDeptStatus(selectedDept)"
+              >
+                {{ selectedDept.status === 'ENABLED' ? '停用叶部门' : '恢复启用' }}
+              </NButton>
+            </span>
+            <span v-perm="'DEPT_EDIT'">
+              <NButton
+                size="small"
+                type="error"
+                :disabled="Boolean(deleteReasonForDept(selectedDept))"
+                :title="deleteReasonForDept(selectedDept)"
+                @click="promptDeleteDept(selectedDept)"
+              >
+                删除空叶部门
+              </NButton>
+            </span>
+          </div>
+        </div>
+
+        <dl class="description-grid">
+          <div><dt>当前状态</dt><dd><StatusTag :value="selectedDept.status" /></dd></div>
+          <div><dt>直接下级部门数</dt><dd>{{ selectedDept.childCount }}（其中启用 {{ selectedDept.enabledChildCount }}）</dd></div>
+          <div><dt>在职活跃成员数</dt><dd>{{ selectedDept.activeUserCount }} 人（含历史记录共 {{ selectedDept.totalUserCount }} 人）</dd></div>
+          <div><dt>管理范围</dt><dd>{{ selectedDept.withinOperatorScope ? '在当前会话管辖子树内' : '只读（上级或其他分支）' }}</dd></div>
+        </dl>
+
+        <section class="subsection">
+          <div class="section-heading">
+            <div>
+              <h3>本部门允许指派的角色白名单（已选 {{ draftAllowedRoleIds.size }} 个）</h3>
+              <p class="help-text">
+                非超级管理员仅能向本部门成员指派列入此白名单的角色；移出白名单的角色在保存时将联动回收本部门成员身上的对应直接指派。
+              </p>
+            </div>
+            <span v-perm="'DEPT_EDIT'">
+              <NButton
+                type="primary"
+                :loading="allowedBusy"
+                :disabled="allowedBusy || !selectedDept.withinOperatorScope || !auth.has('DEPT_EDIT')"
+                data-testid="btn-preview-dept-roles"
+                @click="openAllowedRolesPreview"
+              >
+                预览影响并保存白名单
+              </NButton>
+            </span>
+          </div>
+
+          <div class="role-whitelist-grid">
+            <label
+              v-for="role in roles"
+              :key="role.id"
+              class="role-card"
+              :class="{ 'is-checked': draftAllowedRoleIds.has(role.id) }"
+            >
+              <input
+                type="checkbox"
+                :checked="draftAllowedRoleIds.has(role.id)"
+                :disabled="!selectedDept.withinOperatorScope || !auth.has('DEPT_EDIT')"
+                @change="toggleAllowedRole(role.id)"
+              />
+              <span class="role-meta">
+                <span>
+                  <strong>{{ role.name }}</strong>
+                  <code style="margin-left: 6px">{{ role.code }}</code>
+                </span>
+                <StatusTag :value="role.status" />
+              </span>
+            </label>
+          </div>
+        </section>
+      </section>
+    </div>
+
+    <!-- 新建/重命名部门弹窗 -->
+    <NModal
+      v-model:show="showDeptModal"
+      preset="card"
+      :title="editingDept ? `重命名部门「${editingDept.name}」` : '新建下级子部门'"
+      class="editor-modal"
+    >
+      <form class="record-form" @submit.prevent="submitDeptForm">
+        <div class="field">
+          <label for="dept-code">部门唯一编码</label>
+          <input id="dept-code" v-model="deptForm.code" :disabled="Boolean(editingDept)" required />
+        </div>
+        <div class="field">
+          <label for="dept-name">部门中文名称</label>
+          <input id="dept-name" v-model="deptForm.name" required />
+        </div>
+        <Notice v-if="deptModalError" type="error" urgent>{{ deptModalError }}</Notice>
+        <div class="dialog-actions">
+          <NButton :disabled="deptBusy" @click="showDeptModal = false">取消</NButton>
+          <NButton type="primary" attr-type="submit" :loading="deptBusy" :disabled="deptBusy">保存部门</NButton>
+        </div>
+      </form>
+    </NModal>
+
+    <!-- 部门角色白名单联动回收预览确认弹窗 -->
+    <NModal
+      v-model:show="showAllowedPreviewModal"
+      preset="card"
+      :title="`确认「${previewData?.departmentName ?? ''}」准入白名单变更`"
+      class="editor-modal"
+    >
+      <div v-if="previewData" class="record-form">
+        <div>
+          <p><strong>新增准入角色：</strong>{{ previewData.addedRoles.map(r => r.name).join('、') || '无' }}</p>
+          <p><strong>移出准入角色：</strong>{{ previewData.removedRoles.map(r => r.name).join('、') || '无' }}</p>
+        </div>
+
+        <Notice v-if="previewData.affectedMembers.length === 0" type="info">
+          本次白名单调整不会回收任何现有部门成员已持有的直接角色。
+        </Notice>
+        <Notice v-else type="warning" title="以下本部门成员将被联动回收移出白名单的直接角色">
+          <ul style="margin: 6px 0 0; padding-inline-start: 18px">
+            <li v-for="m in previewData.affectedMembers" :key="m.userId">
+              <strong>{{ m.name }} ({{ m.username }})</strong>：将回收 {{ m.revokedRoleCodes.join('、') }}
+            </li>
+          </ul>
+        </Notice>
+
+        <Notice v-if="allowedError" type="error" urgent>{{ allowedError }}</Notice>
+
+        <div class="dialog-actions">
+          <NButton :disabled="allowedBusy" @click="showAllowedPreviewModal = false">取消</NButton>
+          <NButton type="primary" :loading="allowedBusy" :disabled="allowedBusy" @click="commitAllowedRoles">
+            确认更新准入白名单
+          </NButton>
         </div>
       </div>
-      <dl class="description-grid"><div><dt>上级部门</dt><dd>{{ all.find(department => department.id === current?.parentId)?.name ?? '根部门' }}</dd></div><div><dt>部门路径</dt><dd><code>{{ current.path }}</code></dd></div></dl>
-      <div class="section-heading subsection"><h3>可指派角色</h3><TechText :value="auth.targetSystem" /></div>
-      <p class="help-text">准入限制直接指派。角色自身的权限和继承关系在角色管理中维护。</p>
-      <ReadState :loading="approved.loading.value || catalog.loading.value" :error="approved.error.value || catalog.error.value" :empty="!candidates.length && !roleSearch" description="当前系统暂无可配置角色" @retry="loadEligibility" />
-      <div v-if="catalog.data.value.length" class="section-heading"><input v-model="roleSearch" aria-label="搜索准入角色" placeholder="按名称或编码筛选" /></div>
-      <ReadState v-if="roleSearch && !candidates.length" empty description="无匹配角色" />
-      <div class="check-list"><label v-for="role in candidates" :key="role.id"><input type="checkbox" :checked="selected.has(role.id)" :disabled="!allowed('replaceDepartmentAssignableRoles') || Boolean(approved.error.value || catalog.error.value) || busy" @change="toggle(role.id, ($event.target as HTMLInputElement).checked)" /><span>{{ role.name }} <code>{{ role.code }}</code></span><StatusTag :value="role.status" /></label></div>
-      <div v-if="allowed('replaceDepartmentAssignableRoles')" class="section-heading subsection"><span class="muted">已选 {{ draft.length }} 项</span><div class="row-actions"><NButton v-if="dirty" @click="draft = [...baseline]">还原</NButton><NButton type="primary" :disabled="!dirty || busy || approved.loading.value || catalog.loading.value" @click="save">保存准入</NButton></div></div>
-    </section>
-    <section v-else class="surface padded"><ReadState empty description="选择一个部门查看详情与角色准入" /></section>
-  </div>
-  <RecordForm v-if="form" v-bind="form" @close="form = null" />
-  <ConfirmAction v-if="confirmation" v-bind="confirmation" @close="confirmation = null" />
-</template>
+    </NModal>
 
-<style scoped>
-.department-heading,
-.department-heading .row-actions {
-  flex-wrap: wrap;
-}
-</style>
+    <ConfirmAction
+      v-if="confirmDialog"
+      v-bind="confirmDialog"
+      @close="confirmDialog = null"
+    />
+  </div>
+</template>

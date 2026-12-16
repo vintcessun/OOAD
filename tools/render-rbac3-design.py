@@ -39,6 +39,7 @@ OUTPUT_DIR = REPO_ROOT / "docs" / "rbac3" / "diagrams"
 
 EXPECTED_DIAGRAMS = [
     "package-architecture-rbac3",
+    "module-component-rbac3",
     "domain-model-rbac3",
     "state-machines-rbac3",
     "class-ocp-constraint-engine",
@@ -92,6 +93,9 @@ CODE_ANCHORS: List[Tuple[str, Sequence[str]]] = [
     ("infrastructure/integration/CourseIntegrationProxyFilter.java", ["class CourseIntegrationProxyFilter", "doFilterInternal"]),
     ("service/port/log/AuditLogPort.java", ["interface AuditLogPort", "writeExternalAuditIdempotent", "queryAuditLogs"]),
     ("infrastructure/persistence/adapter/shared/TransactionalAuditPersistenceSupport.java", ["class TransactionalAuditPersistenceSupport", "writeExternalAuditIdempotent", "queryAuditLogs"]),
+    ("service/port/governance/AdminGovernanceUseCase.java", ["interface AdminGovernanceUseCase", "previewSystemManifest", "syncSystemManifest", "getRoleProvenanceDetails"]),
+    ("service/governance/AdminGovernanceService.java", ["class AdminGovernanceService", "previewSystemManifest", "syncSystemManifest", "replaceUserDirectRoles"]),
+    ("api/governance/AdminGovernanceController.java", ["class AdminGovernanceController", "getCurrentSessionProfile", "getSystemResourceCatalog"]),
 ]
 
 
@@ -123,9 +127,10 @@ FONT_CANDIDATES_BOLD = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
 FONT_CANDIDATES_MONO = [
-    r"C:\Windows\Fonts\consola.ttf",
     r"C:\Windows\Fonts\msyh.ttc",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    r"C:\Windows\Fonts\simhei.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 ]
 
 _FONT_CACHE: Dict[Tuple[str, int], object] = {}
@@ -301,7 +306,7 @@ class DualCanvas:
             self.rect(bx, y - 2, tw + 6, size + 5, fill=bg_halo, stroke="none", stroke_width=0, layer=layer)
         weight = "bold" if style == "bold" else "normal"
         fam = (
-            "'Consolas', 'Microsoft YaHei', monospace"
+            "'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif"
             if style == "mono"
             else "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif"
         )
@@ -313,33 +318,33 @@ class DualCanvas:
         )
         self._ops.append((layer, "text", (x, y, content, size, fill, style, anchor), {}))
 
-    # --- 标准 UML 箭头图元 ---
-    def arrow_open(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#334155", size: float = 9.0) -> None:
+    # --- 标准 UML 箭头图元（加粗高对比度，缩放至文档页宽依然清晰可辨） ---
+    def arrow_open(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#1E293B", size: float = 10.5) -> None:
         ang = math.atan2(y_tip - y_from, x_tip - x_from)
-        spread = 0.46
+        spread = 0.48
         x1 = x_tip - size * math.cos(ang - spread)
         y1 = y_tip - size * math.sin(ang - spread)
         x2 = x_tip - size * math.cos(ang + spread)
         y2 = y_tip - size * math.sin(ang + spread)
-        self.line(x1, y1, x_tip, y_tip, stroke=color, stroke_width=1.5, layer="over")
-        self.line(x2, y2, x_tip, y_tip, stroke=color, stroke_width=1.5, layer="over")
+        self.line(x1, y1, x_tip, y_tip, stroke=color, stroke_width=1.9, layer="over")
+        self.line(x2, y2, x_tip, y_tip, stroke=color, stroke_width=1.9, layer="over")
 
-    def arrow_filled(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#1E293B", size: float = 9.5) -> None:
+    def arrow_filled(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#0F172A", size: float = 11.0) -> None:
         ang = math.atan2(y_tip - y_from, x_tip - x_from)
-        spread = 0.42
+        spread = 0.44
         p1 = (x_tip, y_tip)
         p2 = (x_tip - size * math.cos(ang - spread), y_tip - size * math.sin(ang - spread))
         p3 = (x_tip - size * math.cos(ang + spread), y_tip - size * math.sin(ang + spread))
-        self.polygon([p1, p2, p3], fill=color, stroke=color, stroke_width=1.2, layer="over")
+        self.polygon([p1, p2, p3], fill=color, stroke=color, stroke_width=1.4, layer="over")
 
-    def arrow_hollow_triangle(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#334155", size: float = 12.5) -> Tuple[float, float]:
+    def arrow_hollow_triangle(self, x_from: float, y_from: float, x_tip: float, y_tip: float, color: str = "#1E293B", size: float = 14.0) -> Tuple[float, float]:
         """在接口边界绘制空心三角，并返回线段应在三角底边停止的坐标点，避免虚线穿入空心三角内部。"""
         ang = math.atan2(y_tip - y_from, x_tip - x_from)
-        spread = 0.46
+        spread = 0.48
         p1 = (x_tip, y_tip)
         p2 = (x_tip - size * math.cos(ang - spread), y_tip - size * math.sin(ang - spread))
         p3 = (x_tip - size * math.cos(ang + spread), y_tip - size * math.sin(ang + spread))
-        self.polygon([p1, p2, p3], fill="#FFFFFF", stroke=color, stroke_width=1.5, layer="over")
+        self.polygon([p1, p2, p3], fill="#FFFFFF", stroke=color, stroke_width=1.9, layer="over")
         base_mid = ((p2[0] + p3[0]) / 2.0, (p2[1] + p3[1]) / 2.0)
         return base_mid
 
@@ -543,21 +548,50 @@ class ClassDiagramBuilder:
         self.canvas = DualCanvas(width, height, bg="#FFFFFF")
         self.specs: Dict[str, UmlClassSpec] = {}
         self.boxes: Dict[str, BoxRect] = {}
-        self.canvas.text(28, 18, title, size=18, style="bold", fill="#0F172A")
-        self.canvas.text(28, 43, subtitle, size=12, style="regular", fill="#475569")
+        self.canvas.rect(0, 0, width, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
+        self.canvas.line(0, 68, width, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
+        self.canvas.text(28, 14, title, size=19, style="bold", fill="#0F172A")
+        self.canvas.text(28, 41, subtitle, size=12, style="regular", fill="#334155")
+        self._draw_uml_class_legend(width)
+
+    def _draw_uml_class_legend(self, width: int) -> None:
+        lx, ly, lw, lh = width - 434, 9, 410, 50
+        self.canvas.rect(lx, ly, lw, lh, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6, layer="main")
+        self.canvas.text(lx + 10, ly + 7, "UML图例", size=11, style="bold", fill="#0F172A")
+        # 实现 (虚线 + 空心三角)
+        stop = self.canvas.arrow_hollow_triangle(lx + 74, ly + 14, lx + 114, ly + 14, color="#1E293B", size=10.5)
+        self.canvas.line(lx + 74, ly + 14, stop[0], stop[1], stroke="#1E293B", stroke_width=1.7, dashed=True)
+        self.canvas.text(lx + 120, ly + 7, "实现接口", size=11, style="bold", fill="#1E293B")
+        # 关联 (实线 + 开放箭头)
+        self.canvas.line(lx + 188, ly + 14, lx + 228, ly + 14, stroke="#1E293B", stroke_width=1.8)
+        self.canvas.arrow_open(lx + 188, ly + 14, lx + 228, ly + 14, color="#1E293B", size=8.5)
+        self.canvas.text(lx + 234, ly + 7, "关联 (角色名/多重性)", size=11, style="bold", fill="#1E293B")
+        # 依赖 (虚线 + 开放箭头)
+        self.canvas.line(lx + 74, ly + 36, lx + 114, ly + 36, stroke="#334155", stroke_width=1.7, dashed=True)
+        self.canvas.arrow_open(lx + 74, ly + 36, lx + 114, ly + 36, color="#334155", size=8.5)
+        self.canvas.text(lx + 120, ly + 29, "依赖调用", size=11, style="bold", fill="#334155")
+        # 中心焦点类框
+        self.canvas.rect(lx + 190, ly + 29, 28, 14, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=2.5)
+        self.canvas.text(lx + 226, ly + 29, "核心焦点类 (加粗边框)", size=11, style="bold", fill="#1E3A8A")
 
     def add_class(self, spec: UmlClassSpec) -> BoxRect:
-        # 1. 严查多属性挤压在同一行（禁止 "- a, b"）与文本溢出
+        # 1. 严查多属性挤压在同一行（禁止 "- a, b"）并自适应放大可读字号（12px 优先，超长行回退 11px）
         for a in spec.attrs:
             if "," in a.split(":")[0]:
                 raise AssertionError(f"[{self.title}] 类 {spec.name} 属性区禁止同行罗列多个字段: {a}")
-            if estimate_text_width(a, 11, "mono") > spec.w - 20:
+            if estimate_text_width(a, 11, "mono") > spec.w - 18:
                 raise AssertionError(f"[{self.title}] 类 {spec.name} 属性文本超出框宽 ({spec.w}px): {a}")
         for m in spec.methods:
-            if estimate_text_width(m, 11, "mono") > spec.w - 20:
+            if estimate_text_width(m, 11, "mono") > spec.w - 18:
                 raise AssertionError(f"[{self.title}] 类 {spec.name} 方法签名超出框宽 ({spec.w}px): {m}")
-        if estimate_text_width(spec.name, 13, "bold") > spec.w - 18:
+        if estimate_text_width(spec.name, 13, "bold") > spec.w - 16:
             raise AssertionError(f"[{self.title}] 类名超出框宽 ({spec.w}px): {spec.name}")
+
+        all_members = list(spec.attrs) + list(spec.methods)
+        member_sz = 12 if all(estimate_text_width(t, 12, "mono") <= spec.w - 20 for t in all_members) else 11
+        name_sz = 15 if estimate_text_width(spec.name, 15, "bold") <= spec.w - 20 else (
+            14 if estimate_text_width(spec.name, 14, "bold") <= spec.w - 18 else 13
+        )
 
         header_h = 46.0 if spec.stereotype else 30.0
         attr_h = max(20.0, len(spec.attrs) * 17.0 + 10.0)
@@ -568,32 +602,34 @@ class ClassDiagramBuilder:
         self.specs[spec.id] = spec
         self.boxes[spec.id] = box
 
-        sw = 2.2 if spec.is_center_focus else 1.4
+        sw = 2.8 if spec.is_center_focus else 1.8
+        if not spec.dashed:
+            self.canvas.rect(box.x + 3, box.y + 3, box.w, box.h, fill="#E2E8F0", stroke="none", stroke_width=0, layer="under")
         self.canvas.rect(box.x, box.y, box.w, box.h, fill="#FFFFFF", stroke=spec.border, stroke_width=sw, dashed=spec.dashed)
         self.canvas.rect(box.x, box.y, box.w, header_h, fill=spec.header_fill, stroke=spec.border, stroke_width=sw, dashed=spec.dashed)
 
-        cy = box.y + 6
+        cy = box.y + 5
         if spec.stereotype:
-            self.canvas.text(box.cx, cy, spec.stereotype, size=11, style="regular", fill="#475569", anchor="middle")
+            self.canvas.text(box.cx, cy, spec.stereotype, size=11, style="bold", fill="#334155", anchor="middle")
             cy += 17
         else:
             cy += 2
-        self.canvas.text(box.cx, cy, spec.name, size=13, style="bold", fill="#0F172A", anchor="middle")
+        self.canvas.text(box.cx, cy, spec.name, size=name_sz, style="bold", fill="#0F172A", anchor="middle")
 
         # 分隔线 1 (属性区)
         y_attr = box.y + header_h
-        self.canvas.line(box.x, y_attr, box.x2, y_attr, stroke=spec.border, stroke_width=1.1)
-        ay = y_attr + 5
+        self.canvas.line(box.x, y_attr, box.x2, y_attr, stroke=spec.border, stroke_width=1.35)
+        ay = y_attr + 4
         for a in spec.attrs:
-            self.canvas.text(box.x + 10, ay, a, size=11, style="mono", fill="#1E293B")
+            self.canvas.text(box.x + 10, ay, a, size=member_sz, style="mono", fill="#0F172A")
             ay += 17
 
         # 分隔线 2 (操作区)
         y_meth = y_attr + attr_h
-        self.canvas.line(box.x, y_meth, box.x2, y_meth, stroke=spec.border, stroke_width=1.1)
-        my = y_meth + 5
+        self.canvas.line(box.x, y_meth, box.x2, y_meth, stroke=spec.border, stroke_width=1.35)
+        my = y_meth + 4
         for m in spec.methods:
-            self.canvas.text(box.x + 10, my, m, size=11, style="mono", fill="#0F172A")
+            self.canvas.text(box.x + 10, my, m, size=member_sz, style="mono", fill="#0F172A")
             my += 17
 
         return box
@@ -646,13 +682,13 @@ class ClassDiagramBuilder:
                 raise AssertionError(f"[{self.title}] realization 终点必须是 «interface»: {dst_id}")
             stop_pt = self.canvas.arrow_hollow_triangle(prev[0], prev[1], p_end[0], p_end[1], color=color)
             draw_pts = [*pts[:-1], stop_pt]
-            self.canvas.polyline(draw_pts, stroke=color, stroke_width=1.4, dashed=True)
+            self.canvas.polyline(draw_pts, stroke=color, stroke_width=1.85, dashed=True)
         elif kind == "dependency":
-            self.canvas.polyline(pts, stroke=color, stroke_width=1.35, dashed=True)
-            self.canvas.arrow_open(prev[0], prev[1], p_end[0], p_end[1], color=color, size=9.0)
+            self.canvas.polyline(pts, stroke=color, stroke_width=1.75, dashed=True)
+            self.canvas.arrow_open(prev[0], prev[1], p_end[0], p_end[1], color=color, size=10.5)
         elif kind == "association":
-            self.canvas.polyline(pts, stroke=color, stroke_width=1.45, dashed=False)
-            self.canvas.arrow_open(prev[0], prev[1], p_end[0], p_end[1], color=color, size=8.5)
+            self.canvas.polyline(pts, stroke=color, stroke_width=1.9, dashed=False)
+            self.canvas.arrow_open(prev[0], prev[1], p_end[0], p_end[1], color=color, size=10.0)
             self._place_association_labels(prev, p_end, dst_port[0], role_name, multiplicity, color)
         else:
             raise ValueError(f"Unknown relation kind: {kind}")
@@ -671,21 +707,21 @@ class ClassDiagramBuilder:
         is_horiz = abs(dx) >= abs(dy)
         if is_horiz:
             if dst_side == "left":
-                rx = end[0] - 8
+                rx = end[0] - 9
                 anchor = "end"
             else:
-                rx = end[0] + 8
+                rx = end[0] + 9
                 anchor = "start"
             # 水平线：role_name 在线上方，multiplicity 在线下方
-            self.canvas.text(rx, end[1] - 18, role_name, size=11, style="regular", fill=color, anchor=anchor, bg_halo="#FFFFFF")
+            self.canvas.text(rx, end[1] - 19, role_name, size=12, style="bold", fill="#0F172A", anchor=anchor, bg_halo="#FFFFFF")
             if multiplicity:
-                self.canvas.text(rx, end[1] + 5, multiplicity, size=11, style="mono", fill="#475569", anchor=anchor, bg_halo="#FFFFFF")
+                self.canvas.text(rx, end[1] + 5, multiplicity, size=11, style="bold", fill="#334155", anchor=anchor, bg_halo="#FFFFFF")
         else:
-            ry = end[1] - 20 if dst_side == "top" else end[1] + 7
+            ry = end[1] - 21 if dst_side == "top" else end[1] + 7
             # 垂直线：role_name 在线右侧，multiplicity 在线左侧
-            self.canvas.text(end[0] + 8, ry, role_name, size=11, style="regular", fill=color, anchor="start", bg_halo="#FFFFFF")
+            self.canvas.text(end[0] + 9, ry, role_name, size=12, style="bold", fill="#0F172A", anchor="start", bg_halo="#FFFFFF")
             if multiplicity:
-                self.canvas.text(end[0] - 8, ry, multiplicity, size=11, style="mono", fill="#475569", anchor="end", bg_halo="#FFFFFF")
+                self.canvas.text(end[0] - 9, ry, multiplicity, size=11, style="bold", fill="#334155", anchor="end", bg_halo="#FFFFFF")
 
     def finish(self, name: str) -> None:
         self.assert_no_overlap(min_gap=14.0)
@@ -714,8 +750,8 @@ class ExecBar:
     is_outer_caller: bool = False
 
     def x_bounds(self, cx: float) -> Tuple[float, float]:
-        offset = self.level * 6.0
-        return (cx - 6.0 + offset, cx + 6.0 + offset)
+        offset = self.level * 7.0
+        return (cx - 7.0 + offset, cx + 7.0 + offset)
 
 
 @dataclass
@@ -731,16 +767,16 @@ class FragmentBox:
 
 
 class SequenceDiagramBuilder:
-    HEADER_Y = 74.0
-    HEADER_H = 42.0
-    BAR_W = 12.0
+    HEADER_Y = 76.0
+    HEADER_H = 44.0
+    BAR_W = 14.0
 
     def __init__(self, title: str, subtitle: str, width: int, height: int, max_y: Optional[float] = None) -> None:
         self.title = title
         self.subtitle = subtitle
         self.width = width
         self.height = height
-        self.lifeline_end_y = max_y if max_y else height - 30.0
+        self.lifeline_end_y = max_y if max_y else height - 28.0
         self.canvas = DualCanvas(width, height, bg="#FFFFFF")
         self.lifelines: List[LifelineSpec] = []
         self.ll_map: Dict[str, LifelineSpec] = {}
@@ -748,8 +784,30 @@ class SequenceDiagramBuilder:
         self.fragments: List[FragmentBox] = []
         self.sync_counter = 0
 
-        self.canvas.text(28, 16, title, size=18, style="bold", fill="#0F172A")
-        self.canvas.text(28, 41, subtitle, size=12, style="regular", fill="#475569")
+        self.canvas.rect(0, 0, width, 66, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
+        self.canvas.line(0, 66, width, 66, stroke="#CBD5E1", stroke_width=1.5, layer="under")
+        self.canvas.text(28, 13, title, size=19, style="bold", fill="#0F172A")
+        self.canvas.text(28, 40, subtitle, size=12, style="regular", fill="#334155")
+        self._draw_uml_seq_legend(width)
+
+    def _draw_uml_seq_legend(self, width: int) -> None:
+        lx, ly, lw, lh = width - 442, 8, 418, 50
+        self.canvas.rect(lx, ly, lw, lh, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6, layer="main")
+        self.canvas.text(lx + 10, ly + 7, "UML图例", size=11, style="bold", fill="#0F172A")
+        # 同步消息
+        self.canvas.line(lx + 74, ly + 14, lx + 114, ly + 14, stroke="#0F172A", stroke_width=1.9)
+        self.canvas.arrow_filled(lx + 74, ly + 14, lx + 114, ly + 14, color="#0F172A", size=9.5)
+        self.canvas.text(lx + 120, ly + 7, "编号同步调用", size=11, style="bold", fill="#0F172A")
+        # 返回 / 异常
+        self.canvas.line(lx + 214, ly + 14, lx + 254, ly + 14, stroke="#B91C1C", stroke_width=1.7, dashed=True)
+        self.canvas.arrow_open(lx + 214, ly + 14, lx + 254, ly + 14, color="#B91C1C", size=8.5)
+        self.canvas.text(lx + 260, ly + 7, "返回 / 异常传播", size=11, style="bold", fill="#991B1B")
+        # 激活执行条 & 片段
+        self.canvas.rect(lx + 76, ly + 29, 14, 14, fill="#DBEAFE", stroke="#1E3A8A", stroke_width=1.6)
+        self.canvas.text(lx + 98, ly + 29, "独立激活执行条", size=11, style="bold", fill="#1E3A8A")
+        self.canvas.rect(lx + 214, ly + 29, 34, 14, fill="#E2E8F0", stroke="#334155", stroke_width=1.4)
+        self.canvas.text(lx + 220, ly + 29, "alt", size=10, style="bold", fill="#0F172A")
+        self.canvas.text(lx + 256, ly + 29, "条件/可选控制片段", size=11, style="bold", fill="#334155")
 
     def add_lifeline(self, ll_id: str, cx: float, w: float, label: str, is_metaclass: bool = False) -> None:
         if not self.lifelines:
@@ -765,16 +823,17 @@ class SequenceDiagramBuilder:
         self.ll_map[ll_id] = spec
 
         bx = cx - w / 2.0
-        self.canvas.rect(bx, self.HEADER_Y, w, self.HEADER_H, fill="#F8FAFC", stroke="#334155", stroke_width=1.4, rx=3)
+        self.canvas.rect(bx + 2, self.HEADER_Y + 2, w, self.HEADER_H, fill="#E2E8F0", stroke="none", stroke_width=0, rx=4, layer="under")
+        self.canvas.rect(bx, self.HEADER_Y, w, self.HEADER_H, fill="#EFF6FF", stroke="#1E3A8A", stroke_width=1.8, rx=4)
         if is_metaclass:
-            self.canvas.text(cx, self.HEADER_Y + 5, "«MetaClass»", size=10, style="regular", fill="#475569", anchor="middle")
-            fsize = self._fit_font_size(label, w - 12, start_size=12)
-            self.canvas.text(cx, self.HEADER_Y + 21, label, size=fsize, style="bold", fill="#0F172A", anchor="middle")
+            self.canvas.text(cx, self.HEADER_Y + 5, "«MetaClass»", size=11, style="bold", fill="#334155", anchor="middle")
+            fsize = self._fit_font_size(label, w - 12, start_size=13)
+            self.canvas.text(cx, self.HEADER_Y + 22, label, size=fsize, style="bold", fill="#0F172A", anchor="middle")
         else:
-            fsize = self._fit_font_size(label, w - 12, start_size=12)
+            fsize = self._fit_font_size(label, w - 12, start_size=13)
             self.canvas.text(cx, self.HEADER_Y + 13, label, size=fsize, style="bold", fill="#0F172A", anchor="middle")
 
-        self.canvas.line(cx, self.HEADER_Y + self.HEADER_H, cx, self.lifeline_end_y, stroke="#64748B", stroke_width=1.2, dashed=True, layer="under")
+        self.canvas.line(cx, self.HEADER_Y + self.HEADER_H, cx, self.lifeline_end_y, stroke="#475569", stroke_width=1.5, dashed=True, layer="under")
 
     @staticmethod
     def _fit_font_size(text: str, max_w: float, start_size: int = 12) -> int:
@@ -792,7 +851,7 @@ class SequenceDiagramBuilder:
     def _draw_bar(self, bar: ExecBar, fill: str = "#DBEAFE") -> None:
         cx = self.ll_map[bar.ll_id].cx
         x0, x1 = bar.x_bounds(cx)
-        self.canvas.rect(x0, bar.top, x1 - x0, bar.bottom - bar.top, fill=fill, stroke="#1E3A8A", stroke_width=1.3, layer="main")
+        self.canvas.rect(x0, bar.top, x1 - x0, bar.bottom - bar.top, fill=fill, stroke="#1E3A8A", stroke_width=1.65, layer="main")
 
     def _find_active_bar(self, ll_id: str, y: float) -> ExecBar:
         candidates = [b for b in self.bars if b.ll_id == ll_id and b.top - 0.5 <= y <= b.bottom + 0.5]
@@ -826,14 +885,14 @@ class SequenceDiagramBuilder:
             self.bars.append(callee_bar)
             self._draw_bar(callee_bar, fill="#EFF6FF")
             cx0, cx1 = callee_bar.x_bounds(t_cx)
-            loop_x = sx1 + 34.0
-            self.canvas.polyline([(sx1, y), (loop_x, y), (loop_x, callee_bar.top), (cx1, callee_bar.top)], stroke="#0F172A", stroke_width=1.4, layer="over")
-            self.canvas.arrow_filled(loop_x, callee_bar.top, cx1, callee_bar.top, color="#0F172A", size=8.5)
-            tw = estimate_text_width(numbered, 11, "mono")
-            if sx1 + 8 + tw <= self.width - 12:
-                self.canvas.text(sx1 + 8, y - 16, numbered, size=11, style="mono", fill="#0F172A", anchor="start", bg_halo="#FFFFFF")
+            loop_x = sx1 + 36.0
+            self.canvas.polyline([(sx1, y), (loop_x, y), (loop_x, callee_bar.top), (cx1, callee_bar.top)], stroke="#0F172A", stroke_width=1.8, layer="over")
+            self.canvas.arrow_filled(loop_x, callee_bar.top, cx1, callee_bar.top, color="#0F172A", size=9.5)
+            msg_sz = 12 if sx1 + 8 + estimate_text_width(numbered, 12, "bold") <= self.width - 10 else 11
+            if sx1 + 8 + estimate_text_width(numbered, msg_sz, "bold") <= self.width - 10:
+                self.canvas.text(sx1 + 8, y - 17, numbered, size=msg_sz, style="bold", fill="#0F172A", anchor="start", bg_halo="#FFFFFF")
             else:
-                self.canvas.text(sx0 - 8, y - 16, numbered, size=11, style="mono", fill="#0F172A", anchor="end", bg_halo="#FFFFFF")
+                self.canvas.text(sx0 - 8, y - 17, numbered, size=11, style="bold", fill="#0F172A", anchor="end", bg_halo="#FFFFFF")
             return callee_bar
 
         # 检查被调用方不存在与 [y, y+duration] 重叠或紧贴合并的同层执行条
@@ -853,14 +912,16 @@ class SequenceDiagramBuilder:
             x_start, x_tip = sx1, tx0  # 从左向右：精确落顶边左端点！
             lx = x_start + 8
             anchor = "start"
+            msg_sz = 12 if lx + estimate_text_width(numbered, 12, "bold") <= self.width - 10 else 11
         else:
             x_start, x_tip = sx0, tx1  # 从右向左：精确落顶边右端点！
             lx = x_start - 8
             anchor = "end"
+            msg_sz = 12 if lx - estimate_text_width(numbered, 12, "bold") >= 10 else 11
 
-        self.canvas.line(x_start, y, x_tip, y, stroke="#0F172A", stroke_width=1.45, layer="over")
-        self.canvas.arrow_filled(x_start, y, x_tip, y, color="#0F172A", size=9.0)
-        self.canvas.text(lx, y - 17, numbered, size=11, style="mono", fill="#0F172A", anchor=anchor, bg_halo="#FFFFFF")
+        self.canvas.line(x_start, y, x_tip, y, stroke="#0F172A", stroke_width=1.85, layer="over")
+        self.canvas.arrow_filled(x_start, y, x_tip, y, color="#0F172A", size=10.5)
+        self.canvas.text(lx, y - 18, numbered, size=msg_sz, style="bold", fill="#0F172A", anchor=anchor, bg_halo="#FFFFFF")
         return callee_bar
 
     def reply(self, from_id: str, to_id: str, y: float, label: str, is_exception: bool = False) -> None:
@@ -872,7 +933,7 @@ class SequenceDiagramBuilder:
         sx0, sx1 = s_bar.x_bounds(s_cx)
         rx0, rx1 = r_bar.x_bounds(r_cx)
 
-        color = "#B91C1C" if is_exception else "#334155"
+        color = "#B91C1C" if is_exception else "#1E293B"
         if s_cx > r_cx:
             x_start, x_tip = sx0, rx1
             lx = (x_start + x_tip) / 2.0
@@ -880,9 +941,9 @@ class SequenceDiagramBuilder:
             x_start, x_tip = sx1, rx0
             lx = (x_start + x_tip) / 2.0
 
-        self.canvas.line(x_start, y, x_tip, y, stroke=color, stroke_width=1.35, dashed=True, layer="over")
-        self.canvas.arrow_open(x_start, y, x_tip, y, color=color, size=8.5)
-        self.canvas.text(lx, y - 16, label, size=11, style="mono", fill=color, anchor="middle", bg_halo="#FFFFFF")
+        self.canvas.line(x_start, y, x_tip, y, stroke=color, stroke_width=1.75, dashed=True, layer="over")
+        self.canvas.arrow_open(x_start, y, x_tip, y, color=color, size=9.5)
+        self.canvas.text(lx, y - 18, label, size=12, style="bold", fill=color, anchor="middle", bg_halo="#FFFFFF")
 
     def add_fragment(
         self,
@@ -903,22 +964,23 @@ class SequenceDiagramBuilder:
         self.fragments.append(frag)
 
         # 绘制在底层（under），极浅半透明填充绝不遮挡文字与执行条
-        self.canvas.rect(x1, y1, x2 - x1, y2 - y1, fill="#F8FAFC", stroke="#475569", stroke_width=1.3, opacity=0.45, layer="under")
-        tag_w = max(44.0, estimate_text_width(kind, 11, "bold") + 18.0)
+        self.canvas.rect(x1, y1, x2 - x1, y2 - y1, fill="#F8FAFC", stroke="#334155", stroke_width=1.65, opacity=0.45, layer="under")
+        tag_w = max(48.0, estimate_text_width(kind, 12, "bold") + 20.0)
         self.canvas.polygon(
-            [(x1, y1), (x1 + tag_w, y1), (x1 + tag_w, y1 + 14), (x1 + tag_w - 8, y1 + 22), (x1, y1 + 22)],
-            fill="#E2E8F0",
-            stroke="#475569",
-            stroke_width=1.2,
+            [(x1, y1), (x1 + tag_w, y1), (x1 + tag_w, y1 + 15), (x1 + tag_w - 8, y1 + 24), (x1, y1 + 24)],
+            fill="#DBEAFE",
+            stroke="#1E3A8A",
+            stroke_width=1.5,
             layer="under",
         )
-        self.canvas.text(x1 + 7, y1 + 4, kind, size=11, style="bold", fill="#0F172A", layer="main")
-        self.canvas.text(x1 + tag_w + 10, y1 + 4, f"[{guard}]", size=11, style="mono", fill="#1E293B", layer="main")
+        guard_x = max(x1 + tag_w + 10.0, l_spec.cx + 14.0)
+        self.canvas.text(x1 + 8, y1 + 4, kind, size=12, style="bold", fill="#0F172A", layer="over")
+        self.canvas.text(guard_x, y1 + 4, f"[{guard}]", size=12, style="bold", fill="#1E293B", bg_halo="#FFFFFF", layer="over")
 
         if divider_y is not None:
-            self.canvas.line(x1, divider_y, x2, divider_y, stroke="#475569", stroke_width=1.2, dashed=True, layer="under")
+            self.canvas.line(x1, divider_y, x2, divider_y, stroke="#334155", stroke_width=1.5, dashed=True, layer="under")
             if else_guard:
-                self.canvas.text(x1 + 12, divider_y + 5, f"[{else_guard}]", size=11, style="mono", fill="#1E293B", layer="main")
+                self.canvas.text(l_spec.cx + 14.0, divider_y + 6, f"[{else_guard}]", size=12, style="bold", fill="#991B1B", bg_halo="#FFFFFF", layer="over")
 
     def assert_geometry(self) -> None:
         for frag in self.fragments:
@@ -950,129 +1012,300 @@ class SequenceDiagramBuilder:
 
 def build_package_architecture() -> None:
     c = DualCanvas(1480, 900, bg="#FFFFFF")
-    c.text(30, 18, "RBAC3 单工程六边形架构、四设计范式与双运行平面总览图", size=19, style="bold")
-    c.text(30, 44, "锚定工程 com.xmu.rbac3 真实包结构 · Spring Security 粗粒度守门 + Service/Domain 细粒度鉴权 + 课程中心同源网关集成", size=12, fill="#475569")
+    c.rect(0, 0, 1480, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
+    c.line(0, 68, 1480, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
+    c.text(30, 14, "RBAC3 单工程六边形架构、四设计范式与双运行平面总览图", size=20, style="bold")
+    c.text(30, 42, "锚定工程 com.xmu.rbac3 真实包结构 · Spring Security 粗粒度守门 + Service/Domain 细粒度鉴权 + 课程中心同源网关集成", size=12, fill="#334155")
+
+    # 右上角双平面色彩图例
+    c.rect(1090, 11, 362, 46, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6)
+    c.rect(1104, 21, 14, 12, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.6)
+    c.text(1124, 19, "Servlet MVC+JPA 读写平面 (:8081)", size=11, style="bold", fill="#1E3A8A")
+    c.rect(1104, 38, 14, 12, fill="#FEF3C7", stroke="#D97706", stroke_width=1.6)
+    c.text(1124, 36, "FullPower WebFlux+R2DBC 高频读平面 (:8082)", size=11, style="bold", fill="#92400E")
 
     # 顶层客户端
-    c.rect(40, 78, 660, 62, fill="#EFF6FF", stroke="#2563EB", rx=6)
-    c.text(370, 90, "rbac-web (Vue 3 + TypeScript 管理与双平面联调工作台)", size=13, style="bold", fill="#1E3A8A", anchor="middle")
-    c.text(370, 113, "/api/v1/* (AdminEnvelope + ETag/If-Match)  |  /auth/* (冲突弹窗自救 + 9 项高频读分流)", size=11, fill="#334155", anchor="middle")
+    c.rect(40, 80, 660, 62, fill="#EFF6FF", stroke="#2563EB", stroke_width=1.8, rx=6)
+    c.text(370, 90, "rbac-web (Vue 3 + TypeScript 任务化四组管理与双平面工作台)", size=14, style="bold", fill="#1E3A8A", anchor="middle")
+    c.text(370, 114, "/login 独立守卫 | /api/v1/* (AdminEnvelope + ETag) | /auth/* (冲突自救 + 9 项高频读分流)", size=12, fill="#1E293B", anchor="middle")
 
-    c.rect(760, 78, 680, 62, fill="#ECFDF5", stroke="#059669", rx=6)
-    c.text(1100, 90, "course-project-management (课程管理系统前端 + 固定版本后端)", size=13, style="bold", fill="#065F46", anchor="middle")
-    c.text(1100, 113, "UnifiedIdentityClient (/auth/*) | UnifiedAuditClient (/auth/audit-logs) | 同源业务代理 (/api/*)", size=11, fill="#334155", anchor="middle")
+    c.rect(760, 80, 680, 62, fill="#ECFDF5", stroke="#059669", stroke_width=1.8, rx=6)
+    c.text(1100, 90, "course-project-management (课程管理系统前端 + 固定版本后端)", size=14, style="bold", fill="#065F46", anchor="middle")
+    c.text(1100, 114, "UnifiedIdentityClient (/auth/*) | UnifiedAuditClient (/auth/audit-logs) | 同源业务代理 (/api/*)", size=12, fill="#1E293B", anchor="middle")
 
     # 协议与安全入口层
-    c.rect(40, 170, 1400, 118, fill="#F8FAFC", stroke="#334155", rx=6)
-    c.text(56, 180, "共享接入与安全过滤层 (com.xmu.rbac3.api.* & infrastructure.security / integration)", size=13, style="bold")
+    c.rect(40, 170, 1400, 118, fill="#F8FAFC", stroke="#334155", stroke_width=1.8, rx=6)
+    c.text(56, 179, "共享接入与安全过滤层 (com.xmu.rbac3.api.* & infrastructure.security / integration)", size=14, style="bold")
 
-    c.rect(60, 208, 430, 64, fill="#FFFFFF", stroke="#475569", rx=4)
-    c.text(275, 218, "Spring Security 粗粒度守门 & 课程同源代理", size=12, style="bold", anchor="middle")
-    c.text(275, 241, "ServletJwtApiGateFilter | CourseIntegrationProxyFilter (80 路由)", size=11, style="mono", fill="#334155", anchor="middle")
+    c.rect(60, 208, 430, 64, fill="#FFFFFF", stroke="#475569", stroke_width=1.7, rx=4)
+    c.text(275, 217, "Spring Security 粗粒度守门 & 课程同源代理", size=13, style="bold", anchor="middle")
+    c.text(275, 242, "ServletJwtApiGateFilter | CourseIntegrationProxyFilter (80 路由)", size=11, style="mono", fill="#0F172A", anchor="middle")
 
-    c.rect(515, 208, 435, 64, fill="#FFFFFF", stroke="#475569", rx=4)
-    c.text(732, 218, "共享 Spring MVC Controllers (零鉴权沙子)", size=12, style="bold", anchor="middle")
-    c.text(732, 241, "Role / Constraint / ExternalAuth / AuthzSim / Log + CloneFactory", size=11, style="mono", fill="#334155", anchor="middle")
+    c.rect(515, 208, 435, 64, fill="#FFFFFF", stroke="#475569", stroke_width=1.7, rx=4)
+    c.text(732, 217, "共享 Spring MVC Controllers (零鉴权代码)", size=13, style="bold", anchor="middle")
+    c.text(732, 242, "Role / Constraint / Governance / Auth / AuthzSim / Log + CloneFactory", size=11, style="mono", fill="#0F172A", anchor="middle")
 
-    c.rect(975, 208, 445, 64, fill="#FEF3C7", stroke="#D97706", rx=4)
-    c.text(1197, 218, "FullPower 专属 WebFlux 函数式高频读平面 (:8082)", size=12, style="bold", fill="#92400E", anchor="middle")
-    c.text(1197, 241, "FullPowerReactiveRouterConfig + FullPowerReactiveQueryHandler", size=11, style="mono", fill="#78350F", anchor="middle")
+    c.rect(975, 208, 445, 64, fill="#FEF3C7", stroke="#D97706", stroke_width=1.8, rx=4)
+    c.text(1197, 217, "FullPower 专属 WebFlux 函数式高频读平面 (:8082)", size=13, style="bold", fill="#92400E", anchor="middle")
+    c.text(1197, 242, "FullPowerReactiveRouterConfig + FullPowerReactiveQueryHandler", size=11, style="mono", fill="#78350F", anchor="middle")
 
     # 纯契约与共享纯领域层
-    c.rect(40, 316, 680, 92, fill="#F1F5F9", stroke="#334155", rx=6)
-    c.text(380, 328, "100% 纯契约层 (com.xmu.rbac3.service.port.*)", size=13, style="bold", anchor="middle")
-    c.text(380, 353, "RoleHierarchyGrantUseCase | ConstraintManagementUseCase | IdentitySessionUseCase", size=11, style="mono", anchor="middle")
-    c.text(380, 374, "ExternalDirectoryUseCase | ReactiveHighFrequencyQueryUseCase | AuditLogPort (零 boolean 耦合)", size=11, style="mono", fill="#334155", anchor="middle")
+    c.rect(40, 316, 680, 92, fill="#F1F5F9", stroke="#334155", stroke_width=1.8, rx=6)
+    c.text(380, 327, "100% 纯契约层 (com.xmu.rbac3.service.port.*)", size=14, style="bold", anchor="middle")
+    c.text(380, 353, "RoleHierarchyGrant | ConstraintManagement | IdentitySession | AdminGovernance", size=11, style="mono", anchor="middle")
+    c.text(380, 375, "ExternalDirectory | ReactiveHighFrequencyQuery | AuditLogPort (零 boolean 耦合)", size=11, style="mono", fill="#1E293B", anchor="middle")
 
-    c.rect(760, 316, 680, 92, fill="#EEF2FF", stroke="#4F46E5", rx=6)
-    c.text(1100, 328, "100% 纯 JDK 共享领域策略与多态引擎 (com.xmu.rbac3.service.shared.*)", size=13, style="bold", fill="#312E81", anchor="middle")
+    c.rect(760, 316, 680, 92, fill="#EEF2FF", stroke="#4F46E5", stroke_width=1.8, rx=6)
+    c.text(1100, 327, "100% 纯 JDK 共享领域策略与多态引擎 (com.xmu.rbac3.service.shared.*)", size=14, style="bold", fill="#312E81", anchor="middle")
     c.text(1100, 353, "ConstraintEvaluatorRegistry + 11 类 ConstraintEvaluator (满足 OCP 开闭原则)", size=11, style="mono", anchor="middle")
-    c.text(1100, 374, "RbacDerivationAlgorithms | OperatorPrivilegeCeiling | SessionAuthorizationPolicy", size=11, style="mono", fill="#334155", anchor="middle")
+    c.text(1100, 375, "RbacDerivationAlgorithms | OperatorPrivilegeCeiling | SessionAuthorizationPolicy", size=11, style="mono", fill="#1E293B", anchor="middle")
 
     # 多范式实现层
-    c.rect(40, 438, 1400, 178, fill="#F8FAFC", stroke="#334155", rx=6)
-    c.text(56, 449, "多范式业务实现层 (app.backend-strategy: structured | ddd | fullpower，ArchUnit 强制物理隔离)", size=13, style="bold")
+    c.rect(40, 438, 1400, 178, fill="#F8FAFC", stroke="#334155", stroke_width=1.8, rx=6)
+    c.text(56, 448, "多范式业务实现层 (app.backend-strategy: structured | ddd | fullpower，ArchUnit 强制物理隔离)", size=14, style="bold")
 
-    c.rect(60, 480, 315, 120, fill="#FFFFFF", stroke="#475569", rx=5)
-    c.text(217, 494, "1. structured (事务脚本)", size=12, style="bold", anchor="middle")
-    c.text(217, 520, "StructuredRoleHierarchyGrantService", size=11, style="mono", anchor="middle")
-    c.text(217, 540, "StructuredConstraintManagementService", size=11, style="mono", anchor="middle")
-    c.text(217, 560, "StructuredIdentitySessionService", size=11, style="mono", anchor="middle")
-    c.text(217, 580, "(重 Service 线性编排 JPA + 纯策略)", size=11, fill="#475569", anchor="middle")
+    c.rect(60, 480, 315, 120, fill="#FFFFFF", stroke="#475569", stroke_width=1.7, rx=5)
+    c.text(217, 493, "1. structured (事务脚本)", size=13, style="bold", anchor="middle")
+    c.text(217, 519, "StructuredRoleHierarchyGrantService", size=11, style="mono", anchor="middle")
+    c.text(217, 539, "StructuredConstraintManagementService", size=11, style="mono", anchor="middle")
+    c.text(217, 559, "StructuredIdentitySessionService", size=11, style="mono", anchor="middle")
+    c.text(217, 580, "(重 Service 线性编排 JPA + 纯策略)", size=11, style="bold", fill="#334155", anchor="middle")
 
-    c.rect(395, 480, 330, 120, fill="#FFFFFF", stroke="#2563EB", rx=5)
-    c.text(560, 494, "2. ddd (纯净聚合根 + 应用编排)", size=12, style="bold", fill="#1D4ED8", anchor="middle")
-    c.text(560, 520, "application: DddRoleHierarchyService...", size=11, style="mono", anchor="middle")
-    c.text(560, 540, "domain: RoleHierarchyGraph (纯内存)", size=11, style="mono", anchor="middle")
-    c.text(560, 560, "domain: UserAccount / UserSessionAggregate", size=11, style="mono", anchor="middle")
-    c.text(560, 580, "(零基础设施耦合 · 零 UseCase DTO 耦合)", size=11, fill="#475569", anchor="middle")
+    c.rect(395, 480, 330, 120, fill="#FFFFFF", stroke="#2563EB", stroke_width=1.8, rx=5)
+    c.text(560, 493, "2. ddd (纯净聚合根 + 应用编排)", size=13, style="bold", fill="#1D4ED8", anchor="middle")
+    c.text(560, 519, "application: DddRoleHierarchyService...", size=11, style="mono", anchor="middle")
+    c.text(560, 539, "domain: RoleHierarchyGraph (纯内存)", size=11, style="mono", anchor="middle")
+    c.text(560, 559, "domain: UserAccount / UserSessionAggregate", size=11, style="mono", anchor="middle")
+    c.text(560, 580, "(零基础设施耦合 · 零 UseCase DTO 耦合)", size=11, style="bold", fill="#1E3A8A", anchor="middle")
 
-    c.rect(745, 480, 345, 120, fill="#FFFFFF", stroke="#7C3AED", rx=5)
-    c.text(917, 494, "3. fullpower (满血领域模型 MVC)", size=12, style="bold", fill="#6D28D9", anchor="middle")
-    c.text(917, 520, "薄 Service (仅 @Transactional + 转发)", size=11, style="mono", anchor="middle")
-    c.text(917, 540, "FullPower*CatalogService (集合加载/创建)", size=11, style="mono", anchor="middle")
-    c.text(917, 560, "FullPowerRoleHierarchy / Role / Session", size=11, style="mono", anchor="middle")
-    c.text(917, 580, "(持 transient 窄端口 + reattachCollaborators)", size=11, fill="#475569", anchor="middle")
+    c.rect(745, 480, 345, 120, fill="#FFFFFF", stroke="#7C3AED", stroke_width=1.8, rx=5)
+    c.text(917, 493, "3. fullpower (满血领域模型 MVC)", size=13, style="bold", fill="#6D28D9", anchor="middle")
+    c.text(917, 519, "薄 Service (仅 @Transactional + 转发)", size=11, style="mono", anchor="middle")
+    c.text(917, 539, "FullPower*CatalogService (集合加载/创建)", size=11, style="mono", anchor="middle")
+    c.text(917, 559, "FullPowerRoleHierarchy / Role / Session", size=11, style="mono", anchor="middle")
+    c.text(917, 580, "(持 transient 窄端口 + reattachCollaborators)", size=11, style="bold", fill="#5B21B6", anchor="middle")
 
-    c.rect(1110, 480, 310, 120, fill="#FFFBEB", stroke="#D97706", rx=5)
-    c.text(1265, 494, "4. fullpower.reactive (响应式流)", size=12, style="bold", fill="#92400E", anchor="middle")
-    c.text(1265, 520, "FullPowerReactiveQueryService", size=11, style="mono", anchor="middle")
-    c.text(1265, 540, "FullPowerReactiveReadPort", size=11, style="mono", anchor="middle")
-    c.text(1265, 560, "复用 FullPowerUserSession 纯函数", size=11, style="mono", anchor="middle")
-    c.text(1265, 580, "(9 项高频读 API · 零阻塞 DataSource)", size=11, fill="#78350F", anchor="middle")
+    c.rect(1110, 480, 310, 120, fill="#FFFBEB", stroke="#D97706", stroke_width=1.8, rx=5)
+    c.text(1265, 493, "4. fullpower.reactive (响应式流)", size=13, style="bold", fill="#92400E", anchor="middle")
+    c.text(1265, 519, "FullPowerReactiveQueryService", size=11, style="mono", anchor="middle")
+    c.text(1265, 539, "FullPowerReactiveReadPort", size=11, style="mono", anchor="middle")
+    c.text(1265, 559, "复用 FullPowerUserSession 纯函数", size=11, style="mono", anchor="middle")
+    c.text(1265, 580, "(9 项高频读 API · 零阻塞 DataSource)", size=11, style="bold", fill="#78350F", anchor="middle")
 
     # 基础设施层
-    c.rect(40, 646, 1400, 108, fill="#F1F5F9", stroke="#334155", rx=6)
-    c.text(56, 657, "聚焦型基础设施适配器与四层 AOP 边界 (com.xmu.rbac3.infrastructure.* & config.*)", size=13, style="bold")
-    c.rect(60, 686, 330, 52, fill="#FFFFFF", stroke="#64748B", rx=4)
-    c.text(225, 696, "JPA 单一职责适配器 & 快照加载器", size=11, style="bold", anchor="middle")
-    c.text(225, 715, "JpaDdd*Adapter | JpaFullPower*Adapter", size=11, style="mono", anchor="middle")
+    c.rect(40, 646, 1400, 108, fill="#F1F5F9", stroke="#334155", stroke_width=1.8, rx=6)
+    c.text(56, 656, "聚焦型基础设施适配器与四层 AOP 边界 (com.xmu.rbac3.infrastructure.* & config.*)", size=14, style="bold")
+    c.rect(60, 686, 330, 54, fill="#FFFFFF", stroke="#475569", stroke_width=1.6, rx=4)
+    c.text(225, 695, "JPA 单一职责适配器 & 快照加载器", size=12, style="bold", anchor="middle")
+    c.text(225, 716, "JpaDdd*Adapter | JpaFullPower*Adapter", size=11, style="mono", anchor="middle")
 
-    c.rect(410, 686, 330, 52, fill="#FFFFFF", stroke="#64748B", rx=4)
-    c.text(575, 696, "密码学 & 三表 HMAC & RS256 轮换", size=11, style="bold", anchor="middle")
-    c.text(575, 715, "BCrypt(<=72B) | AES-GCM | HMAC | JWKS", size=11, style="mono", anchor="middle")
+    c.rect(410, 686, 330, 54, fill="#FFFFFF", stroke="#475569", stroke_width=1.6, rx=4)
+    c.text(575, 695, "密码学 & 三表 HMAC & RS256 轮换", size=12, style="bold", anchor="middle")
+    c.text(575, 716, "BCrypt(<=72B) | AES-GCM | HMAC | JWKS", size=11, style="mono", anchor="middle")
 
-    c.rect(760, 686, 320, 52, fill="#FFFFFF", stroke="#64748B", rx=4)
-    c.text(920, 696, "四层有序 AOP & 幂等审计落库", size=11, style="bold", anchor="middle")
-    c.text(920, 715, "Order(1->10->20->25) | AuditPersistence", size=11, style="mono", anchor="middle")
+    c.rect(760, 686, 320, 54, fill="#FFFFFF", stroke="#475569", stroke_width=1.6, rx=4)
+    c.text(920, 695, "四层有序 AOP & 幂等审计落库", size=12, style="bold", anchor="middle")
+    c.text(920, 716, "Order(1->10->20->25) | AuditPersistence", size=11, style="mono", anchor="middle")
 
-    c.rect(1100, 686, 320, 52, fill="#FFFBEB", stroke="#D97706", rx=4)
-    c.text(1260, 696, "R2DBC + Reactive Redis/Mongo 适配", size=11, style="bold", fill="#92400E", anchor="middle")
-    c.text(1260, 715, "R2dbcFullPowerAdapter | ReactivePageAcc", size=11, style="mono", anchor="middle")
+    c.rect(1100, 686, 320, 54, fill="#FFFBEB", stroke="#D97706", stroke_width=1.7, rx=4)
+    c.text(1260, 695, "R2DBC + Reactive Redis/Mongo 适配", size=12, style="bold", fill="#92400E", anchor="middle")
+    c.text(1260, 716, "R2dbcFullPowerAdapter | ReactivePageAcc", size=11, style="mono", anchor="middle")
 
     # 三存储底座
-    c.rect(40, 786, 440, 86, fill="#EFF6FF", stroke="#1D4ED8", rx=6)
-    c.text(260, 804, "权威关系数据库 (MySQL 8 / H2, 20 张表)", size=13, style="bold", fill="#1E3A8A", anchor="middle")
-    c.text(260, 829, "JPA (读写事务) 与 R2DBC (高频非阻塞只读) 共库", size=11, fill="#334155", anchor="middle")
-    c.text(260, 849, "sys_user / sys_user_role / sys_role_ui_resource 逐行 HMAC", size=11, style="mono", fill="#334155", anchor="middle")
+    c.rect(40, 786, 440, 88, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.8, rx=6)
+    c.text(260, 802, "权威关系数据库 (MySQL 8 / H2, 20 张表)", size=14, style="bold", fill="#1E3A8A", anchor="middle")
+    c.text(260, 828, "JPA (读写事务) 与 R2DBC (高频非阻塞只读) 共库", size=12, fill="#1E293B", anchor="middle")
+    c.text(260, 850, "sys_user / sys_user_role / sys_role_ui_resource 逐行 HMAC", size=11, style="mono", fill="#0F172A", anchor="middle")
 
-    c.rect(520, 786, 440, 86, fill="#FEF2F2", stroke="#DC2626", rx=6)
-    c.text(740, 804, "Redis 7 双层读缓存", size=13, style="bold", fill="#991B1B", anchor="middle")
-    c.text(740, 829, "Spring Cache (@Cacheable 目录/用户/系统元数据)", size=11, fill="#334155", anchor="middle")
-    c.text(740, 849, "ScopedAuthzSnapshot (按角色 closure_version 增量失效)", size=11, style="mono", fill="#334155", anchor="middle")
+    c.rect(520, 786, 440, 88, fill="#FEF2F2", stroke="#DC2626", stroke_width=1.8, rx=6)
+    c.text(740, 802, "Redis 7 双层读缓存", size=14, style="bold", fill="#991B1B", anchor="middle")
+    c.text(740, 828, "Spring Cache (@Cacheable 目录/用户/系统元数据)", size=12, fill="#1E293B", anchor="middle")
+    c.text(740, 850, "ScopedAuthzSnapshot (按角色 closure_version 增量失效)", size=11, style="mono", fill="#0F172A", anchor="middle")
 
-    c.rect(1000, 786, 440, 86, fill="#ECFDF5", stroke="#059669", rx=6)
-    c.text(1220, 804, "MongoDB 日志库 (Spring Data MongoDB, 3 集合)", size=13, style="bold", fill="#065F46", anchor="middle")
-    c.text(1220, 829, "rbac_operation_logs (30d TTL) | rbac_security_logs (180d)", size=11, style="mono", fill="#334155", anchor="middle")
-    c.text(1220, 849, "rbac_audit_log_views (afterCommit 幂等审计投影)", size=11, style="mono", fill="#334155", anchor="middle")
+    c.rect(1000, 786, 440, 88, fill="#ECFDF5", stroke="#059669", stroke_width=1.8, rx=6)
+    c.text(1220, 802, "MongoDB 日志库 (Spring Data MongoDB, 3 集合)", size=14, style="bold", fill="#065F46", anchor="middle")
+    c.text(1220, 828, "rbac_operation_logs (30d TTL) | rbac_security_logs (180d)", size=11, style="mono", fill="#0F172A", anchor="middle")
+    c.text(1220, 850, "rbac_audit_log_views (afterCommit 幂等审计投影)", size=11, style="mono", fill="#0F172A", anchor="middle")
 
     # 层间主干流向箭头
     for x in (370, 1100):
-        c.line(x, 140, x, 170, stroke="#334155", stroke_width=1.5)
-        c.arrow_filled(x, 140, x, 170, color="#334155")
+        c.line(x, 142, x, 170, stroke="#1E293B", stroke_width=1.9)
+        c.arrow_filled(x, 142, x, 170, color="#1E293B")
     for x in (380, 1197):
-        c.line(x, 288, x, 316, stroke="#334155", stroke_width=1.5)
-        c.arrow_open(x, 288, x, 316, color="#334155")
+        c.line(x, 288, x, 316, stroke="#1E293B", stroke_width=1.9)
+        c.arrow_open(x, 288, x, 316, color="#1E293B")
     for x in (217, 560, 917, 1265):
-        c.line(x, 408, x, 438, stroke="#334155", stroke_width=1.5, dashed=True)
-        c.arrow_hollow_triangle(x, 438, x, 408, color="#334155", size=10.5)
-        c.line(x, 616, x, 646, stroke="#334155", stroke_width=1.5)
-        c.arrow_open(x, 616, x, 646, color="#334155")
+        stop = c.arrow_hollow_triangle(x, 438, x, 408, color="#1E293B", size=12.0)
+        c.line(x, 438, stop[0], stop[1], stroke="#1E293B", stroke_width=1.8, dashed=True)
+        c.line(x, 616, x, 646, stroke="#1E293B", stroke_width=1.9)
+        c.arrow_open(x, 616, x, 646, color="#1E293B")
     for x in (260, 740, 1220):
-        c.line(x, 754, x, 786, stroke="#334155", stroke_width=1.5)
-        c.arrow_filled(x, 754, x, 786, color="#334155")
+        c.line(x, 754, x, 786, stroke="#1E293B", stroke_width=1.9)
+        c.arrow_filled(x, 754, x, 786, color="#1E293B")
 
     c.save(OUTPUT_DIR / "package-architecture-rbac3.svg", OUTPUT_DIR / "package-architecture-rbac3.png")
+
+
+def build_module_component_diagram() -> None:
+    """概要设计专属导引图：M1~M7 七大粒度均衡一级功能模块划分与模块构件协作图（零过早暴露详细设计内部私有类细节）。"""
+    c = DualCanvas(1620, 930, bg="#FFFFFF")
+    c.rect(0, 0, 1620, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
+    c.line(0, 68, 1620, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
+    c.text(30, 14, "RBAC3 系统功能模块划分（M1～M7 七大均衡模块）与构件接口协作导引图", size=20, style="bold")
+    c.text(30, 42, "概要设计阶段模块结构基线 · 覆盖全部 36 项需求 ID · 详细设计严格承接此 M1～M7 边界展开类级职责与顺序图", size=12, fill="#334155")
+
+    # 右上角图例
+    c.rect(1188, 10, 404, 48, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6)
+    c.text(1200, 18, "图例：", size=11, style="bold", fill="#0F172A")
+    c.rect(1244, 18, 16, 12, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.6)
+    c.text(1266, 17, "核心治理与授权模块", size=11, style="bold", fill="#1E3A8A")
+    c.rect(1396, 18, 16, 12, fill="#ECFDF5", stroke="#059669", stroke_width=1.6)
+    c.text(1418, 17, "约束/鉴权/外部集成模块", size=11, style="bold", fill="#065F46")
+    c.line(1244, 44, 1284, 44, stroke="#1E293B", stroke_width=1.9)
+    c.arrow_filled(1244, 44, 1284, 44, color="#1E293B", size=9.5)
+    c.text(1292, 37, "契约调用 / 数据流向 (仅经 service.port 纯接口交互)", size=11, style="bold", fill="#334155")
+
+    # 顶层接入端与契约面
+    c.rect(40, 84, 750, 74, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.9, rx=7)
+    c.text(415, 96, "权限中心任务化管理工作台 rbac-web（独立 /login 守卫 + 四组 12 视图 + 可折叠树形赋权）", size=14, style="bold", fill="#1E3A8A", anchor="middle")
+    c.text(415, 124, "契约面：/api/v1/* (AdminEnvelope + 强 ETag/If-Match)  &  /auth/login · /auth/session/active-roles (在线冲突自救)", size=12, fill="#1E293B", anchor="middle")
+
+    c.rect(830, 84, 750, 74, fill="#ECFDF5", stroke="#059669", stroke_width=1.9, rx=7)
+    c.text(1205, 96, "外部接入系统 course-project-management（课程项目管理系统零业务代码侵入联调）", size=14, style="bold", fill="#065F46", anchor="middle")
+    c.text(1205, 124, "契约面：/auth/* (顶层扁平 JSON + operationId 原样回显)  &  /api/* (80 条课程受控路由同源前置鉴权代理)", size=12, fill="#1E293B", anchor="middle")
+
+    # 七大均衡功能模块容器框
+    c.rect(30, 188, 1560, 536, fill="#F8FAFC", stroke="#475569", stroke_width=1.8, rx=8, layer="under")
+    c.text(48, 198, "统一身份与权限中心（rbac-center）七大一级功能模块（均经 service.port 纯接口契约暴露，内部支持 structured / ddd / fullpower 切换）", size=14, style="bold", fill="#0F172A")
+
+    def draw_module_card(
+        x: float, y: float, w: float, h: float, code_title: str, req_badge: str,
+        hfill: str, stroke: str, port_line: str, submodules: Sequence[str]
+    ) -> BoxRect:
+        c.rect(x + 3, y + 3, w, h, fill="#E2E8F0", stroke="none", stroke_width=0, rx=6, layer="under")
+        c.rect(x, y, w, h, fill="#FFFFFF", stroke=stroke, stroke_width=1.9, rx=6)
+        c.rect(x, y, w, 36, fill=hfill, stroke=stroke, stroke_width=1.9, rx=6)
+        c.text(x + 12, y + 9, code_title, size=14, style="bold", fill="#0F172A")
+        c.text(x + w - 12, y + 10, req_badge, size=11, style="bold", fill=stroke, anchor="end")
+        c.text(x + 12, y + 46, f"入站契约：{port_line}", size=11, style="bold", fill="#1E3A8A")
+        c.line(x + 10, y + 69, x + w - 10, y + 69, stroke="#CBD5E1", stroke_width=1.2)
+        sy = y + 78
+        for sm in submodules:
+            c.text(x + 12, sy, sm, size=12, style="regular", fill="#1E293B")
+            sy += 23
+        return BoxRect(code_title, x, y, w, h)
+
+    # 第一排 4 个核心治理与会话授权模块 (M1 ~ M4)
+    m_cards: List[BoxRect] = []
+    m_cards.append(draw_module_card(
+        48, 234, 366, 218,
+        "M1 应用接入与资源目录", "ID-01 / RES-01~02 / UI-02", "#EFF6FF", "#1D4ED8",
+        "AdminGovernance / ConstraintUseCase",
+        [
+            "• M1.1 接入系统登记与六类约束开关维护",
+            "• M1.2 LOGIN -> 目录 -> 菜单 -> 按钮权限树",
+            "• M1.3 受控接口绑定、清单差异预览与原子同步",
+            "• 核心守卫：DIRECTORY 禁绑接口 & 核心防误锁",
+        ],
+    ))
+    m_cards.append(draw_module_card(
+        434, 234, 366, 218,
+        "M2 组织架构与身份档案", "ORG-01~04 / ID-04~06", "#EFF6FF", "#1D4ED8",
+        "AdminGovernanceUseCase",
+        [
+            "• M2.1 单根物化路径部门树与叶部门启停删除",
+            "• M2.2 部门允许指派角色白名单及回收影响预览",
+            "• M2.3 AES-GCM 加密用户档案、盲索引与调动清权",
+            "• M2.4 用户直接角色整组替换与双表行级 HMAC",
+        ],
+    ))
+    m_cards.append(draw_module_card(
+        820, 234, 366, 218,
+        "M3 统一认证与动态会话", "ID-02~03 / SES-01 / UI-01,04", "#EFF6FF", "#1D4ED8",
+        "IdentitySessionUseCase",
+        [
+            "• M3.1 口令 BCrypt(<=72B) 鉴别与 5 次失败锁定",
+            "• M3.2 最小化 RS256 令牌签发与 kid 多公钥轮换",
+            "• M3.3 首次登录强制改密锁定、改密全撤与单登出",
+            "• M3.4 激活直接角色在线切换与 403 动态冲突自救",
+        ],
+    ))
+    m_cards.append(draw_module_card(
+        1206, 234, 366, 218,
+        "M4 全局角色与跨系统赋权", "ROLE-01~05 / UI-03", "#EEF2FF", "#4338CA",
+        "RoleHierarchyGrantUseCase",
+        [
+            "• M4.1 全局跨系统角色生命周期与停用路径截断",
+            "• M4.2 全局无环角色继承图 (DAG 加边判环/删边)",
+            "• M4.3 强 ETag/If-Match 系统树赋权与关系 HMAC",
+            "• M4.4 有效/已断开多路径溯源 & 最后超管底线",
+        ],
+    ))
+
+    # 第二排 3 个约束引擎、实时鉴权与外部集成模块 (M5 ~ M7)
+    m_cards.append(draw_module_card(
+        48, 482, 488, 220,
+        "M5 RBAC2 多态访问约束模块 (OCP)", "CON-01~02 / NFR-01", "#ECFDF5", "#059669",
+        "ConstraintManagementUseCase / ConstraintRuleEngine",
+        [
+            "• M5.1 用户-角色维度 7 种作用域 (基数3 / SSD·DSD / 静态·动态共现)",
+            "• M5.2 角色-权限维度 4 种作用域 (基数2 / 界面互斥 / 界面共现)",
+            "• M5.3 零 switch 多态注册表 ConstraintEvaluatorRegistry 分派",
+            "• 扩展保证：新增第 12 种约束零生产源码与零表结构修改",
+        ],
+    ))
+    m_cards.append(draw_module_card(
+        566, 482, 488, 220,
+        "M6 实时鉴权守门与决策排查模块", "AUTHZ-01 / NFR-02~05", "#FFFBEB", "#D97706",
+        "SessionAuthzSnapshotPort / ReactiveQuery / AuthzSim",
+        [
+            "• M6.1 MVC & WebFlux 默认拒绝路由守门与 closure_version 增量缓存",
+            "• M6.2 FullPower 专属 WebFlux + R2DBC 9 项高频只读无阻塞通道",
+            "• M6.3 同请求认证期满血会话零二次回源复用",
+            "• M6.4 五步无副作用假设上下文决策模拟与拒绝路径解释",
+        ],
+    ))
+    m_cards.append(draw_module_card(
+        1084, 482, 488, 220,
+        "M7 集中审计、运行日志与外部集成", "EXT-01~03 / AUD-01 / LOG-01", "#ECFDF5", "#059669",
+        "ExternalDirectoryUseCase / AuditLogPort / OperationalLogPort",
+        [
+            "• M7.1 外部权限原样回显、启用组织选人目录与内网密钥目录",
+            "• M7.2 课程中心 80 条受控路由同源前置鉴权代理与伪造头剥离",
+            "• M7.3 同事务 ACID 审计与按 requestId 载荷摘要幂等外部审计",
+            "• M7.4 Spring Data MongoDB 三集合四层耗时与篡改告警日志",
+        ],
+    ))
+
+    for i in range(len(m_cards)):
+        for j in range(i + 1, len(m_cards)):
+            if rects_overlap(m_cards[i], m_cards[j], min_gap=16.0):
+                raise AssertionError(f"模块导引图卡片发生重叠: {m_cards[i].id} vs {m_cards[j].id}")
+
+    # 底层共享领域策略核与多存储底座
+    c.rect(40, 756, 1540, 148, fill="#F1F5F9", stroke="#334155", stroke_width=1.8, rx=7)
+    c.text(58, 767, "跨模块共享纯领域策略核与多存储安全底座（由组合根统一装配 · 三级作用域锁 L1/L2/L3 + 四层有序 AOP 代理）", size=14, style="bold")
+
+    bottom_pillars = [
+        (58, 800, 362, 86, "#EEF2FF", "#4338CA", "纯 JDK 共享领域策略核 (service.shared)", "权限上界策略 | 静态合规策略 | 会话五步推导 | 最后超管策略"),
+        (440, 800, 362, 86, "#EFF6FF", "#1D4ED8", "权威关系库 (MySQL 20 表 · JPA + R2DBC 共库)", "三表逐行 HMAC-SHA256 验签 (失配 503) + AES-256-GCM 密文"),
+        (822, 800, 362, 86, "#FEF2F2", "#DC2626", "Redis 7 双层增量读缓存", "Spring Cache 目录分区 + 按角色 closure_version 摘要快照键"),
+        (1204, 800, 358, 86, "#ECFDF5", "#059669", "MongoDB 结构化日志库 (3 集合)", "operation_logs(30d) | security_logs(180d) | audit_views"),
+    ]
+    for bx, by, bw, bh, bf, bs, bt, bd in bottom_pillars:
+        c.rect(bx, by, bw, bh, fill=bf, stroke=bs, stroke_width=1.7, rx=5)
+        c.text(bx + bw / 2, by + 16, bt, size=13, style="bold", fill="#0F172A", anchor="middle")
+        c.text(bx + bw / 2, by + 48, bd, size=11, style="regular", fill="#1E293B", anchor="middle")
+
+    # 主干连接箭头
+    for ax in (415, 1205):
+        c.line(ax, 158, ax, 188, stroke="#1E293B", stroke_width=2.0)
+        c.arrow_filled(ax, 158, ax, 188, color="#1E293B")
+    for ax in (292, 810, 1328):
+        c.line(ax, 724, ax, 756, stroke="#1E293B", stroke_width=2.0)
+        c.arrow_filled(ax, 724, ax, 756, color="#1E293B")
+
+    c.save(OUTPUT_DIR / "module-component-rbac3.svg", OUTPUT_DIR / "module-component-rbac3.png")
 
 
 def build_domain_model() -> None:
@@ -1820,13 +2053,13 @@ def build_hierarchy_structured_seq() -> None:
     s.sync_call("svc", "loader", 360, 30, "adj = loadGlobalAdjacency()")
     s.sync_call("svc", "alg", 412, 30, "cycle = wouldCreateCycle(adj, seniorId, juniorId)")
 
-    s.add_fragment("alt", "cycle == false", "caller", "audit", 458, 760, divider_y=692, else_guard="cycle == true")
-    s.sync_call("svc", "pol", 504, 30, "assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
-    s.sync_call("svc", "pol", 548, 30, "assertAllEnabledSystemsCompliant(snapshot, candidateAdj)")
-    s.sync_call("svc", "repos", 592, 24, "saveAndFlush(new RoleHierarchyEntity(s, j))")
-    s.sync_call("svc", "loader", 624, 24, "bumped = bumpAffectedRoleClosureVersions(seniorId, candidateAdj)")
-    s.sync_call("svc", "audit", 658, 24, "recordMutation(edgeId, summary, before, after)")
-    s.reply("svc", "caller", 734, "throw BusinessException(409 ROLE_CYCLE)", is_exception=True)
+    s.add_fragment("alt", "cycle == false", "caller", "audit", 458, 764, divider_y=698, else_guard="cycle == true")
+    s.sync_call("svc", "pol", 502, 26, "assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
+    s.sync_call("svc", "pol", 546, 26, "assertAllEnabledSystemsCompliant(snapshot, candidateAdj)")
+    s.sync_call("svc", "repos", 588, 20, "saveAndFlush(new RoleHierarchyEntity(s, j))")
+    s.sync_call("svc", "loader", 626, 20, "bumped = bumpAffectedRoleClosureVersions(seniorId, candidateAdj)")
+    s.sync_call("svc", "audit", 664, 20, "recordMutation(edgeId, summary, before, after)")
+    s.reply("svc", "caller", 740, "throw BusinessException(409 ROLE_CYCLE)", is_exception=True)
 
     s.finish("seq-hierarchy-structured")
 
@@ -2091,10 +2324,10 @@ def build_course_integration_seq() -> None:
     s.add_fragment("alt", "snapshot.effectiveApiOperationIds().contains('createCourse')", "caller", "store", 320, 755, divider_y=676, else_guard="缺少该课程操作权限")
     s.sync_call("proxy", "cpm", 366, 282, "转发 POST /courses (剥离客户端伪造 X-Audit-Service-Key)")
     s.sync_call("cpm", "ext", 404, 34, "GET /auth/api-permissions/createCourse -> {'operationId':'createCourse','allowed':true}")
-    s.sync_call("cpm", "ext", 460, 148, "POST /auth/audit-logs {requestId, type:'course_created', after:{courseId:...}}")
-    s.sync_call("ext", "audit", 494, 98, "writeExternalAuditIdempotent(cmd, authHeader, serviceKey)")
-    s.sync_call("audit", "store", 528, 26, "查重 requestId + AES 加密姓名 + 写 sys_audit_log")
-    s.sync_call("audit", "store", 562, 22, "afterCommit 投影 MongoDB rbac_audit_log_views")
+    s.sync_call("cpm", "ext", 458, 156, "POST /auth/audit-logs {requestId, type:'course_created', after:{courseId:...}}")
+    s.sync_call("ext", "audit", 490, 112, "writeExternalAuditIdempotent(cmd, authHeader, serviceKey)")
+    s.sync_call("audit", "store", 520, 22, "查重 requestId + AES 加密姓名 + 写 sys_audit_log")
+    s.sync_call("audit", "store", 568, 22, "afterCommit 投影 MongoDB rbac_audit_log_views")
     s.reply("cpm", "proxy", 632, "201 Created + X-Audit-State: confirmed")
     s.reply("proxy", "caller", 730, "403 {'code':'FORBIDDEN', 'message':'缺少课程操作权限'}", is_exception=True)
 
@@ -2103,147 +2336,175 @@ def build_course_integration_seq() -> None:
 
 def build_state_machines() -> None:
     c = DualCanvas(1620, 880, bg="#FFFFFF")
-    c.text(30, 18, "RBAC3 核心领域对象生命周期状态机图（100% 锚定真实代码状态枚举与持久化字段）", size=19, style="bold")
-    c.text(30, 44, "严格遵循 UML 2.5 状态机规范：初始边无事件/守卫 · 守卫条件不重复源状态 · 可逆启停不虚构伪终态", size=12, fill="#475569")
+    c.rect(0, 0, 1620, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
+    c.line(0, 68, 1620, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
+    c.text(30, 14, "RBAC3 核心领域对象生命周期状态机图（100% 锚定真实代码状态枚举与持久化字段）", size=20, style="bold")
+    c.text(30, 42, "严格遵循 UML 2.5 状态机规范：初始边无事件/守卫 · 守卫条件不重复源状态 · 可逆启停不虚构伪终态", size=12, fill="#334155")
+
+    # 右上角 UML 状态机图例
+    c.rect(1168, 10, 424, 48, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6)
+    c.text(1180, 18, "图例：", size=11, style="bold", fill="#0F172A")
+    c.circle(1232, 25, 6, fill="#0F172A", stroke="#0F172A")
+    c.text(1244, 17, "初始态", size=11, style="bold", fill="#0F172A")
+    c.circle(1306, 25, 8, fill="#FFFFFF", stroke="#0F172A", stroke_width=1.7)
+    c.circle(1306, 25, 4, fill="#0F172A", stroke="#0F172A")
+    c.text(1320, 17, "生命周期终态", size=11, style="bold", fill="#0F172A")
+    c.rect(1414, 18, 18, 13, fill="#ECFDF5", stroke="#059669", stroke_width=1.6, rx=3)
+    c.text(1438, 17, "活动/启用态", size=11, style="bold", fill="#065F46")
+    c.text(1224, 37, "迁移标签格式：event [guardCondition] / atomicEffect", size=11, style="bold", fill="#334155")
 
     def draw_init(cx: float, cy: float) -> None:
-        c.circle(cx, cy, 8, fill="#0F172A", stroke="#0F172A")
+        c.circle(cx, cy, 9, fill="#0F172A", stroke="#0F172A")
 
     def draw_final(cx: float, cy: float) -> None:
-        c.circle(cx, cy, 11, fill="#FFFFFF", stroke="#0F172A", stroke_width=1.8)
-        c.circle(cx, cy, 6, fill="#0F172A", stroke="#0F172A")
+        c.circle(cx, cy, 12, fill="#FFFFFF", stroke="#0F172A", stroke_width=2.0)
+        c.circle(cx, cy, 6.5, fill="#0F172A", stroke="#0F172A")
 
     def draw_state(x: float, y: float, w: float, h: float, name: str, note: str, fill: str = "#EFF6FF", stroke: str = "#1D4ED8") -> BoxRect:
-        c.rect(x, y, w, h, fill=fill, stroke=stroke, stroke_width=1.6, rx=10)
-        c.line(x, y + 28, x + w, y + 28, stroke=stroke, stroke_width=1.1)
-        c.text(x + w / 2, y + 6, name, size=13, style="bold", fill="#0F172A", anchor="middle")
-        c.text(x + w / 2, y + 34, note, size=11, fill="#334155", anchor="middle")
+        c.rect(x + 2, y + 2, w, h, fill="#E2E8F0", stroke="none", stroke_width=0, rx=10)
+        c.rect(x, y, w, h, fill=fill, stroke=stroke, stroke_width=2.0, rx=10)
+        c.line(x, y + 30, x + w, y + 30, stroke=stroke, stroke_width=1.4)
+        c.text(x + w / 2, y + 6, name, size=14, style="bold", fill="#0F172A", anchor="middle")
+        c.text(x + w / 2, y + 36, note, size=12, style="bold", fill="#1E293B", anchor="middle")
         return BoxRect(name, x, y, w, h)
 
     # Panel 1: AccountStatus (ACTIVE, DISABLED, SUSPENDED, DELETED)
-    c.rect(30, 78, 765, 375, fill="#F8FAFC", stroke="#CBD5E1", rx=8)
-    c.text(48, 90, "1. 用户账号生命周期 — AccountStatus (ACTIVE / DISABLED / SUSPENDED / DELETED)", size=13, style="bold")
+    c.rect(30, 78, 765, 375, fill="#F8FAFC", stroke="#94A3B8", stroke_width=1.6, rx=8)
+    c.text(48, 89, "1. 用户账号生命周期 — AccountStatus (ACTIVE / DISABLED / SUSPENDED / DELETED)", size=14, style="bold")
 
     draw_init(66, 188)
-    st_act = draw_state(112, 158, 195, 62, "ACTIVE", "正常认证；含 lockedUntil", "#ECFDF5", "#059669")
-    st_dis = draw_state(565, 158, 195, 62, "DISABLED", "禁登，历史令牌即刻拒止", "#FEF3C7", "#D97706")
-    st_sus = draw_state(112, 345, 195, 62, "SUSPENDED", "安全挂起态，禁止访问", "#FEF3C7", "#D97706")
-    st_del = draw_state(565, 345, 195, 62, "DELETED", "逻辑删除终态 (清直接角色)", "#FEF2F2", "#DC2626")
+    st_act = draw_state(112, 158, 195, 64, "ACTIVE", "正常认证；含 lockedUntil", "#ECFDF5", "#059669")
+    st_dis = draw_state(565, 158, 195, 64, "DISABLED", "禁登，历史令牌即刻拒止", "#FEF3C7", "#D97706")
+    st_sus = draw_state(112, 345, 195, 64, "SUSPENDED", "安全挂起态，禁止访问", "#FEF3C7", "#D97706")
+    st_del = draw_state(565, 345, 195, 64, "DELETED", "逻辑删除终态 (清直接角色)", "#FEF2F2", "#DC2626")
 
-    c.line(74, 188, st_act.x, 188, stroke="#0F172A", stroke_width=1.5)
-    c.arrow_open(74, 188, st_act.x, 188, color="#0F172A")
+    c.line(75, 188, st_act.x, 188, stroke="#0F172A", stroke_width=1.9)
+    c.arrow_open(75, 188, st_act.x, 188, color="#0F172A")
 
-    c.polyline([(165, 158), (165, 128), (255, 128), (255, 158)], stroke="#334155", stroke_width=1.3)
-    c.arrow_open(255, 128, 255, 158, color="#334155")
-    c.text(210, 110, "recordFailedLogin [failedCount=5] / lock15m", size=10, style="mono", anchor="middle")
+    c.polyline([(165, 158), (165, 130), (255, 130), (255, 158)], stroke="#1E293B", stroke_width=1.7)
+    c.arrow_open(255, 130, 255, 158, color="#1E293B")
+    c.text(210, 110, "recordFailedLogin [failedCount=5] / lock15m", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
-    c.line(st_act.x2, 173, st_dis.x, 173, stroke="#334155", stroke_width=1.4)
-    c.arrow_open(st_act.x2, 173, st_dis.x, 173, color="#334155")
-    c.text(436, 153, "disableUser [preservesSuperAdmin]", size=10, style="mono", anchor="middle")
+    c.line(st_act.x2, 173, st_dis.x, 173, stroke="#1E293B", stroke_width=1.8)
+    c.arrow_open(st_act.x2, 173, st_dis.x, 173, color="#1E293B")
+    c.text(436, 151, "disableUser [preservesSuperAdmin]", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
-    c.line(st_dis.x, 203, st_act.x2, 203, stroke="#334155", stroke_width=1.4)
-    c.arrow_open(st_dis.x, 203, st_act.x2, 203, color="#334155")
-    c.text(436, 210, "enableUser [staticConstraintsCompliant]", size=10, style="mono", anchor="middle")
+    c.line(st_dis.x, 204, st_act.x2, 204, stroke="#1E293B", stroke_width=1.8)
+    c.arrow_open(st_dis.x, 204, st_act.x2, 204, color="#1E293B")
+    c.text(436, 211, "enableUser [staticConstraintsCompliant]", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
-    c.line(185, st_act.y2, 185, st_sus.y, stroke="#334155", stroke_width=1.4)
-    c.arrow_open(185, st_act.y2, 185, st_sus.y, color="#334155")
-    c.text(177, 275, "suspendAccount", size=10, style="mono", anchor="end")
+    c.line(185, st_act.y2, 185, st_sus.y, stroke="#1E293B", stroke_width=1.8)
+    c.arrow_open(185, st_act.y2, 185, st_sus.y, color="#1E293B")
+    c.text(176, 275, "suspendAccount", size=11, style="bold", anchor="end", bg_halo="#F8FAFC")
 
-    c.line(238, st_sus.y, 238, st_act.y2, stroke="#334155", stroke_width=1.4)
-    c.arrow_open(238, st_sus.y, 238, st_act.y2, color="#334155")
-    c.text(246, 275, "resumeAccount", size=10, style="mono", anchor="start")
+    c.line(238, st_sus.y, 238, st_act.y2, stroke="#1E293B", stroke_width=1.8)
+    c.arrow_open(238, st_sus.y, 238, st_act.y2, color="#1E293B")
+    c.text(247, 275, "resumeAccount", size=11, style="bold", anchor="start", bg_halo="#F8FAFC")
 
-    c.line(st_act.x2, 214, st_del.x, 355, stroke="#B91C1C", stroke_width=1.4)
+    c.line(st_act.x2, 214, st_del.x, 355, stroke="#B91C1C", stroke_width=1.8)
     c.arrow_open(st_act.x2, 214, st_del.x, 355, color="#B91C1C")
-    c.text(436, 294, "deleteUser [preservesSuperAdmin]", size=10, style="mono", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
+    c.text(436, 294, "deleteUser [preservesSuperAdmin]", size=11, style="bold", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
 
-    c.line(662, st_dis.y2, 662, st_del.y, stroke="#B91C1C", stroke_width=1.4)
+    c.line(662, st_dis.y2, 662, st_del.y, stroke="#B91C1C", stroke_width=1.8)
     c.arrow_open(662, st_dis.y2, 662, st_del.y, color="#B91C1C")
-    c.text(670, 278, "deleteUser", size=10, style="mono", fill="#991B1B", anchor="start")
+    c.text(672, 278, "deleteUser", size=11, style="bold", fill="#991B1B", anchor="start", bg_halo="#F8FAFC")
 
     # Panel 2: SessionStatus (ACTIVE, REVOKED)
-    c.rect(825, 78, 765, 375, fill="#F8FAFC", stroke="#CBD5E1", rx=8)
-    c.text(843, 90, "2. 目标系统会话生命周期 — SessionStatus (ACTIVE / REVOKED)", size=13, style="bold")
+    c.rect(825, 78, 765, 375, fill="#F8FAFC", stroke="#94A3B8", stroke_width=1.6, rx=8)
+    c.text(843, 89, "2. 目标系统会话生命周期 — SessionStatus (ACTIVE / REVOKED)", size=14, style="bold")
 
     draw_init(862, 225)
     st_s_act = draw_state(912, 192, 215, 66, "ACTIVE", "派生 conflict；校验 expiresAt", "#ECFDF5", "#059669")
     st_s_rev = draw_state(1355, 192, 205, 66, "REVOKED", "会话终止终态 (jti 进撤销表)", "#FEF2F2", "#DC2626")
 
-    c.line(870, 225, st_s_act.x, 225, stroke="#0F172A", stroke_width=1.5)
-    c.arrow_open(870, 225, st_s_act.x, 225, color="#0F172A")
+    c.line(871, 225, st_s_act.x, 225, stroke="#0F172A", stroke_width=1.9)
+    c.arrow_open(871, 225, st_s_act.x, 225, color="#0F172A")
 
-    c.polyline([(965, 192), (965, 145), (1075, 145), (1075, 192)], stroke="#059669", stroke_width=1.4)
-    c.arrow_open(1075, 145, 1075, 192, color="#059669")
-    c.text(1020, 124, "replaceSessionActiveRoles [validDirectSubset] / bumpSessionVersion", size=10, style="mono", fill="#065F46", anchor="middle")
+    c.polyline([(965, 192), (965, 146), (1075, 146), (1075, 192)], stroke="#059669", stroke_width=1.8)
+    c.arrow_open(1075, 146, 1075, 192, color="#059669")
+    c.text(1055, 123, "replaceSessionActiveRoles [validDirectSubset] / bumpSessionVersion", size=11, style="bold", fill="#065F46", anchor="middle", bg_halo="#F8FAFC")
 
-    c.line(st_s_act.x2, 225, st_s_rev.x, 225, stroke="#B91C1C", stroke_width=1.4)
+    c.line(st_s_act.x2, 225, st_s_rev.x, 225, stroke="#B91C1C", stroke_width=1.8)
     c.arrow_open(st_s_act.x2, 225, st_s_rev.x, 225, color="#B91C1C")
-    c.text(1241, 204, "logout / recordTokenRevocation", size=10, style="mono", fill="#991B1B", anchor="middle")
+    c.text(1241, 202, "logout / recordTokenRevocation", size=11, style="bold", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
 
-    c.polyline([(1020, st_s_act.y2), (1020, 330), (1435, 330), (1435, st_s_rev.y2)], stroke="#B91C1C", stroke_width=1.4)
+    c.polyline([(1020, st_s_act.y2), (1020, 330), (1435, 330), (1435, st_s_rev.y2)], stroke="#B91C1C", stroke_width=1.8)
     c.arrow_open(1435, 330, 1435, st_s_rev.y2, color="#B91C1C")
-    c.text(1228, 340, "changeMyPassword [oldPasswordMatched] / bumpUserTokenVersion", size=10, style="mono", fill="#991B1B", anchor="middle")
+    c.text(1228, 339, "changeMyPassword [oldPasswordMatched] / bumpUserTokenVersion", size=11, style="bold", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
 
-    c.polyline([(955, st_s_act.y2), (955, 388), (1495, 388), (1495, st_s_rev.y2)], stroke="#B91C1C", stroke_width=1.4)
+    c.polyline([(955, st_s_act.y2), (955, 388), (1495, 388), (1495, st_s_rev.y2)], stroke="#B91C1C", stroke_width=1.8)
     c.arrow_open(1495, 388, 1495, st_s_rev.y2, color="#B91C1C")
-    c.text(1225, 398, "moveUserDepartment / clearDirectRolesAndRevokeAll", size=10, style="mono", fill="#991B1B", anchor="middle")
+    c.text(1225, 397, "moveUserDepartment / clearDirectRolesAndRevokeAll", size=11, style="bold", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
 
     # Panel 3: RoleStatus (ENABLED, DISABLED)
-    c.rect(30, 480, 765, 365, fill="#F8FAFC", stroke="#CBD5E1", rx=8)
-    c.text(48, 492, "3. 全局角色启停与删除生命周期 — RoleStatus (ENABLED / DISABLED)", size=13, style="bold")
+    c.rect(30, 480, 765, 365, fill="#F8FAFC", stroke="#94A3B8", stroke_width=1.6, rx=8)
+    c.text(48, 491, "3. 全局角色启停与删除生命周期 — RoleStatus (ENABLED / DISABLED)", size=14, style="bold")
 
     draw_init(66, 650)
     st_r_en = draw_state(115, 618, 205, 64, "ENABLED", "参与继承闭包与会话激活", "#EEF2FF", "#4338CA")
     st_r_dis = draw_state(395, 618, 205, 64, "DISABLED", "截断经该节点的继承路径", "#FEF3C7", "#D97706")
     draw_final(752, 650)
 
-    c.line(74, 650, st_r_en.x, 650, stroke="#0F172A", stroke_width=1.5)
-    c.arrow_open(74, 650, st_r_en.x, 650, color="#0F172A")
+    c.line(75, 650, st_r_en.x, 650, stroke="#0F172A", stroke_width=1.9)
+    c.arrow_open(75, 650, st_r_en.x, 650, color="#0F172A")
 
-    c.polyline([(217, 618), (217, 570), (497, 570), (497, 618)], stroke="#334155", stroke_width=1.4)
-    c.arrow_open(497, 570, 497, 618, color="#334155")
-    c.text(357, 548, "disableRole [notBuiltin and preservesSuperAdmin] / bumpClosureVersion", size=10, style="mono", anchor="middle")
+    c.polyline([(217, 618), (217, 570), (497, 570), (497, 618)], stroke="#1E293B", stroke_width=1.8)
+    c.arrow_open(497, 570, 497, 618, color="#1E293B")
+    c.text(357, 546, "disableRole [notBuiltin and preservesSuperAdmin] / bumpClosureVersion", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
-    c.polyline([(497, 682), (497, 735), (217, 735), (217, 682)], stroke="#334155", stroke_width=1.4)
-    c.arrow_open(217, 735, 217, 682, color="#334155")
-    c.text(357, 745, "enableRole [allEnabledSystemsCompliant] / bumpClosureVersion", size=10, style="mono", anchor="middle")
+    c.polyline([(497, 682), (497, 735), (217, 735), (217, 682)], stroke="#1E293B", stroke_width=1.8)
+    c.arrow_open(217, 735, 217, 682, color="#1E293B")
+    c.text(357, 745, "enableRole [allEnabledSystemsCompliant] / bumpClosureVersion", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
-    c.line(st_r_dis.x2, 650, 741, 650, stroke="#B91C1C", stroke_width=1.4)
-    c.arrow_open(st_r_dis.x2, 650, 741, 650, color="#B91C1C")
-    c.text(672, 616, "deleteRole", size=10, style="mono", fill="#991B1B", anchor="middle")
-    c.text(672, 631, "[noReferences]", size=10, style="mono", fill="#991B1B", anchor="middle")
+    c.line(st_r_dis.x2, 650, 740, 650, stroke="#B91C1C", stroke_width=1.8)
+    c.arrow_open(st_r_dis.x2, 650, 740, 650, color="#B91C1C")
+    c.text(672, 612, "deleteRole", size=11, style="bold", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
+    c.text(672, 629, "[noReferences]", size=11, style="bold", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
 
     # Panel 4: ConstraintRule status
-    c.rect(825, 480, 765, 365, fill="#F8FAFC", stroke="#CBD5E1", rx=8)
-    c.text(843, 492, "4. RBAC2 约束规则生命周期 — ConstraintTargetStatus (ENABLED / DISABLED)", size=13, style="bold")
+    c.rect(825, 480, 765, 365, fill="#F8FAFC", stroke="#94A3B8", stroke_width=1.6, rx=8)
+    c.text(843, 491, "4. RBAC2 约束规则生命周期 — ConstraintTargetStatus (ENABLED / DISABLED)", size=14, style="bold")
 
     draw_init(862, 650)
     st_c_en = draw_state(912, 618, 205, 64, "ENABLED", "由评估器注册表多态执行", "#ECFDF5", "#059669")
     st_c_dis = draw_state(1192, 618, 205, 64, "DISABLED", "暂停评估；可删除释放编码", "#FEF3C7", "#D97706")
     draw_final(1548, 650)
 
-    c.line(870, 650, st_c_en.x, 650, stroke="#0F172A", stroke_width=1.5)
-    c.arrow_open(870, 650, st_c_en.x, 650, color="#0F172A")
+    c.line(871, 650, st_c_en.x, 650, stroke="#0F172A", stroke_width=1.9)
+    c.arrow_open(871, 650, st_c_en.x, 650, color="#0F172A")
 
-    c.polyline([(1014, 618), (1014, 570), (1294, 570), (1294, 618)], stroke="#334155", stroke_width=1.4)
-    c.arrow_open(1294, 570, 1294, 618, color="#334155")
-    c.text(1154, 548, "disableConstraintRule / bumpSystemGrantVersion", size=10, style="mono", anchor="middle")
+    c.polyline([(1014, 618), (1014, 570), (1294, 570), (1294, 618)], stroke="#1E293B", stroke_width=1.8)
+    c.arrow_open(1294, 570, 1294, 618, color="#1E293B")
+    c.text(1154, 546, "disableConstraintRule / bumpSystemGrantVersion", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
-    c.polyline([(1294, 682), (1294, 735), (1014, 735), (1014, 682)], stroke="#334155", stroke_width=1.4)
-    c.arrow_open(1014, 735, 1014, 682, color="#334155")
-    c.text(1154, 745, "enableConstraintRule [existingAssignmentsCompliant]", size=10, style="mono", anchor="middle")
+    c.polyline([(1294, 682), (1294, 735), (1014, 735), (1014, 682)], stroke="#1E293B", stroke_width=1.8)
+    c.arrow_open(1014, 735, 1014, 682, color="#1E293B")
+    c.text(1154, 745, "enableConstraintRule [existingAssignmentsCompliant]", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
-    c.line(st_c_dis.x2, 650, 1537, 650, stroke="#B91C1C", stroke_width=1.4)
-    c.arrow_open(st_c_dis.x2, 650, 1537, 650, color="#B91C1C")
-    c.text(1470, 628, "deleteDisabledRule", size=10, style="mono", fill="#991B1B", anchor="middle")
+    c.line(st_c_dis.x2, 650, 1536, 650, stroke="#B91C1C", stroke_width=1.8)
+    c.arrow_open(st_c_dis.x2, 650, 1536, 650, color="#B91C1C")
+    c.text(1468, 626, "deleteDisabledRule", size=11, style="bold", fill="#991B1B", anchor="middle", bg_halo="#F8FAFC")
 
     c.save(OUTPUT_DIR / "state-machines-rbac3.svg", OUTPUT_DIR / "state-machines-rbac3.png")
 
 
 def build_database_er() -> None:
     c = DualCanvas(1620, 960, bg="#FFFFFF")
-    c.text(30, 18, "RBAC3 多存储物理架构与 20 张权威关系表 ER 总览图", size=19, style="bold")
-    c.text(30, 44, "关系数据库 20 张表（26 条逻辑外键，JPA + R2DBC 共库） + MongoDB 3 个结构化日志集合 + Redis 双层缓存键空间", size=12, fill="#475569")
+    c.rect(0, 0, 1620, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
+    c.line(0, 68, 1620, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
+    c.text(30, 14, "RBAC3 多存储物理架构与 20 张权威关系表 ER 总览图", size=20, style="bold")
+    c.text(30, 42, "关系数据库 20 张表（26 条逻辑外键，JPA + R2DBC 共库） + MongoDB 3 个结构化日志集合 + Redis 双层缓存键空间", size=12, fill="#334155")
+
+    # 右上角表色块图例
+    c.rect(1148, 10, 444, 48, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6)
+    c.rect(1160, 18, 14, 12, fill="#FEF2F2", stroke="#DC2626", stroke_width=1.6)
+    c.text(1180, 16, "三表逐行 HMAC 防篡改", size=11, style="bold", fill="#991B1B")
+    c.rect(1332, 18, 14, 12, fill="#ECFDF5", stroke="#059669", stroke_width=1.6)
+    c.text(1352, 16, "RBAC2 多态约束域 (OCP)", size=11, style="bold", fill="#065F46")
+    c.rect(1160, 38, 14, 12, fill="#EEF2FF", stroke="#4338CA", stroke_width=1.6)
+    c.text(1180, 36, "全局角色与无环继承 DAG", size=11, style="bold", fill="#312E81")
+    c.rect(1332, 38, 14, 12, fill="#FAF5FF", stroke="#7C3AED", stroke_width=1.6)
+    c.text(1352, 36, "按 requestId 幂等业务审计", size=11, style="bold", fill="#5B21B6")
 
     tables = [
         # Row 1: 系统与组织用户域 (5 tables)
@@ -2283,12 +2544,13 @@ def build_database_er() -> None:
             if rects_overlap(prev, r, min_gap=14.0):
                 raise AssertionError(f"ER 图表框重叠: {prev.id} vs {r.id}")
         rects.append(r)
-        c.rect(x, y, w, h, fill="#FFFFFF", stroke=stroke, stroke_width=1.4, rx=4)
-        c.rect(x, y, w, 28, fill=hfill, stroke=stroke, stroke_width=1.4, rx=4)
-        c.text(x + 10, y + 6, title, size=12, style="bold", fill="#0F172A")
+        c.rect(x + 2, y + 2, w, h, fill="#E2E8F0", stroke="none", stroke_width=0, rx=4)
+        c.rect(x, y, w, h, fill="#FFFFFF", stroke=stroke, stroke_width=1.75, rx=4)
+        c.rect(x, y, w, 28, fill=hfill, stroke=stroke, stroke_width=1.75, rx=4)
+        c.text(x + 10, y + 5, title, size=12, style="bold", fill="#0F172A")
         ry = y + 34
         for line_txt in rows:
-            c.text(x + 10, ry, line_txt, size=11, style="mono", fill="#334155")
+            c.text(x + 10, ry, line_txt, size=11, style="mono", fill="#0F172A")
             ry += 18
 
     # 底部：MongoDB 3 集合与 Redis 键空间分区
@@ -2311,6 +2573,7 @@ def build_database_er() -> None:
 
 ALL_BUILDERS = [
     build_package_architecture,
+    build_module_component_diagram,
     build_domain_model,
     build_state_machines,
     build_ocp_constraint_class_diagram,

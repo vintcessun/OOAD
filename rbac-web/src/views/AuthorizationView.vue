@@ -1,126 +1,355 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { NButton, NSelect, NTag } from 'naive-ui'
-import { authApi, get, post } from '@/api'
-import { ApiError } from '@/api/http'
-import type { ApiOperationVO, EffectiveVO, Page, PermissionVO, UserVO } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
+import {
+  formatApiError,
+  rbac3AdminApi,
+  rbac3Chain2Api,
+  type ApiOperationCatalogVO,
+  type AuthorizationEvaluationVO,
+  type AuthorizationExplanationVO,
+  type SimpleRoleRefVO,
+  type SystemSummaryVO,
+  type UiResourceCatalogVO,
+  type UserAdminVO,
+} from '@/api/rbac3'
 import Notice from '@/components/Notice.vue'
 import PageHeader from '@/components/PageHeader.vue'
-import EffectivePermissions from '@/components/EffectivePermissions.vue'
+import ReadState from '@/components/ReadState.vue'
 import TechText from '@/components/TechText.vue'
-import { errorText, useRead } from './workspace'
+import { useAuthStore } from '@/stores/auth'
+import { UI_TYPE_LABELS } from '@/utils/permissionTree'
 
-type Decision = { allowed: boolean; reason: string; traceId: string; trace?: string[]; effective?: EffectiveVO | null }
-const reasons: Record<string, string> = {
-  ALLOW: '主体具有执行该操作所需的权限。',
-  DENY: '当前主体未满足该操作的授权条件。',
-  USER_DISABLED: '该用户已停用。',
-  SYSTEM_DISABLED: '目标系统已停用。',
-  OPERATION_NOT_FOUND: '目标系统中找不到该操作。',
-  API_OPERATION_NOT_FOUND: '目标系统中找不到该 API 操作。',
-}
-const traceLabels: Record<string, string> = {
-  TOKEN_VALID: '身份凭证有效',
-  ACTOR_AUTHENTICATED: '操作者身份已认证',
-  USER_SYSTEM_ACTIVE: '用户和目标系统已启用',
-  USER_DISABLED: '目标用户已停用',
-  SYSTEM_DISABLED: '目标系统已停用',
-  REQUIREMENT_SATISFIED: '满足授权条件',
-  REQUIREMENT_NOT_SATISFIED: '未满足授权条件',
-}
 const auth = useAuthStore()
-const kind = ref<'API' | 'UI'>('API'), subject = ref(''), identifier = ref('')
-const decision = ref<Decision | null>(null), mode = ref<'check' | 'explain'>('check')
-const failure = ref(''), forbidden = ref(false), loading = ref(false)
-const capabilities = useRead(() => ({ users: false, api: false, ui: false }))
-const users = useRead<UserVO[]>(() => [])
-const operations = useRead<{ label: string; value: string }[]>(() => [])
-const candidates = computed(() => users.data.value.map(row => ({ label: row.name + ' · ' + row.username, value: String(row.id) })))
-const canSearchOperation = computed(() => kind.value === 'API' ? capabilities.data.value.api : capabilities.data.value.ui)
-let revision = 0
-async function loadCapabilities() {
-  await capabilities.read(async () => {
-    const [users, api, ui] = await Promise.all(['listUsers', 'listApiOperations', 'listPermissions'].map(operation => authApi.canCall(operation).catch(() => false)))
-    return { users, api, ui }
-  })
-}
-function searchUsers(query: string) {
-  void users.read(async () => (await get<Page<UserVO>>('/users', { keyword: query.trim() || undefined, page: 1, pageSize: 20 })).items)
-}
-function searchOperations(query: string) {
-  const system = auth.targetSystem, selectedKind = kind.value
-  void operations.read(async () => {
-    const params = { keyword: query.trim() || undefined, page: 1, pageSize: 20 }
-    if (selectedKind === 'API') {
-      const result = await get<Page<ApiOperationVO>>(`/systems/${encodeURIComponent(system)}/api-operations`, params)
-      return result.items.map(row => ({ label: row.operationId + ' · ' + row.method + ' ' + row.pathTemplate, value: row.operationId }))
-    }
-    const result = await get<Page<PermissionVO>>('/permissions', { ...params, systemCode: system, kind: 'UI' })
-    return result.items.map(row => ({ label: row.name + ' · ' + row.code, value: row.code }))
-  })
-}
-function clearDecision() { revision++; loading.value = false; decision.value = null; failure.value = ''; forbidden.value = false }
-async function check(currentMode: 'check' | 'explain') {
-  clearDecision()
-  const current = revision, value = identifier.value.trim()
-  if (!value || (subject.value && (!/^[1-9]\d*$/.test(subject.value) || !Number.isSafeInteger(Number(subject.value))))) {
-    failure.value = '请填写有效的操作标识和用户 ID，或留空用户 ID 以查询本人。'
-    return
-  }
-  loading.value = true
-  mode.value = currentMode
-  try {
-    const result = await post<Decision>(`/authorization/${currentMode}`, {
-      systemCode: auth.targetSystem, kind: kind.value,
-      ...(subject.value ? { userId: Number(subject.value) } : {}),
-      ...(kind.value === 'API' ? { operationId: value } : { permission: value }),
-    })
-    if (current === revision) decision.value = result
-  } catch (cause) {
-    if (current === revision) {
-      failure.value = errorText(cause)
-      forbidden.value = cause instanceof ApiError && cause.status === 403
-    }
-  } finally { if (current === revision) loading.value = false }
-}
-watch(() => auth.loadedAt, loadCapabilities, { immediate: true })
-watch([() => auth.targetSystem, kind], () => {
-  identifier.value = ''; operations.reset(); clearDecision()
-  if (canSearchOperation.value) searchOperations('')
+
+const loadingBase = ref(false)
+const runningSim = ref(false)
+const error = ref('')
+
+const systems = ref<SystemSummaryVO[]>([])
+const users = ref<UserAdminVO[]>([])
+const uiNodes = ref<UiResourceCatalogVO[]>([])
+const apiOperations = ref<ApiOperationCatalogVO[]>([])
+
+const form = reactive({
+  systemCode: 'course-project-management',
+  userId: 0,
+  useCustomRoles: false,
+  simulatedRoleIds: [] as number[],
+  targetType: 'API' as 'API' | 'UI',
+  apiOperationId: 'CR',
+  uiPermissionCode: 'MCOR',
 })
-watch(canSearchOperation, value => { if (value) searchOperations('') })
-watch(() => capabilities.data.value.users, value => { if (value) searchUsers('') })
-watch([subject, identifier], clearDecision)
+
+const evalResult = ref<AuthorizationEvaluationVO | null>(null)
+const explainResult = ref<AuthorizationExplanationVO | null>(null)
+
+const selectedUser = computed(() => users.value.find(u => u.id === form.userId) ?? null)
+const userDirectRoles = computed<SimpleRoleRefVO[]>(() => selectedUser.value?.directRoles ?? [])
+
+const userOptions = computed(() =>
+  users.value.map(u => ({
+    label: `${u.name}（${u.no} · ${u.departmentName}）`,
+    value: u.id,
+  })),
+)
+
+const apiOptions = computed(() =>
+  apiOperations.value.map(a => ({
+    label: `${a.operationId} · ${a.method} ${a.pathTemplate} (${a.accessPolicy})`,
+    value: a.operationId,
+  })),
+)
+
+const uiOptions = computed(() =>
+  uiNodes.value
+    .filter(u => u.type !== 'DIRECTORY')
+    .map(u => ({
+      label: `[${UI_TYPE_LABELS[u.type]}] ${u.labelZh} (${u.code})`,
+      value: u.code,
+    })),
+)
+
+async function loadMetadata() {
+  loadingBase.value = true
+  error.value = ''
+  try {
+    const [sysResp, userResp] = await Promise.all([
+      rbac3AdminApi.listSystems(),
+      rbac3AdminApi.searchUsers({ page: 1, pageSize: 100 }),
+    ])
+    systems.value = sysResp.data
+    users.value = userResp.data.items
+    if (!systems.value.some(s => s.code === form.systemCode) && systems.value[0]) {
+      form.systemCode = systems.value[0].code
+    }
+    const preferredUser =
+      users.value.find(u => u.username === 'T1001') ?? users.value[0]
+    if (preferredUser) {
+      form.userId = preferredUser.id
+      form.simulatedRoleIds = preferredUser.directRoles.map(r => r.id)
+    }
+    await loadSystemTargets()
+  } catch (cause) {
+    error.value = formatApiError(cause, '加载鉴权排查选择器失败')
+  } finally {
+    loadingBase.value = false
+  }
+}
+
+async function loadSystemTargets() {
+  if (!form.systemCode) return
+  try {
+    const catResp = await rbac3AdminApi.getSystemResourceCatalog(form.systemCode)
+    uiNodes.value = catResp.data.uiNodes
+    apiOperations.value = catResp.data.apiOperations
+    if (!apiOperations.value.some(a => a.operationId === form.apiOperationId)) {
+      form.apiOperationId = apiOperations.value[0]?.operationId ?? ''
+    }
+    const grantable = uiNodes.value.filter(u => u.type !== 'DIRECTORY')
+    if (!grantable.some(u => u.code === form.uiPermissionCode)) {
+      form.uiPermissionCode = grantable[0]?.code ?? ''
+    }
+  } catch (cause) {
+    error.value = formatApiError(cause, '加载目标系统权限与接口清单失败')
+  }
+}
+
+function handleUserChange(userId: number) {
+  form.userId = userId
+  const u = users.value.find(item => item.id === userId)
+  form.simulatedRoleIds = u ? u.directRoles.map(r => r.id) : []
+}
+
+function toggleSimRole(roleId: number) {
+  const idx = form.simulatedRoleIds.indexOf(roleId)
+  if (idx >= 0) form.simulatedRoleIds.splice(idx, 1)
+  else form.simulatedRoleIds.push(roleId)
+}
+
+async function runDiagnosis() {
+  if (runningSim.value || !form.userId) return
+  runningSim.value = true
+  error.value = ''
+  try {
+    const payload = {
+      systemCode: form.systemCode,
+      userId: form.userId,
+      simulatedActiveRoleIds: form.useCustomRoles ? form.simulatedRoleIds : undefined,
+      apiOperationId: form.targetType === 'API' ? form.apiOperationId : undefined,
+      uiPermissionCode: form.targetType === 'UI' ? form.uiPermissionCode : undefined,
+    }
+    const [evalResp, expResp] = await Promise.all([
+      rbac3Chain2Api.evaluateAuthorization(payload),
+      rbac3Chain2Api.explainAuthorization(payload),
+    ])
+    evalResult.value = evalResp.data
+    explainResult.value = expResp.data
+  } catch (cause) {
+    error.value = formatApiError(cause, '执行鉴权模拟与推导失败')
+  } finally {
+    runningSim.value = false
+  }
+}
+
+onMounted(() => {
+  void loadMetadata()
+})
 </script>
+
 <template>
-  <PageHeader title="鉴权解释" description="选择主体和目标操作，确认能否访问，并查看授权来源。" />
-  <div class="diagnostics-grid">
-    <section class="surface padded">
-      <h2>查询条件</h2>
-      <form class="record-form subsection" @submit.prevent="check('check')">
-        <div class="field"><label for="auth-subject">用户 ID</label><input id="auth-subject" :value="subject" type="number" min="1" placeholder="留空查询本人" @input="subject = ($event.target as HTMLInputElement).value" /></div>
-        <div v-if="capabilities.data.value.users" class="field"><label for="auth-user-search">按名称查找用户</label><NSelect id="auth-user-search" :value="subject || null" aria-label="按名称查找用户" :options="candidates" filterable remote clearable :loading="users.loading.value" placeholder="输入姓名或账号" @search="searchUsers" @update:value="subject = $event ?? ''" /></div>
-        <div class="field"><label for="auth-kind">鉴权种类</label><select id="auth-kind" v-model="kind"><option>API</option><option>UI</option></select></div>
-        <div class="field"><label for="auth-operation">{{ kind === 'API' ? '操作标识' : 'UI 权限码' }}</label><input id="auth-operation" v-model="identifier" maxlength="128" :placeholder="kind === 'API' ? '例如 listUsers' : '输入完整权限码'" required /></div>
-        <div v-if="canSearchOperation" class="field"><label for="auth-operation-search">从目录查找</label><NSelect id="auth-operation-search" :value="identifier || null" aria-label="从目录查找" :options="operations.data.value" filterable remote clearable :loading="operations.loading.value" :placeholder="kind === 'API' ? '输入操作标识或路径' : '输入权限名称或权限码'" @search="searchOperations" @update:value="identifier = $event ?? ''" /></div>
-        <p v-if="users.error.value || operations.error.value" class="help-text">目录暂时不可用，可以直接输入技术标识。</p>
-        <TechText :value="auth.targetSystem" />
-        <div class="row-actions"><NButton v-if="auth.canAct('checkAuthorization')" attr-type="submit" :loading="loading && mode === 'check'" :disabled="loading">检查权限</NButton><NButton v-if="auth.canAct('explainAuthorization')" type="primary" :loading="loading && mode === 'explain'" :disabled="loading" @click="check('explain')">解释来源</NButton></div>
-      </form>
-    </section>
-    <section class="surface padded">
-      <h2>鉴权结果</h2>
-      <Notice v-if="failure" :type="forbidden ? 'warning' : 'error'" :title="forbidden ? '无权执行此查询（403）' : '查询未完成'" urgent>{{ failure }}</Notice>
-      <p v-else-if="loading" class="subsection muted" role="status">正在查询…</p>
-      <p v-else-if="!decision" class="subsection muted">填写条件后检查权限或解释来源。</p>
-      <template v-else>
-        <Notice :type="decision.allowed ? 'success' : 'warning'" :title="decision.allowed ? '允许访问' : '拒绝访问'">{{ reasons[decision.reason] ?? decision.reason }}</Notice>
-        <div class="section-heading"><span>请求追踪</span><TechText :value="decision.traceId" /></div>
-        <div v-if="decision.trace?.length" class="trace-list"><NTag v-for="item in decision.trace" :key="item" size="small">{{ traceLabels[item] ?? item }}</NTag></div>
-        <EffectivePermissions v-if="decision.effective" :value="decision.effective" />
-        <details class="subsection"><summary>原始响应</summary><pre>{{ JSON.stringify(decision, null, 2) }}</pre></details>
-      </template>
-    </section>
+  <div>
+    <PageHeader
+      title="鉴权排查"
+      description="通过业务系统、用户、会话激活角色与目标权限选择器进行无副作用模拟，逐层定位允许或拒绝的真实原因。"
+    />
+
+    <Notice v-if="error" type="error" urgent>{{ error }}</Notice>
+    <ReadState v-if="loadingBase" :loading="true" />
+
+    <div v-else class="split-grid">
+      <!-- 左侧：选择器表单 -->
+      <section class="surface padded record-form" aria-label="鉴权模拟条件">
+        <h2>排查条件（只读模拟，不修改真实会话）</h2>
+
+        <div class="field">
+          <label for="sim-sys">目标业务系统</label>
+          <select id="sim-sys" v-model="form.systemCode" @change="loadSystemTargets">
+            <option v-for="sys in systems" :key="sys.id" :value="sys.code">
+              {{ sys.name }} ({{ sys.code }})
+            </option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>被排查用户</label>
+          <NSelect
+            :value="form.userId"
+            :options="userOptions"
+            filterable
+            placeholder="搜索用户姓名或学工号"
+            @update:value="handleUserChange"
+          />
+        </div>
+
+        <div class="field">
+          <label class="inline-check">
+            <input v-model="form.useCustomRoles" type="checkbox" />
+            <span>自定义模拟激活的直接角色子集（不勾选则默认激活该用户全部直接启用角色）</span>
+          </label>
+          <div v-if="form.useCustomRoles" class="role-options" style="margin-top: 6px">
+            <span v-if="userDirectRoles.length === 0" class="muted">该用户当前无直接指派角色</span>
+            <label
+              v-for="r in userDirectRoles"
+              :key="r.id"
+              class="check-row-item"
+            >
+              <input
+                type="checkbox"
+                :checked="form.simulatedRoleIds.includes(r.id)"
+                @change="toggleSimRole(r.id)"
+              />
+              <span><strong>{{ r.name }}</strong> <code style="margin-left: 6px">{{ r.code }}</code></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>待校验权限类型</label>
+          <div class="segmented-tabs">
+            <button
+              type="button"
+              :class="{ 'is-active': form.targetType === 'API' }"
+              @click="form.targetType = 'API'"
+            >
+              后端接口操作
+            </button>
+            <button
+              type="button"
+              :class="{ 'is-active': form.targetType === 'UI' }"
+              @click="form.targetType = 'UI'"
+            >
+              界面菜单 / 按钮
+            </button>
+          </div>
+        </div>
+
+        <div v-if="form.targetType === 'API'" class="field">
+          <label>选择目标后端接口</label>
+          <NSelect
+            v-model:value="form.apiOperationId"
+            :options="apiOptions"
+            filterable
+            placeholder="搜索接口 operationId 或路由路径"
+          />
+        </div>
+        <div v-else class="field">
+          <label>选择目标界面菜单或按钮</label>
+          <NSelect
+            v-model:value="form.uiPermissionCode"
+            :options="uiOptions"
+            filterable
+            placeholder="搜索菜单或按钮中文名称/短码"
+          />
+        </div>
+
+        <NButton
+          type="primary"
+          size="large"
+          block
+          :loading="runningSim"
+          :disabled="runningSim || !form.userId"
+          data-testid="btn-run-authz-diagnosis"
+          @click="runDiagnosis"
+        >
+          {{ runningSim ? '正在推导鉴权链路…' : '执行鉴权诊断与路径解释' }}
+        </NButton>
+      </section>
+
+      <!-- 右侧：先展示允许/拒绝与业务原因，再展开五步推导与可折叠技术详情 -->
+      <section class="surface padded" aria-label="鉴权诊断结论">
+        <div v-if="!explainResult" class="read-state">
+          在左侧选择用户与目标接口/菜单后点击「执行鉴权诊断与路径解释」，即可查看逐层裁决依据。
+        </div>
+
+        <div v-else class="record-form">
+          <div
+            class="verdict-banner"
+            :class="explainResult.allowed ? 'verdict-pass' : 'verdict-deny'"
+            data-testid="authz-verdict-banner"
+          >
+            <div class="verdict-badge">
+              {{ explainResult.allowed ? '允许访问（ALLOW）' : '拒绝访问（DENY）' }}
+            </div>
+            <div>
+              <h2>{{ explainResult.reason }}</h2>
+              <p class="muted">
+                有效角色闭包：{{ explainResult.effectiveRoleCodes.join('、') || '无生效角色' }} ·
+                顶层 LOGIN 根权限：{{ explainResult.loginRootSatisfied ? '已满足' : '未满足' }}
+              </p>
+            </div>
+          </div>
+
+          <Notice v-if="explainResult.userRoleConstraintViolations.length" type="error" title="触发会话动态角色约束阻断">
+            <ul style="margin: 4px 0 0; padding-inline-start: 18px">
+              <li v-for="v in explainResult.userRoleConstraintViolations" :key="v">{{ v }}</li>
+            </ul>
+          </Notice>
+
+          <section>
+            <h3 style="margin-bottom: 10px">五步鉴权推导路径</h3>
+            <div class="step-trace-list">
+              <div
+                v-for="step in explainResult.decisionSteps"
+                :key="step.stepCode"
+                class="step-trace-card"
+                :class="step.passed ? 'step-ok' : 'step-fail'"
+              >
+                <div class="step-trace-head">
+                  <strong>{{ step.stepCode }} · {{ step.stepTitle }}</strong>
+                  <NTag size="small" :type="step.passed ? 'success' : 'error'" :bordered="false">
+                    {{ step.passed ? '通过' : '阻断' }}
+                  </NTag>
+                </div>
+                <p>{{ step.detail }}</p>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="explainResult.matchedUiToApiMappings.length">
+            <h3>命中的「界面节点 → 后端接口」推导链</h3>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px">
+              <NTag v-for="m in explainResult.matchedUiToApiMappings" :key="m" size="small" type="info" :bordered="false">
+                {{ m }}
+              </NTag>
+            </div>
+          </section>
+
+          <!-- 技术详情默认折叠并支持一键复制与联动查看日志 -->
+          <details class="derived-api-drawer">
+            <summary>技术诊断详情（TraceId 与原始推导快照）</summary>
+            <div style="margin-top: 10px; display: grid; gap: 8px">
+              <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px">
+                <div>
+                  <span class="muted">解释链路 TraceId：</span>
+                  <TechText :value="explainResult.traceId" />
+                </div>
+                <div v-if="evalResult">
+                  <span class="muted">高频判定 TraceId：</span>
+                  <TechText :value="evalResult.traceId" />
+                </div>
+                <RouterLink
+                  v-if="auth.canVisit('/system-logs')"
+                  :to="{ path: '/system-logs', query: { traceId: explainResult.traceId } }"
+                >
+                  按此 TraceId 查看分层运行日志 ↗
+                </RouterLink>
+              </div>
+              <pre>{{ JSON.stringify(explainResult, null, 2) }}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+    </div>
   </div>
 </template>

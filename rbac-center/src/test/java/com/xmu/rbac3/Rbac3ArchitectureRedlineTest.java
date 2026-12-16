@@ -45,6 +45,7 @@ import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.Enforcemen
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
+import com.xmu.rbac3.service.port.governance.AdminGovernanceUseCase;
 import com.xmu.rbac3.service.port.log.AuditLogPort;
 import com.xmu.rbac3.service.port.log.GrantMutation;
 import com.xmu.rbac3.service.port.log.PreserveOperableSuperAdmin;
@@ -264,6 +265,7 @@ class Rbac3ArchitectureRedlineTest {
                 IdentitySessionUseCase.class,
                 ExternalDirectoryUseCase.class,
                 AuthorizationSimulationUseCase.class,
+                AdminGovernanceUseCase.class,
                 DddRoleHierarchyRepository.class,
                 DddConstraintRuleRepository.class,
                 DddUserAccountRepository.class,

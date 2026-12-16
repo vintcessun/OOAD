@@ -1,9 +1,9 @@
-import type { HierarchyVO } from '@/api/types'
+import type { GlobalRoleHierarchyVO } from '@/api/rbac3'
 
 export const edgeId = (senior: number, junior: number) => `${senior}:${junior}`
 export const PATH_LIMIT = 50
 
-export function inheritancePaths(graph: HierarchyVO, start: number, end: number) {
+export function inheritancePaths(graph: GlobalRoleHierarchyVO, start: number, end: number) {
   const roles = new Map(graph.roles.map(role => [role.id, role]))
   const outgoing = new Map<number, number[]>(), incoming = new Map<number, number[]>()
   for (const edge of graph.edges) {

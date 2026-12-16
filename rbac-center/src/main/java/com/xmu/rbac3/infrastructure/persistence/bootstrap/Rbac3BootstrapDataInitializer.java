@@ -220,50 +220,185 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         addEdge(courseAuditor.getId(), teacherBase.getId());
         addEdge(courseLeader.getId(), teacherBase.getId());
 
+        allowDeptRole(rootDept.getId(), superAdmin.getId());
+        allowDeptRole(rootDept.getId(), collegeDean.getId());
+        allowDeptRole(rootDept.getId(), courseAdmin.getId());
+        allowDeptRole(rootDept.getId(), courseAuditor.getId());
+        allowDeptRole(rootDept.getId(), courseLeader.getId());
+        allowDeptRole(rootDept.getId(), teacherBase.getId());
         allowDeptRole(infoDept.getId(), teacherBase.getId());
         allowDeptRole(infoDept.getId(), courseLeader.getId());
+        allowDeptRole(infoDept.getId(), courseAuditor.getId());
+        allowDeptRole(infoDept.getId(), courseSubmitter.getId());
         allowDeptRole(seDept.getId(), teacherBase.getId());
         allowDeptRole(seDept.getId(), studentRole.getId());
 
         UiResourceEntity rbacLogin = createUi(rbacSys.getId(), null, "MENU", "LOGIN", "登录权限中心", "/login", true);
-        UiResourceEntity rbacDirGov = createUi(rbacSys.getId(), rbacLogin.getId(), "DIRECTORY", "DIR_GOV", "角色与约束治理", null, true);
-        UiResourceEntity rbacMenuHier = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "ROLE_HIER_VIEW", "角色继承与赋权", "/rbac3/hierarchy-constraints", true);
+
+        UiResourceEntity rbacDirOrg = createUi(rbacSys.getId(), rbacLogin.getId(), "DIRECTORY", "DIR_ORG", "用户与部门", null, false);
+        UiResourceEntity rbacMenuUser = createUi(rbacSys.getId(), rbacDirOrg.getId(), "MENU", "USER_VIEW", "用户管理", "/users", false);
+        UiResourceEntity rbacBtnUserEdit = createUi(rbacSys.getId(), rbacMenuUser.getId(), "BUTTON", "USER_EDIT", "新建编辑与调动用户", null, false);
+        UiResourceEntity rbacBtnUserRole = createUi(rbacSys.getId(), rbacMenuUser.getId(), "BUTTON", "USER_ROLE_EDIT", "维护用户角色指派", null, false);
+        UiResourceEntity rbacMenuDept = createUi(rbacSys.getId(), rbacDirOrg.getId(), "MENU", "DEPT_VIEW", "部门与角色准入", "/departments", false);
+        UiResourceEntity rbacBtnDeptEdit = createUi(rbacSys.getId(), rbacMenuDept.getId(), "BUTTON", "DEPT_EDIT", "维护部门与角色准入", null, false);
+
+        UiResourceEntity rbacDirGov = createUi(rbacSys.getId(), rbacLogin.getId(), "DIRECTORY", "DIR_GOV", "角色与授权治理", null, true);
+        UiResourceEntity rbacMenuHier = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "ROLE_HIER_VIEW", "角色与系统授权", "/roles", true);
+        UiResourceEntity rbacBtnRoleManage = createUi(rbacSys.getId(), rbacMenuHier.getId(), "BUTTON", "ROLE_MANAGE", "新建编辑与启停角色", null, false);
         UiResourceEntity rbacBtnEdgeAdd = createUi(rbacSys.getId(), rbacMenuHier.getId(), "BUTTON", "ROLE_EDGE_ADD", "添加角色继承边", null, true);
         UiResourceEntity rbacBtnEdgeDel = createUi(rbacSys.getId(), rbacMenuHier.getId(), "BUTTON", "ROLE_EDGE_DEL", "移除角色继承边", null, true);
         UiResourceEntity rbacBtnGrantSave = createUi(rbacSys.getId(), rbacMenuHier.getId(), "BUTTON", "ROLE_GRANT_SAVE", "保存角色系统赋权", null, true);
-        UiResourceEntity rbacMenuCon = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "CONSTRAINT_VIEW", "RBAC2六类约束管理", "/rbac3/hierarchy-constraints", true);
-        UiResourceEntity rbacBtnConEdit = createUi(rbacSys.getId(), rbacMenuCon.getId(), "BUTTON", "CONSTRAINT_EDIT", "创建与启停约束规则", null, true);
+        UiResourceEntity rbacMenuCon = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "CONSTRAINT_VIEW", "访问约束", "/constraints", true);
+        UiResourceEntity rbacBtnConEdit = createUi(rbacSys.getId(), rbacMenuCon.getId(), "BUTTON", "CONSTRAINT_EDIT", "创建编辑与启停约束规则", null, true);
         UiResourceEntity rbacBtnConDel = createUi(rbacSys.getId(), rbacMenuCon.getId(), "BUTTON", "CONSTRAINT_DEL", "删除已停用约束", null, true);
-        UiResourceEntity rbacMenuLog = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "MONGO_LOG_VIEW", "MongoDB运行与安全日志", "/rbac3/session-authz", true);
-        UiResourceEntity rbacMenuSim = createUi(rbacSys.getId(), rbacDirGov.getId(), "MENU", "AUTHZ_SIM_VIEW", "鉴权模拟与决策路径解释", "/rbac3/session-authz", true);
 
+        UiResourceEntity rbacDirApp = createUi(rbacSys.getId(), rbacLogin.getId(), "DIRECTORY", "DIR_APP", "应用与资源", null, false);
+        UiResourceEntity rbacMenuSys = createUi(rbacSys.getId(), rbacDirApp.getId(), "MENU", "SYSTEM_VIEW", "系统登记", "/systems", false);
+        UiResourceEntity rbacBtnSysEdit = createUi(rbacSys.getId(), rbacMenuSys.getId(), "BUTTON", "SYSTEM_EDIT", "新建编辑与启停业务系统", null, false);
+        UiResourceEntity rbacMenuRes = createUi(rbacSys.getId(), rbacDirApp.getId(), "MENU", "RESOURCE_VIEW", "权限目录与接口关联", "/resources", false);
+        UiResourceEntity rbacBtnResEdit = createUi(rbacSys.getId(), rbacMenuRes.getId(), "BUTTON", "RESOURCE_EDIT", "维护权限目录与接口绑定", null, false);
+        UiResourceEntity rbacBtnManifestSync = createUi(rbacSys.getId(), rbacMenuRes.getId(), "BUTTON", "MANIFEST_SYNC", "导入同步系统资源清单", null, false);
+
+        UiResourceEntity rbacDirObs = createUi(rbacSys.getId(), rbacLogin.getId(), "DIRECTORY", "DIR_OBS", "审计与排查", null, false);
+        UiResourceEntity rbacMenuAudit = createUi(rbacSys.getId(), rbacDirObs.getId(), "MENU", "AUDIT_VIEW", "操作审计", "/audit", false);
+        UiResourceEntity rbacMenuSim = createUi(rbacSys.getId(), rbacDirObs.getId(), "MENU", "AUTHZ_SIM_VIEW", "鉴权排查", "/authorization", true);
+        UiResourceEntity rbacMenuLog = createUi(rbacSys.getId(), rbacDirObs.getId(), "MENU", "MONGO_LOG_VIEW", "运行与安全日志", "/system-logs", true);
+
+        createApi(rbacSys.getId(), "getSessionProfile", "GET", "/api/v1/session/profile", "AUTHENTICATED", true);
         ApiOperationEntity opGetHier = createApi(rbacSys.getId(), "getGlobalRoleHierarchy", "GET", "/api/v1/role-hierarchy", "PROTECTED", true);
         ApiOperationEntity opAddEdge = createApi(rbacSys.getId(), "addRoleInheritanceEdge", "POST", "/api/v1/role-hierarchy/edges", "PROTECTED", true);
         ApiOperationEntity opDelEdge = createApi(rbacSys.getId(), "removeRoleInheritanceEdge", "DELETE", "/api/v1/role-hierarchy/edges/{seniorRoleId}/{juniorRoleId}", "PROTECTED", true);
+        ApiOperationEntity opCreateRole = createApi(rbacSys.getId(), "createGlobalRole", "POST", "/api/v1/roles", "PROTECTED", false);
+        ApiOperationEntity opUpdateRole = createApi(rbacSys.getId(), "updateGlobalRole", "PUT", "/api/v1/roles/{roleId}", "PROTECTED", false);
+        ApiOperationEntity opStatusRole = createApi(rbacSys.getId(), "changeGlobalRoleStatus", "PUT", "/api/v1/roles/{roleId}/status", "PROTECTED", false);
+        ApiOperationEntity opDelRole = createApi(rbacSys.getId(), "deleteGlobalRole", "DELETE", "/api/v1/roles/{roleId}", "PROTECTED", false);
         ApiOperationEntity opGetGrant = createApi(rbacSys.getId(), "getRoleSystemGrants", "GET", "/api/v1/roles/{roleId}/grants/{systemCode}", "PROTECTED", true);
         ApiOperationEntity opPutGrant = createApi(rbacSys.getId(), "replaceRoleSystemGrants", "PUT", "/api/v1/roles/{roleId}/grants/{systemCode}", "PROTECTED", true);
+        ApiOperationEntity opGetRoleProv = createApi(rbacSys.getId(), "getRoleProvenanceDetails", "GET", "/api/v1/roles/{roleId}/provenance/{systemCode}", "PROTECTED", true);
+
         ApiOperationEntity opListCon = createApi(rbacSys.getId(), "listSystemConstraints", "GET", "/api/v1/systems/{systemCode}/constraints", "PROTECTED", true);
         ApiOperationEntity opCreateCon = createApi(rbacSys.getId(), "createConstraintRule", "POST", "/api/v1/systems/{systemCode}/constraints", "PROTECTED", true);
+        ApiOperationEntity opUpdateCon = createApi(rbacSys.getId(), "updateConstraintRule", "PUT", "/api/v1/constraints/{constraintId}", "PROTECTED", false);
         ApiOperationEntity opStatusCon = createApi(rbacSys.getId(), "changeConstraintRuleStatus", "PUT", "/api/v1/constraints/{constraintId}/status", "PROTECTED", true);
         ApiOperationEntity opDelCon = createApi(rbacSys.getId(), "deleteDisabledConstraintRule", "DELETE", "/api/v1/constraints/{constraintId}", "PROTECTED", true);
         ApiOperationEntity opSwitch = createApi(rbacSys.getId(), "toggleSystemConstraintSwitch", "PUT", "/api/v1/systems/{systemId}/constraint-switches/{category}", "PROTECTED", true);
+
+        ApiOperationEntity opListSys = createApi(rbacSys.getId(), "listSystems", "GET", "/api/v1/systems", "PROTECTED", true);
+        ApiOperationEntity opCreateSys = createApi(rbacSys.getId(), "createSystem", "POST", "/api/v1/systems", "PROTECTED", false);
+        ApiOperationEntity opUpdateSys = createApi(rbacSys.getId(), "updateSystem", "PUT", "/api/v1/systems/{systemId}", "PROTECTED", false);
+        ApiOperationEntity opStatusSys = createApi(rbacSys.getId(), "changeSystemStatus", "PUT", "/api/v1/systems/{systemId}/status", "PROTECTED", false);
+
+        ApiOperationEntity opGetCatalog = createApi(rbacSys.getId(), "getSystemResourceCatalog", "GET", "/api/v1/systems/{systemCode}/resource-catalog", "PROTECTED", true);
+        ApiOperationEntity opCreateUi = createApi(rbacSys.getId(), "createUiResource", "POST", "/api/v1/systems/{systemCode}/ui-resources", "PROTECTED", false);
+        ApiOperationEntity opUpdateUi = createApi(rbacSys.getId(), "updateUiResource", "PUT", "/api/v1/ui-resources/{resourceId}", "PROTECTED", false);
+        ApiOperationEntity opStatusUi = createApi(rbacSys.getId(), "changeUiResourceStatus", "PUT", "/api/v1/ui-resources/{resourceId}/status", "PROTECTED", false);
+        ApiOperationEntity opDelUi = createApi(rbacSys.getId(), "deleteUiResource", "DELETE", "/api/v1/ui-resources/{resourceId}", "PROTECTED", false);
+        ApiOperationEntity opPutUiApis = createApi(rbacSys.getId(), "replaceUiResourceApiMappings", "PUT", "/api/v1/ui-resources/{resourceId}/api-mappings", "PROTECTED", false);
+        ApiOperationEntity opCreateApi = createApi(rbacSys.getId(), "createApiOperation", "POST", "/api/v1/systems/{systemCode}/api-operations", "PROTECTED", false);
+        ApiOperationEntity opUpdateApi = createApi(rbacSys.getId(), "updateApiOperation", "PUT", "/api/v1/api-operations/{apiId}", "PROTECTED", false);
+        ApiOperationEntity opStatusApi = createApi(rbacSys.getId(), "changeApiOperationStatus", "PUT", "/api/v1/api-operations/{apiId}/status", "PROTECTED", false);
+        ApiOperationEntity opDelApi = createApi(rbacSys.getId(), "deleteApiOperation", "DELETE", "/api/v1/api-operations/{apiId}", "PROTECTED", false);
+        ApiOperationEntity opPreviewManifest = createApi(rbacSys.getId(), "previewSystemManifest", "POST", "/api/v1/systems/{systemCode}/manifest/preview", "PROTECTED", false);
+        ApiOperationEntity opSyncManifest = createApi(rbacSys.getId(), "syncSystemManifest", "POST", "/api/v1/systems/{systemCode}/manifest/sync", "PROTECTED", false);
+
+        ApiOperationEntity opGetDeptTree = createApi(rbacSys.getId(), "getDepartmentTree", "GET", "/api/v1/departments/tree", "PROTECTED", false);
+        ApiOperationEntity opCreateDept = createApi(rbacSys.getId(), "createDepartment", "POST", "/api/v1/departments", "PROTECTED", false);
+        ApiOperationEntity opUpdateDept = createApi(rbacSys.getId(), "updateDepartment", "PUT", "/api/v1/departments/{departmentId}", "PROTECTED", false);
+        ApiOperationEntity opStatusDept = createApi(rbacSys.getId(), "changeDepartmentStatus", "PUT", "/api/v1/departments/{departmentId}/status", "PROTECTED", false);
+        ApiOperationEntity opDelDept = createApi(rbacSys.getId(), "deleteDepartment", "DELETE", "/api/v1/departments/{departmentId}", "PROTECTED", false);
+        ApiOperationEntity opPreviewDeptRoles = createApi(rbacSys.getId(), "previewDepartmentAllowedRoles", "POST", "/api/v1/departments/{departmentId}/allowed-roles/preview", "PROTECTED", false);
+        ApiOperationEntity opPutDeptRoles = createApi(rbacSys.getId(), "replaceDepartmentAllowedRoles", "PUT", "/api/v1/departments/{departmentId}/allowed-roles", "PROTECTED", false);
+
+        ApiOperationEntity opSearchUsers = createApi(rbacSys.getId(), "searchUsers", "GET", "/api/v1/users", "PROTECTED", false);
+        ApiOperationEntity opGetUserDetail = createApi(rbacSys.getId(), "getUserDetail", "GET", "/api/v1/users/{userId}", "PROTECTED", false);
+        ApiOperationEntity opCreateUser = createApi(rbacSys.getId(), "createUser", "POST", "/api/v1/users", "PROTECTED", false);
+        ApiOperationEntity opUpdateUser = createApi(rbacSys.getId(), "updateUser", "PUT", "/api/v1/users/{userId}", "PROTECTED", false);
+        ApiOperationEntity opStatusUser = createApi(rbacSys.getId(), "changeUserStatus", "PUT", "/api/v1/users/{userId}/status", "PROTECTED", false);
+        ApiOperationEntity opDelUser = createApi(rbacSys.getId(), "deleteUser", "DELETE", "/api/v1/users/{userId}", "PROTECTED", false);
+        ApiOperationEntity opMoveUserDept = createApi(rbacSys.getId(), "moveUserDepartment", "PUT", "/api/v1/users/{userId}/department", "PROTECTED", false);
+        ApiOperationEntity opAssignUserRole = createApi(rbacSys.getId(), "assignUserDirectRole", "POST", "/api/v1/users/{userId}/roles", "PROTECTED", false);
+        ApiOperationEntity opRevokeUserRole = createApi(rbacSys.getId(), "revokeUserDirectRole", "DELETE", "/api/v1/users/{userId}/roles/{roleId}", "PROTECTED", false);
+        ApiOperationEntity opReplaceUserRoles = createApi(rbacSys.getId(), "replaceUserDirectRoles", "PUT", "/api/v1/users/{userId}/roles", "PROTECTED", false);
+        ApiOperationEntity opUserEffPerms = createApi(rbacSys.getId(), "getUserEffectivePermissions", "GET", "/api/v1/users/{userId}/effective-permissions/{systemCode}", "PROTECTED", false);
+
         ApiOperationEntity opMongoLog = createApi(rbacSys.getId(), "queryMongoSystemLogs", "GET", "/api/v1/system-logs", "PROTECTED", true);
         ApiOperationEntity opAdminAuditLog = createApi(rbacSys.getId(), "queryAdminAuditLogs", "GET", "/api/v1/audit-logs", "PROTECTED", true);
         ApiOperationEntity opEvalAuthz = createApi(rbacSys.getId(), "evaluateAuthorization", "POST", "/api/v1/authorization/evaluations", "PROTECTED", true);
         ApiOperationEntity opExplainAuthz = createApi(rbacSys.getId(), "explainAuthorization", "POST", "/api/v1/authorization/explanations", "PROTECTED", true);
 
-        mapUiApi(rbacSys.getId(), rbacMenuHier.getId(), opGetHier.getId());
+        for (UiResourceEntity sysReader : List.of(rbacMenuSys, rbacMenuRes, rbacMenuHier, rbacMenuCon, rbacMenuSim, rbacMenuAudit, rbacMenuLog, rbacMenuUser)) {
+            mapUiApi(rbacSys.getId(), sysReader.getId(), opListSys.getId());
+        }
+        for (UiResourceEntity roleReader : List.of(rbacMenuHier, rbacMenuCon, rbacMenuUser, rbacMenuDept, rbacMenuSim)) {
+            mapUiApi(rbacSys.getId(), roleReader.getId(), opGetHier.getId());
+        }
+        for (UiResourceEntity catReader : List.of(rbacMenuRes, rbacMenuHier, rbacMenuCon, rbacMenuSim)) {
+            mapUiApi(rbacSys.getId(), catReader.getId(), opGetCatalog.getId());
+        }
         mapUiApi(rbacSys.getId(), rbacMenuHier.getId(), opGetGrant.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuHier.getId(), opGetRoleProv.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnRoleManage.getId(), opCreateRole.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnRoleManage.getId(), opUpdateRole.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnRoleManage.getId(), opStatusRole.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnRoleManage.getId(), opDelRole.getId());
         mapUiApi(rbacSys.getId(), rbacBtnEdgeAdd.getId(), opAddEdge.getId());
         mapUiApi(rbacSys.getId(), rbacBtnEdgeDel.getId(), opDelEdge.getId());
         mapUiApi(rbacSys.getId(), rbacBtnGrantSave.getId(), opPutGrant.getId());
+
         mapUiApi(rbacSys.getId(), rbacMenuCon.getId(), opListCon.getId());
         mapUiApi(rbacSys.getId(), rbacBtnConEdit.getId(), opCreateCon.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnConEdit.getId(), opUpdateCon.getId());
         mapUiApi(rbacSys.getId(), rbacBtnConEdit.getId(), opStatusCon.getId());
         mapUiApi(rbacSys.getId(), rbacBtnConEdit.getId(), opSwitch.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnSysEdit.getId(), opSwitch.getId());
         mapUiApi(rbacSys.getId(), rbacBtnConDel.getId(), opDelCon.getId());
+
+        mapUiApi(rbacSys.getId(), rbacBtnSysEdit.getId(), opCreateSys.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnSysEdit.getId(), opUpdateSys.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnSysEdit.getId(), opStatusSys.getId());
+
+        mapUiApi(rbacSys.getId(), rbacMenuRes.getId(), opPreviewManifest.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opCreateUi.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opUpdateUi.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opStatusUi.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opDelUi.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opPutUiApis.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opCreateApi.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opUpdateApi.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opStatusApi.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnResEdit.getId(), opDelApi.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnManifestSync.getId(), opPreviewManifest.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnManifestSync.getId(), opSyncManifest.getId());
+
+        mapUiApi(rbacSys.getId(), rbacMenuDept.getId(), opGetDeptTree.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuUser.getId(), opGetDeptTree.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opGetDeptTree.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuDept.getId(), opPreviewDeptRoles.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnDeptEdit.getId(), opCreateDept.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnDeptEdit.getId(), opUpdateDept.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnDeptEdit.getId(), opStatusDept.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnDeptEdit.getId(), opDelDept.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnDeptEdit.getId(), opPreviewDeptRoles.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnDeptEdit.getId(), opPutDeptRoles.getId());
+
+        mapUiApi(rbacSys.getId(), rbacMenuUser.getId(), opSearchUsers.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opSearchUsers.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuAudit.getId(), opSearchUsers.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuUser.getId(), opGetUserDetail.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuUser.getId(), opUserEffPerms.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opUserEffPerms.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opCreateUser.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opUpdateUser.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opStatusUser.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opDelUser.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opMoveUserDept.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserRole.getId(), opAssignUserRole.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserRole.getId(), opRevokeUserRole.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserRole.getId(), opReplaceUserRoles.getId());
+
         mapUiApi(rbacSys.getId(), rbacMenuLog.getId(), opMongoLog.getId());
         mapUiApi(rbacSys.getId(), rbacMenuLog.getId(), opAdminAuditLog.getId());
+        mapUiApi(rbacSys.getId(), rbacMenuAudit.getId(), opAdminAuditLog.getId());
         mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opEvalAuthz.getId());
         mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opExplainAuthz.getId());
 
@@ -394,11 +529,22 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         mapUiApi(cid, cpmTEACH.getId(), copyCourse.getId());
 
         for (UiResourceEntity ui : List.of(
-                rbacLogin, rbacMenuHier, rbacBtnEdgeAdd, rbacBtnEdgeDel, rbacBtnGrantSave,
-                rbacMenuCon, rbacBtnConEdit, rbacBtnConDel, rbacMenuLog, rbacMenuSim)) {
+                rbacLogin,
+                rbacMenuUser, rbacBtnUserEdit, rbacBtnUserRole,
+                rbacMenuDept, rbacBtnDeptEdit,
+                rbacMenuHier, rbacBtnRoleManage, rbacBtnEdgeAdd, rbacBtnEdgeDel, rbacBtnGrantSave,
+                rbacMenuCon, rbacBtnConEdit, rbacBtnConDel,
+                rbacMenuSys, rbacBtnSysEdit,
+                rbacMenuRes, rbacBtnResEdit, rbacBtnManifestSync,
+                rbacMenuAudit, rbacMenuSim, rbacMenuLog)) {
             grantRoleUiWithHmac(rbacSys.getId(), superAdmin.getId(), ui.getId(), now);
         }
-        for (UiResourceEntity ui : List.of(rbacLogin, rbacMenuHier, rbacMenuCon, rbacMenuLog, rbacMenuSim)) {
+        for (UiResourceEntity ui : List.of(
+                rbacLogin,
+                rbacMenuUser, rbacMenuDept,
+                rbacMenuHier, rbacMenuCon,
+                rbacMenuSys, rbacMenuRes,
+                rbacMenuAudit, rbacMenuSim, rbacMenuLog)) {
             grantRoleUiWithHmac(rbacSys.getId(), collegeDean.getId(), ui.getId(), now);
         }
         for (UiResourceEntity ui : List.of(cpmLOGIN, cpmTEACH, cpmLEARN, cpmMCO, cpmMLG)) {

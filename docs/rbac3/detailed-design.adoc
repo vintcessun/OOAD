@@ -9,273 +9,888 @@
 :icons: font
 :source-highlighter: rouge
 
-版本 1.0（100% 锚定 `rbac-center` 真实编译源码、四范式类级与顺序图对比、函数式响应式及课程中心集成详细设计） · 2026-12-15 · 厦门大学面向对象分析与设计课程设计（3-1 组）
+版本 2.0（严格承接概要设计七大均衡模块、遵循“先定义参与类职责再给协作图、子模块输入输出清单、伪代码流程、性能容错策略、顺序图设图目的与排列逻辑说明”软件工程规范） · 2026-12-16 · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
 [IMPORTANT]
 ====
-本文档在 link:overview-design.adoc[概要设计说明书 v3.0] 与 link:domain-model.adoc[领域模型设计说明 v1.0] 基础上，给出**与 `rbac-center` 真实 Java 源码逐类、逐方法严格对齐**的详细设计，并完整收录原函数式响应式设计选型说明。文中全部 UML 类图、顺序图与状态机均由 `tools/render-rbac3-design.py` 从代码锚定模型自动生成 SVG 与 PNG。
+**与上游概要设计的承接关系**：
+
+* 系统功能模块划分（`M1`～`M7` 七个粒度均衡的一级功能模块）已在 link:overview-design.adoc[概要设计说明书 v3.1] 第 5 章确立；**本《详细设计说明书》不再重新划分模块，而是严格沿用概要设计冻结的 `M1`～`M7` 模块边界**，逐模块落实类级职责分配、子模块输入/输出项目、核心算法伪代码、并发容错设计及交互顺序图。
+* 为保障可读性，各模块统一遵循**“先定义参与类及其属性/职责 `->` 再呈现类协作图 `->` 给出子模块输入输出与伪代码流程 `->` 先说明设图目的与排列逻辑再展示顺序图”**的叙述次序；文中全部 UML 图均由 `tools/render-rbac3-design.py` 对照 `rbac-center` 真实编译符号自动生成 SVG 与高清 PNG。
 ====
 
-== 1. 核心包与真实类映射总表
+== 1. 模块承接总览与横切基础设施设计
 
-[cols="2,3,4",options="header"]
+=== 1.1 概要设计七大模块到真实包与核心类的承接总表
+
+[cols="1,2,3,4",options="header"]
 |===
-|分层子包 |真实核心类 |职责与 GRASP 角色定位
+|概要模块 |核心入站契约（`service.port.*`） |共享协议与领域核心类 |三范式与治理实现类（`com.xmu.rbac3.service.*`）
 
-|`com.xmu.rbac3.api.*`
-|`RoleHierarchyGrantController`、`ConstraintRuleController`、`ExternalAuthAndDirectoryController`、`AuthorizationSimulationController`、`SystemAndAuditLogController`、`AdminApiExceptionAdvice`、`ExternalAuthExceptionAdvice`、`HttpErrorStatusMapper`
-|**控制器（Controller）**：绑定 HTTP 参数与 `@Valid` 校验，使用编译期 `@CopyTo` + `CloneFactory.copy` 转换命令对象，按接口归属分离管理信封与外部无包裹响应，零业务逻辑、零手写权限判断。
+|`M1` 应用接入与资源目录
+|`AdminGovernanceUseCase`、`ConstraintManagementUseCase`
+|`AdminGovernanceController`、`ConstraintRuleController`、`RoleGrantVersionTagCalculator`
+|`AdminGovernanceService`、`StructuredConstraintManagementService`、`DddConstraintManagementService`、`FullPowerConstraintManagementService`
 
-|`com.xmu.rbac3.api.reactive`
-|`FullPowerReactiveRouterConfig`、`FullPowerReactiveQueryHandler`
-|**满血专属函数式入口**：物理分离 `RouterFunction<ServerResponse>` 路由表声明与 `Handler` 参数编组，承载 9 项 `NFR-04` 高频只读业务接口及 JWKS 公钥端点，输出 `X-RBAC3-Plane: fullpower-reactive`。
+|`M2` 组织架构与身份档案
+|`AdminGovernanceUseCase`
+|`AdminGovernanceController`、`OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`、`OperableSuperAdminPolicy`
+|`AdminGovernanceService`、`HmacIntegrityPersistenceSupport`、`RbacSnapshotPersistenceLoader`、`AfterCommitCacheEvictionSupport`
 
-|`com.xmu.rbac3.service.port.*`
-|`RoleHierarchyGrantUseCase`、`ConstraintManagementUseCase`、`IdentitySessionUseCase`、`ExternalDirectoryUseCase`、`AuthorizationSimulationUseCase`、`ReactiveHighFrequencyQueryUseCase`、`ConstraintRuleEngine`、`AuditLogPort`、`OperationalLogPort`、`MutationAuditRecorder`、`@GrantMutation`、`@PreserveOperableSuperAdmin`
-|**保护变化（Protected Variations）**：100% 纯接口、不可变 `record`、枚举与声明式注解，无任何 `boolean` 控制耦合，无 HTTP 状态码或 Spring 组件耦合。
+|`M3` 统一认证与动态会话
+|`IdentitySessionUseCase`、`AdminGovernanceUseCase`
+|`ExternalAuthAndDirectoryController`、`SessionAuthorizationPolicy`、`LoginAttemptPersistenceSupport`
+|`StructuredIdentitySessionService`、`DddIdentitySessionService`（+`UserAccountAggregate`/`UserSessionAggregate`）、`FullPowerIdentitySessionService`（+`FullPowerUserAccount`/`FullPowerUserSession`）
 
-|`com.xmu.rbac3.service.shared.*`
-|`ConstraintEvaluatorRegistry`、`UserRoleConstraintEvaluators`（7 类）、`RolePermissionConstraintEvaluators`（4 类）、`RbacDerivationAlgorithms`、`RoleGrantVersionTagCalculator`、`OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`、`OperableSuperAdminPolicy`、`SessionAuthorizationPolicy`、`AuthorizationSimulationPolicy`
-|**多态（Polymorphism）与信息专家（Information Expert）**：100% 纯 JDK 共享领域策略与推导算法，由 `SharedDomainPolicyConfig` 在组合根统一装配。
+|`M4` 全局角色与跨系统赋权
+|`RoleHierarchyGrantUseCase`、`AdminGovernanceUseCase`
+|`RoleHierarchyGrantController`、`RbacDerivationAlgorithms`、`OperatorPrivilegeCeilingPolicy`
+|`StructuredRoleHierarchyGrantService`、`DddRoleHierarchyService`（+`RoleHierarchyGraph`/`RoleSystemGrantAggregate`）、`FullPowerRoleHierarchyService`（+`FullPowerRoleHierarchy`/`FullPowerRole`）
 
-|`com.xmu.rbac3.service.structured`
-|`StructuredRoleHierarchyGrantService`、`StructuredConstraintManagementService`、`StructuredIdentitySessionService`、`StructuredExternalDirectoryService`、`StructuredAuthorizationSimulationService`
-|**范式一（事务脚本）**：在事务方法内线性编排 Fail-fast 校验、三级锁获取、JPA 仓储读写、三表 HMAC 验签签名、纯领域策略调用与审计登记。
+|`M5` RBAC2 多态访问约束
+|`ConstraintManagementUseCase`、`ConstraintRuleEngine`
+|`ConstraintRuleController`、`ConstraintKey`、`ConstraintEvaluator`、`ConstraintEvaluatorRegistry`
+|11 类具体评估器（`UserRoleConstraintEvaluators` 7 类 + `RolePermissionConstraintEvaluators` 4 类）及三范式 `ConstraintManagementService`
 
-|`com.xmu.rbac3.service.ddd.*`
-|应用层：`DddRoleHierarchyService`、`DddConstraintManagementService`、`DddIdentitySessionService`、`DddExternalDirectoryService`、`DddAuthorizationSimulationService` +
-领域层：`RoleHierarchyGraph`、`RoleSystemGrantAggregate`、`ConstraintRuleAggregate`、`UserAccountAggregate`、`UserSessionAggregate`、`SystemSessionPolicyContext`、`Ddd*Repository`
-|**范式二（纯净 DDD）**：领域层 100% 纯内存聚合根且对 `*UseCase` DTO 零耦合；应用服务负责事务边界、单一职责领域仓储调用、跨聚合策略协调与结果投影。
+|`M6` 实时鉴权守门与决策排查
+|`SessionAuthzSnapshotPort`、`ReactiveHighFrequencyQueryUseCase`、`AuthorizationSimulationUseCase`
+|`ServletJwtApiGateFilter`、`FullPowerReactiveRouterConfig`、`FullPowerReactiveQueryHandler`、`AuthorizationSimulationPolicy`
+|`ScopedSessionAuthzResolver`、`ReactiveSessionAuthzResolver`、`FullPowerReactiveQueryService`、三范式 `AuthorizationSimulationService`
 
-|`com.xmu.rbac3.service.fullpower.*`
-|薄应用/目录层：`FullPowerRoleHierarchyService`、`FullPowerConstraintManagementService`、`FullPowerIdentitySessionService`、`FullPowerExternalDirectoryService`、`FullPowerAuthorizationSimulationService`、`FullPowerRoleCatalogService`、`FullPowerIdentityCatalogService`、`FullPowerAuthorizationCatalogService`、`FullPowerComplianceService` +
-满血领域层：`FullPowerRoleHierarchy`、`FullPowerRole`、`FullPowerConstraintRule`、`FullPowerUserAccount`、`FullPowerUserSession`、`FullPowerSimulatedSubject`、`FullPower*Collaborators` +
-响应式层：`FullPowerReactiveQueryService`、`FullPowerReactiveReadPort`、`FullPowerReactiveSessionPort`
-|**范式三（满血模型 + 响应式高频读）**：`Service` 退化为纯 `@Transactional` 与审计转发壳；领域对象持有 `transient` 窄协作者并接收显式 `OperatorContext` 参数自主闭环业务，缓存反序列化后通过 `reattachCollaborators` 恢复协作能力。
-
-|`com.xmu.rbac3.infrastructure.*`
-|`ServletJwtApiGateFilter`、`ScopedSessionAuthzResolver`、`ReactiveSessionAuthzResolver`、`CourseIntegrationProxyFilter`、`HmacIntegrityPersistenceSupport`、`RbacSnapshotPersistenceLoader`、`TransactionalAuditPersistenceSupport`、`AfterCommitCacheEvictionSupport`、`JpaDdd*Adapter`、`JpaFullPower*Adapter`、`R2dbcFullPowerSnapshotAndDirectoryAdapter`、`BcryptPasswordCryptoAdapter`、`AesGcmFieldEncryptionAdapter`、`HmacRowIntegrityAdapter`、`Rs256JwtTokenAdapter`、`ScopedAuthzSnapshotCacheAdapter`、`MongoOperationalLogAdapter`、`MongoLayerLoggingAspect`、`GrantMutationAspect`、`OperableSuperAdminAspect`
-|**间接（Indirection）与单一职责适配器**：按消费端口拆分为聚焦适配器；持久化层与业务策略彻底解耦；双平面共享同一套密码学、Redis 快照键规范与 MongoDB 脱敏日志结构。
+|`M7` 集中审计、运行日志与外部集成
+|`ExternalDirectoryUseCase`、`AuditLogPort`、`OperationalLogPort`
+|`CourseIntegrationProxyFilter`、`ExternalAuthAndDirectoryController`、`SystemAndAuditLogController`
+|三范式 `ExternalDirectoryService`、`TransactionalAuditPersistenceSupport`、`MongoOperationalLogAdapter`、四层有序 AOP 切面
 |===
 
-== 2. 入口安全过滤链与粗细两级鉴权详细设计
+=== 1.2 横切协议入口、四层 AOP 顺序与增量缓存键公式
 
-=== 2.1 为什么由 `Spring Security` 而非 `Controller` 承担粗粒度功能鉴权
+在展开 `M1`～`M7` 各模块内部详细设计前，全模块共享三项底层横切机制：
 
-在 RBAC3 与 `course-project-management` 联合架构中，权限检查严格划分为**入口粗粒度操作守门**与**领域细粒度范围/不变量守卫**两层：
+1. **外层 `Spring Security` 粗粒度守门与内层 `Service/Domain` 细粒度鉴权分离**：
+   * 入口 `ServletJwtApiGateFilter`（MVC）、`ReactiveFullPowerSecurityConfig`（WebFlux）与 `CourseIntegrationProxyFilter`（课程 80 路由网关）统一执行默认拒绝路由匹配、RS256 JWT 验签、`sys_token_revocation` 撤销核验、动态会话冲突阻断（除自助恢复白名单外一律返回 `403 SESSION_ROLE_CONFLICT`）及 `operationId` 粗粒度准入；
+   * 业务 `Controller` 100% 保持零鉴权代码，仅执行 `@Valid` 格式校验、编译期 `@CopyTo` + `CloneFactory.copy` 命令转换与信封封装（`AdminApiExceptionAdvice` 与 `ExternalAuthExceptionAdvice` 按 `assignableTypes` 物理隔离，通过 `HttpErrorStatusMapper` 穷尽映射 `BusinessErrorCode`）；
+   * `Service` 与 `Domain` 层专职执行部门物化路径子树范围、部门角色准入白名单、`OperatorPrivilegeCeilingPolicy` 会话权限上界、RBAC2 约束及最后有效超管底线。
+2. **显式四层 AOP 代理嵌套顺序**：
+   * `@Order(1)` `MongoLayerLoggingAspect`（最外层绑定 `traceId`，脱敏采集全链路耗时与回滚异常写 MongoDB `rbac_operation_logs`） `->` `order = 10` Spring `@EnableTransactionManagement`（开启本地关系库 ACID 事务） `->` `@Order(20)` `GrantMutationAspect`（读取 `MutationAuditRecorder` 同事务写 `sys_audit_log`） `->` `@Order(25)` `OperableSuperAdminAspect`（拦截 `@PreserveOperableSuperAdmin` 缩权方法，调用 `OperableSuperAdminPolicy` 守卫至少保留 1 名可登录履职的 `SUPER_ADMIN`）。
+3. **作用域会话权限快照缓存键公式**：
+   * 键结构：`rbac:authz:v2:{systemCode}:{sessionId}:tv{tokenVersion}:sv{sessionVersion}:sgv{systemGrantVersion}:rc{activeClosureDigest}`；
+   * `activeClosureDigest` 由会话当前激活直接角色的 `(roleId, closure_version)` 排序摘要生成，角色或继承图变更仅递增受影响节点及其上级祖先的 `closure_version`，无关会话缓存 100% 保持命中。
 
-1. **外层 `Spring Security` 统一执行粗粒度入口鉴权（`ServletJwtApiGateFilter` / `ReactiveFullPowerSecurityConfig` / `CourseIntegrationProxyFilter`）**：
-   * 拦截请求后按归一化 `(HTTP Method, Path Template)` 匹配 `sys_api_operation`（或课程固定的 80 条 `course-integration-routes.tsv`），未登记路径一律默认拒绝（Default-Deny）。
-   * 统一完成 RS256 JWT 验签、`sys_token_revocation` 撤销核验、`sys_user` 行级 `HMAC` 验签、`token_version` 比对，并通过 `SessionAuthzSnapshotPort`（底层 `ScopedSessionAuthzResolver` / `ReactiveSessionAuthzResolver`）加载当前会话一致性快照。
-   * 若会话处于 `conflict = true` 且访问的不是自助恢复白名单（`GET/PUT /auth/session/active-roles`、`GET /auth/me`、`PUT /auth/me/password`、`POST /auth/logout`），立即阻断并返回 `403 SESSION_ROLE_CONFLICT`；若接口策略为 `PROTECTED` 且 `effectiveApiOperationIds` 不含该 `operationId`，立即返回 `403 FORBIDDEN` 并独立记录拒绝审计。
-   * **工程收益**：保持 `Controller` 100% 纯净（仅做协议绑定、`CloneFactory` 转换与响应包装，彻底根除 50+ 接口方法手工粘贴 `if (!hasPerm)` 漏检风险），同时天然兼容无 `@RestController` 注解的 WebFlux `RouterFunction` 函数式端点。
-2. **内层 `Service` / `Domain` 专注细粒度对象级与业务不变量鉴权**：
-   * 校验目标用户/部门是否落入操作者所属部门物化路径子树（如 `/1/2/` 前缀匹配）；
-   * 校验目标部门 `sys_department_allowed_role` 角色准入白名单；
-   * 通过 `OperatorPrivilegeCeilingPolicy` 校验被增授或继承扩展出的有效 UI 权限是否超出操作者**当前会话已激活有效权限上界**，以及非 `SUPER_ADMIN` 不得触碰 `builtin = true` 内置角色；
-   * 校验 RBAC2 六类 11 种业务约束及 `@PreserveOperableSuperAdmin` 最后一位可用超管底线。
+== 2. `M1` 应用接入与资源目录模块详细设计
 
-=== 2.2 独立协议异常映射与编译期 `CloneFactory`
+=== 2.1 参与类职责定义
 
-* **多协议异常物理隔离**：
-  * `AdminApiExceptionAdvice` 通过 `@RestControllerAdvice(assignableTypes = {RoleHierarchyGrantController.class, ConstraintRuleController.class, AuthorizationSimulationController.class, SystemAndAuditLogController.class})` 专职服务 `/api/v1/*`，输出 `{ error: { code, message, status, details }, traceId }`；
-  * `ExternalAuthExceptionAdvice` 通过 `@RestControllerAdvice(assignableTypes = ExternalAuthAndDirectoryController.class)` 专职服务 `/auth/*`，输出顶层扁平 `{ code, message }`，完美对齐 `course-project-mgt` 的 `SecurityErrorResponse`；
-  * `BusinessErrorCode` 枚举本身不含任何 HTTP 状态码整数，统一由 `api.common.HttpErrorStatusMapper` 通过编译期穷尽 `switch` 映射为 HTTP 状态码。
-* **编译期对象拷贝**：请求 DTO（如 `CreateConstraintRequest`、`AddEdgeRequest`、`AuditWriteRequest`）标注 `@CopyTo(TargetCommand.class)`，编译期由课程 `CloneFactory` 注解处理器生成零反射复制器，控制器直接调用 `CloneFactory.copy(new TargetCommand(), dto)` 并补齐路径变量参数。
+`M1` 模块围绕接入业务系统生命周期、六类约束开关、三层 UI 权限树、受控 API 绑定及单系统 JSON 清单原子同步构建，核心参与类如下：
 
-== 3. 满足开闭原则（OCP）的 RBAC2 多态约束引擎详细设计
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属分层 / 构造型 |核心属性或协作依赖 |GRASP 职责定位
 
-=== 3.1 多态约束引擎类图
+|`AdminGovernanceController`
+|`api.governance` / `«Controller»`
+|`AdminGovernanceUseCase`
+|接收 `/api/v1/systems`、`/resource-catalog`、`/ui-resources`、`/api-operations`、`/manifest/preview` 与 `/manifest/sync` 请求并封装 `AdminEnvelope`。
+
+|`ConstraintRuleController`
+|`api.constraint` / `«Controller»`
+|`ConstraintManagementUseCase`
+|接收 `/api/v1/systems/{systemCode}/constraint-switches` 查询与更新请求。
+
+|`AdminGovernanceUseCase`
+|`service.port.governance` / `«interface»`
+|纯 JDK `record` 命令与结果契约
+|**保护变化（Protected Variations）**：隔离系统管理、资源目录、清单同步的协议表示与内部实现。
+
+|`AdminGovernanceService`
+|`service.governance` / 应用治理服务
+|系统/资源 JPA 仓储、`StaticConstraintCompliancePolicy`、`AfterCommitCacheEvictionSupport`、`MutationAuditRecorder`
+|**协调者（Coordinator）**：执行根部门写资格守卫、维护 `LOGIN` 根约束与 `DIRECTORY` 禁绑 API 约束、计算清单差异并同事务原子同步资源树与映射。
+
+|`StaticConstraintCompliancePolicy`
+|`service.shared.policy` / `«Domain Policy»`
+|`ConstraintRuleEngine`
+|**信息专家（Information Expert）**：当重新开启某静态约束开关或同步资源映射导致角色有效 UI 集变化时，核验全量存量指派是否违背已启用约束。
+|===
+
+=== 2.2 子模块输入与输出项目清单
+
+[cols="2,3,3,2",options="header"]
+|===
+|子模块 |输入项目与前置约束 |正常输出项目 |异常错误码（`BusinessErrorCode`）
+
+|**M1.1 接入系统与约束开关管理**
+|系统编码 `code`（全局唯一非空）、系统名称 `name`、目标状态 `ENABLED/DISABLED`；六类开关映射 `Map<String, Boolean>`
+|`SystemSummaryResult`（含 `systemGrantVersion`、资源/接口/约束计数与 6 类开关状态）
+|`CONFLICT`（重复系统码或停用 `rbac-center`）、`CONSTRAINT_VIOLATION`（存量数据不合规时重开静态开关）、`FORBIDDEN`
+
+|**M1.2 三层界面权限树维护**
+|`systemCode`、`parentId`、节点类型 `DIRECTORY/MENU/BUTTON`、`code`、`labelZh`、`frontendPath`、启停状态
+|`UiResourceItem` 及完整 `ResourceCatalogResult`（附带 `ancestorDisabled` 派生标志与已绑定接口集）
+|`VALIDATION_ERROR`（试图新增第二个 `LOGIN` 根或非法的父子层级）、`CONFLICT`（停用 `protected_core` 核心节点）
+
+|**M1.3 受控接口绑定与清单同步**
+|接口 `(operationId, method, pathTemplate, accessPolicy)` + `boundUiResourceIds`；或完整系统清单 `ResourceManifestCommand(uiResources, apiOperations, mappings)`
+|预览返回 `ManifestPreviewResult`（新增/更新/不变/未触及清单与校验问题列表）；同步返回生效统计并递增 `system_grant_version`
+|`VALIDATION_ERROR`（将 API 绑定到 `DIRECTORY` 目录节点或清单引用不存在的节点编码）、`CONFLICT`（重复 `(method, pathTemplate)`）
+|===
+
+=== 2.3 核心处理流程（伪代码）
+
+以下给出最具代表性的 **M1.3 单系统资源清单差异预览与原子同步** 核心处理伪代码：
+
+[source,text]
+----
+FUNCTION syncSystemManifest(systemCode, manifestCommand):
+    actor <- operatorProvider.requireCurrentOperator()
+    ASSERT actor.rootDepartmentOperator == true ELSE THROW FORBIDDEN
+
+    // 1. 零写库前置结构与拓扑校验（与 previewSystemManifest 复用同一校验核）
+    issues <- validateManifestTopology(manifestCommand)
+    // 校验项：必须含唯一顶层 LOGIN；parentCode 无环且存在；DIRECTORY 节点绝不允许出现在 mappings 中；
+    //         PROTECTED 接口编码与 (method, pathTemplate) 在清单内两两唯一
+    IF issues IS NOT EMPTY THEN
+        THROW VALIDATION_ERROR(issues)
+
+    // 2. 在同一 ACID 事务内锁定目标系统行并增量对齐三张资源表
+    system <- systemRepo.findByCodeForUpdate(systemCode)
+    FOR EACH uiSpec IN topologicalOrder(manifestCommand.uiResources):
+        UPSERT sys_ui_resource BY (system.id, uiSpec.code) PRESERVING protected_core
+    FOR EACH apiSpec IN manifestCommand.apiOperations:
+        UPSERT sys_api_operation BY (system.id, apiSpec.operationId) PRESERVING protected_core
+
+    // 3. 原子重建声明范围内的 UI <-> PROTECTED API 推导映射并递增系统授权版本
+    RECONCILE sys_ui_api_mapping FOR declaredNodesAndApis(system.id, manifestCommand.mappings)
+    system.bumpSystemGrantVersion()
+    auditRecorder.recordMutation(system.code, "同步系统权限资源清单", beforeSummary, afterSummary)
+    cacheEviction.evictCacheEntryAfterCommit("rbac:system-meta", system.code)
+    RETURN SyncSummary(addedUi, updatedUi, addedApi, updatedApi, totalMappings)
+----
+
+=== 2.4 性能、并发锁与容错设计
+
+* **并发隔离**：清单同步对目标 `sys_system` 行加排他锁并原子递增 `system_grant_version`；由于会话快照键包含 `sgv{systemGrantVersion}`，仅当前系统的会话快照平滑切换至新版本，其他接入系统零受影响。
+* **防误锁底线**：所有标记 `protected_core = true` 的权限中心自管理核心菜单与恢复接口在编辑、停用与清单同步中均受硬编码保护，杜绝管理员误删自身管理入口。
+
+== 3. `M2` 组织架构与身份档案模块详细设计
+
+=== 3.1 参与类职责定义
+
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属分层 / 构造型 |核心属性或协作依赖 |GRASP 职责定位
+
+|`AdminGovernanceService`
+|`service.governance` / 应用治理服务
+|部门/用户/准入仓储、`PasswordCryptoPort`、`FieldEncryptionPort`、`HmacIntegrityPersistenceSupport`、`OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`
+|**协调者（Coordinator）**：统一编排部门树物化路径维护、部门角色准入联动、用户密文档案创建/调动与直接角色整组替换。
+
+|`HmacIntegrityPersistenceSupport`
+|`infrastructure.persistence.adapter.shared` / 持久化安全组件
+|`RowIntegrityMacPort`、`FieldEncryptionPort`、`OperationalLogPort`
+|**信息专家（Information Expert）**：统一封装 `sys_user` 与 `sys_user_role` 的 `AES-256-GCM` 密文构造、盲索引计算与逐行 `HMAC-SHA256` 验签/重签。
+
+|`AesGcmFieldEncryptionAdapter`
+|`infrastructure.crypto` / 安全适配器
+|主加密密钥、独立盲索引 HMAC 密钥
+|**间接（Indirection）**：使用 96-bit 随机 Nonce 与绑定表名/主体/字段名的 AAD 加解密姓名、学工号、手机号，并生成确定性等值检索盲索引。
+
+|`OperableSuperAdminAspect` / `OperableSuperAdminPolicy`
+|`infrastructure.aop` & `service.shared.policy`
+|`@PreserveOperableSuperAdmin`
+|**保护变化**：在停用/删除用户、跨部门调动清权、缩减用户角色或缩减部门准入的事务提交前，强制核验全库至少仍存留 1 名可正常履职的 `SUPER_ADMIN`。
+|===
+
+=== 3.2 子模块输入与输出项目清单
+
+[cols="2,3,3,2",options="header"]
+|===
+|子模块 |输入项目与前置约束 |正常输出项目 |异常错误码（`BusinessErrorCode`）
+
+|**M2.1 单根部门树与角色准入**
+|新增部门 `(parentId != null, code, name)`；更新准入 `allowedRoleIds`；叶部门启停或空叶物理删除
+|`AdminDepartmentNode`（含 `path`、直属成员数、启用子部门数与准入角色列表）
+|`VALIDATION_ERROR`（试图建第二根部门）、`CONFLICT`（非叶停用、非空删除、重复编码）、`PRIVILEGE_CEILING_EXCEEDED`
+
+|**M2.2 加密用户档案与跨部门调动**
+|创建 `(username, rawPassword <= 72B, name, no, phone, departmentId, mustChangePassword)`；调动 `(userId, targetDepartmentId)`
+|`AdminUserItem`（授权解密姓名/学工号、脱敏手机号 `138****0001`、状态与直接角色集）
+|`FORBIDDEN`（越出操作者 `departmentPath` 管辖子树）、`PASSWORD_TOO_LONG_BYTES`、`LAST_SUPER_ADMIN_PROTECTED`、`DATA_INTEGRITY_UNAVAILABLE`
+
+|**M2.3 用户直接角色整组替换**
+|`(userId, targetDirectRoleIds)`
+|更新后的直接指派角色清单（逐行重签 `sys_user_role.integrity_mac`）
+|`DEPARTMENT_ROLE_NOT_ALLOWED`、`PRIVILEGE_CEILING_EXCEEDED`、`CONSTRAINT_VIOLATION`（违背 `SSD`、`STATIC_CO` 或人数上限）
+|===
+
+=== 3.3 核心处理流程（伪代码）
+
+以下给出 **M2.2 跨部门调动** 与 **M2.3 用户直接角色整组原子替换** 的核心处理伪代码：
+
+[source,text]
+----
+FUNCTION moveUserDepartment(userId, targetDepartmentId):
+    actor <- operatorProvider.requireCurrentOperator()
+    user  <- lockAndVerifyUserHmac(userId)          // 读取必先验 sys_user 行级 HMAC
+    srcDept <- requireDepartment(user.departmentId)
+    dstDept <- requireEnabledDepartment(targetDepartmentId)
+    ASSERT actor.managesDepartmentPath(srcDept.path) AND actor.managesDepartmentPath(dstDept.path)
+
+    // 跨部门调动安全语义：清空原部门直接角色、吊销全部活跃会话并推进 token_version
+    DELETE sys_user_role WHERE user_id = user.id
+    REVOKE ALL active sys_session WHERE user_id = user.id
+    user.departmentId <- dstDept.id
+    user.bumpTokenVersion()
+    RESIGN user.integrityMac AND SAVE user
+    // 事务提交前由 @PreserveOperableSuperAdmin 切面自动复核最后一位有效超管底线
+
+FUNCTION replaceUserDirectRoles(userId, targetRoleIds):
+    actor <- operatorProvider.requireCurrentOperator()
+    // 1. L2 作用域锁：涉及 ROLE_HOLDER_COUNT 规则时按固定顺序升级目标角色锁防并发超员
+    user <- lockAndVerifyUserHmac(userId)
+    ASSERT actor.managesDepartmentPath(deptOf(user).path)
+    ASSERT targetRoleIds SUBSET_OF allowedRolesOf(user.departmentId) ELSE THROW DEPARTMENT_ROLE_NOT_ALLOWED
+
+    // 2. 校验操作者当前会话权限上界与全系统静态约束（SSD / STATIC_CO / USER_ROLE_COUNT / ROLE_HOLDER_COUNT）
+    ceilingPolicy.assertRoleAssignmentDeltaWithinCeiling(actor, currentRoles(user), targetRoleIds)
+    compliancePolicy.assertUserRoleReplacementCompliant(user.id, targetRoleIds)
+
+    // 3. 原子重写直接角色关系并逐行计算 HMAC-SHA256
+    REWRITE sys_user_role FOR user.id WITH hmacSupport.buildSignedUserRole(user.id, roleId)
+    SYNC activeSessionsOf(user.id) REMOVING unassignedActiveRoles AND BUMP session_version
+----
+
+=== 3.4 性能、并发锁与容错设计
+
+* **盲索引与目录缓存**：按姓名/学工号/手机号精确查找直接走 `*_blind_index` 唯一或普通 B+ 树索引（O(log N)，绝不全表解密扫描）；用户与部门变更在事务 `afterCommit` 精确清理 `rbac:user-lookup`、`rbac:dept-page` 与 `rbac:dept-users` 缓存分区。
+* **三表防篡改 Fail-closed**：一旦 `sys_user` 或 `sys_user_role` 的数据库密文或角色关联被绕过应用直改，验签立即失败返回 `503 DATA_INTEGRITY_UNAVAILABLE` 并异步落盘 MongoDB `CRITICAL` 安全日志。
+
+== 4. `M3` 统一认证与动态会话模块详细设计
+
+=== 4.1 参与类职责定义
+
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属分层 / 构造型 |核心属性或协作依赖 |GRASP 职责定位
+
+|`ExternalAuthAndDirectoryController`
+|`api.auth` / `«Controller»`
+|`IdentitySessionUseCase`
+|承载 `/auth/login`、`/auth/logout`、`/auth/me`、`/auth/me/password`、`/auth/session/active-roles` 外部无包裹契约（同时供 `rbac-web` 与课程中心复用）。
+
+|`StructuredIdentitySessionService` / `DddIdentitySessionService` / `FullPowerIdentitySessionService`
+|`service.{structured,ddd,fullpower}`
+|对应范式账号/会话模型、密码学端口、`JwtTokenPort`
+|三范式等价实现登录认证、密码修改、登出与会话直接角色在线切换。
+
+|`UserAccountAggregate`（DDD）/ `FullPowerUserAccount`（FullPower）
+|`domain` / `«Aggregate Root»`
+|`id`、`status: AccountStatus`、`tokenVersion`、`failedLoginCount`、`lockedUntil`
+|**信息专家**：内聚账号可登录状态核验、连续失败计数推进（满 5 次锁 15 分钟）与改密后 `tokenVersion` 递增。
+
+|`UserSessionAggregate`（DDD）/ `FullPowerUserSession`（FullPower）
+|`domain` / `«Aggregate Root»`
+|`sessionId`、`systemCode`、`status: SessionStatus`、`sessionVersion`、`conflict`
+|**信息专家**：内聚直接指派角色子集校验、激活角色替换与当前系统有效 `UI/API` 权限纯内存查询。
+
+|`SessionAuthorizationPolicy`
+|`service.shared.policy` / `«Domain Policy»`
+|`ConstraintRuleEngine`
+|**纯函数策略**：统一完成五步权限推导与 `DSD` / `DYNAMIC_CO` / `SESSION_ROLE_COUNT` 会话期动态冲突判定。
+
+|`Rs256JwtTokenAdapter` & `LoginAttemptPersistenceSupport`
+|`infrastructure.crypto` & `persistence`
+|RSA PEM 密钥对（含 `previousPublicKeys`）、`REQUIRES_NEW` 独立事务模板
+|签发不含任何权限码的最小化 RS256 JWT（支持按 `kid` 多钥平滑轮换）；登录失败时独立提交错误计数与重签后的用户行 `HMAC`。
+|===
+
+=== 4.2 子模块输入与输出项目清单
+
+[cols="2,3,3,2",options="header"]
+|===
+|子模块 |输入项目与前置约束 |正常输出项目 |异常错误码（`BusinessErrorCode`）
+
+|**M3.1 多系统口令鉴别与锁定**
+|`username`、`password`（UTF-8 `<= 72` 字节）、目标系统 `systemCode` 或 `systems[]`
+|`LoginResult`（最小化 RS256 `accessToken`、`expiresIn`、`mustChangePassword`、初始 `conflict` 标志）
+|`PASSWORD_TOO_LONG_BYTES`（`400`）、`INVALID_CREDENTIALS`（`401`）、`ACCOUNT_LOCKED`（`423`）、`ACCOUNT_DISABLED`（`403`）
+
+|**M3.2 会话生命周期与强制改密**
+|改密 `(oldPassword, newPassword <= 72B)`；登出（当前 Bearer Token `jti` + `sid`）
+|改密递增 `token_version` 撤销全系统会话并清零 `must_change_password`；登出仅将当前 `jti` 写入撤销表并置当前 `sys_session = REVOKED`
+|`INVALID_CREDENTIALS`（旧密码错误）、`PASSWORD_TOO_LONG_BYTES`、`UNAUTHORIZED`
+
+|**M3.3 会话激活角色切换与自救**
+|`PUT /auth/session/active-roles`：`activeRoleIds`（必须为当前用户已指派启用直接角色的子集）
+|`ActiveRolesView`（新 `sessionVersion`、直接激活角色、派生有效角色闭包、`conflict = false`）
+|`SESSION_INVALID_DIRECT_ROLE`（试图跳过父角色直接勾选继承子角色）、`CONSTRAINT_VIOLATION`（新组合违背动态约束）
+|===
+
+=== 4.3 核心处理流程（伪代码）
+
+[source,text]
+----
+FUNCTION login(username, rawPassword, targetSystemCode):
+    // 1. 低开销前置字节守卫，阻断 BCrypt >72 字节静默截断
+    passwordCrypto.assertWithin72Utf8Bytes(rawPassword)
+    system <- requireEnabledSystem(targetSystemCode)
+    user   <- loadAndVerifyUserHmacByUsername(username)
+    user.verifyLoginEligibility(now)                // 核验 ACTIVE 且未处于 lockedUntil 锁定期
+
+    IF NOT passwordCrypto.matches(rawPassword, user.passwordHash) THEN
+        // 独立 REQUIRES_NEW 事务提交失败计数（第 5 次置 lockedUntil = now + 15m 并写 Mongo 安全告警）
+        loginAttemptSupport.recordFailureInNewTransaction(user.id, now)
+        THROW INVALID_CREDENTIALS
+
+    IF user.failedLoginCount > 0 THEN clearFailedCountAndResignHmac(user)
+    assignedDirectRoles <- loadVerifiedEnabledDirectRoles(user.id)   // 逐行校验 sys_user_role HMAC
+    // 2. 创建目标系统独立会话，默认激活全部已指派启用直接角色并派生动态冲突态
+    session <- createSession(user.id, system.id, assignedDirectRoles)
+    jwt     <- jwtTokenPort.issueMinimalRs256Token(sub=user.subject, sid=session.id, aud=system.code, tv=user.tokenVersion)
+    RETURN LoginResult(jwt, session.conflict, user.mustChangePassword)
+
+FUNCTION replaceSessionActiveRoles(currentSessionId, requestedDirectRoleIds):
+    session <- loadSessionForUpdate(currentSessionId)                // L2 单会话行锁
+    assignedDirectIds <- loadVerifiedEnabledDirectRoles(session.userId)
+    IF NOT (requestedDirectRoleIds SUBSET_OF assignedDirectIds) THEN
+        THROW SESSION_INVALID_DIRECT_ROLE
+    // 候选集合必须一次性通过目标系统全部已启用 DYNAMIC_SESSION 约束（DSD / DYNAMIC_CO / SESSION_ROLE_COUNT）
+    violations <- sessionAuthzPolicy.evaluateCandidateDynamicConstraints(session.systemId, requestedDirectRoleIds)
+    IF violations IS NOT EMPTY THEN THROW CONSTRAINT_VIOLATION(violations)
+    REPLACE sys_session_active_role(session.id, requestedDirectRoleIds) AND session.bumpSessionVersion()
+    RETURN buildActiveRolesView(session)
+----
+
+=== 4.4 性能、并发锁与容错设计
+
+* **无需重发令牌的在线冲突恢复**：JWT 仅携带不可变身份与 `sid`、`tv`，绝不把角色或权限塞入 JWT。管理员事后新增 `DSD` 规则使在途会话进入 `conflict = true` 时，前端收到 `403 SESSION_ROLE_CONFLICT` 自动弹出 `SessionConflictRecoveryModal.vue`，用户勾选无冲突直接角色子集提交后仅递增 `session_version`，原 JWT 即刻恢复通行。
+
+== 5. `M4` 全局角色与跨系统赋权模块详细设计（含三范式横向对照）
+
+`M4` 模块承载全局跨系统角色生命周期、有向无环角色继承图（DAG）维护、带强 `ETag`/`If-Match` 的系统界面树赋权及多继承路径溯源，是展示 **`structured`、`ddd`、`fullpower` 三套后端范式职责分配差异**的核心代表写模块。
+
+=== 5.1 三套范式参与类职责定义与类协作图
+
+按照“先定义参与类职责、再展示类协作图”的规范，下面依次给出三套设计范式在 `M4` 模块中的参与类清单及其对应的 UML 协作类图。
+
+==== 5.1.1 范式一（`structured` 结构化事务脚本）参与类与协作类图
+
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属包 / 构造型 |核心属性或依赖 |GRASP 职责定位
+
+|`RoleHierarchyGrantUseCase`
+|`service.port.role` / `«interface»`
+|纯记录命令 `AddRoleInheritanceCommand`、`ReplaceRoleUiGrantsCommand` 等
+|**保护变化**：三套范式共享的零控制耦合入站契约。
+
+|`StructuredRoleHierarchyGrantService`
+|`service.structured` / 中心事务脚本
+|`RoleJpaRepository`、`RoleHierarchyJpaRepository`、`RbacSnapshotPersistenceLoader`、`OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`、`HmacIntegrityPersistenceSupport`、`MutationAuditRecorder`
+|**过程式协调中心**：在事务方法内直接按步骤编排锁获取、JPA 实体查询、`RbacDerivationAlgorithms` 静态图算法调用、策略校验、关系签名落库与审计登记。
+
+|`RbacDerivationAlgorithms`
+|`service.shared.role` / 纯函数算法类
+|无状态静态方法
+|提供 `wouldCreateCycle` 有向环检测与 `computeAffectedSelfAndAncestors` 反向祖先集计算。
+
+|`RbacSnapshotPersistenceLoader`
+|`infrastructure.persistence.adapter.shared`
+|Spring Data JPA 仓储集合
+|提供 `lockAndBumpGlobalGrantVersion`（L3 锁）、全局邻接表读取与受影响角色 `closure_version` 批量推进（零业务策略耦合）。
+|===
+
+明确上述参与类职责后，`StructuredRoleHierarchyGrantService` 居于几何中心的协作类图如下：
+
+image::diagrams/class-hierarchy-structured.png[结构化角色继承与赋权协作类图,width=900]
+
+*矢量图源与高清文件*：link:diagrams/class-hierarchy-structured.svg[class-hierarchy-structured.svg] · link:diagrams/class-hierarchy-structured.png[class-hierarchy-structured.png]
+
+==== 5.1.2 范式二（`ddd` 纯净领域驱动设计）参与类与协作类图
+
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属包 / 构造型 |核心属性或依赖 |GRASP 职责定位
+
+|`DddRoleHierarchyService`
+|`service.ddd.application` / 应用服务
+|`DddRoleHierarchyRepository`、`OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`、`MutationAuditRecorder`
+|**应用层协调者**：管理事务边界、通过领域仓储重建纯内存聚合根、协调跨聚合合规策略并将领域结果映射为 `UseCase` 返回值（零 JPA 依赖）。
+
+|`RoleHierarchyGraph`
+|`service.ddd.domain` / `«Aggregate Root»`
+|`rolesById: Map<Long, DomainRoleNode>`、`adjacency: Map<Long, Set<Long>>`
+|**信息专家（100% 纯内存）**：不持有任何仓储引用、不导入任何 `UseCase` DTO；内聚 `failFastRejectSelfLoopOnAdd`、角色存在核验、重复边与成环判定及受影响祖先集推导。
+
+|`RoleSystemGrantAggregate`
+|`service.ddd.domain` / `«Aggregate Root»`
+|`roleId`、`builtinRole`、`systemCode`、`currentEtag`、`directUiResourceIds`
+|**信息专家**：内聚强 `If-Match` 并发令牌核验（失配抛 `412`）与目标界面节点合法性校验（拒绝勾选 `DIRECTORY` 目录节点）。
+
+|`DddRoleHierarchyRepository` & `JpaDddRoleConstraintAdapter`
+|`service.ddd.domain` `«interface»` & `infrastructure.persistence.adapter.ddd`
+|出入参均为 `RoleHierarchyGraph`、`RoleSystemGrantAggregate`
+|**依赖倒置（DIP）**：单一职责领域仓储接口隔离 SQL/JPA 与三表 `HMAC` 细节。
+|===
+
+明确上述参与类职责后，以 `DddRoleHierarchyService` 为中心、左侧为纯内存聚合根、右侧为单一职责领域仓储适配器的协作类图如下：
+
+image::diagrams/class-hierarchy-ddd.png[DDD 角色继承与赋权协作类图,width=900]
+
+*矢量图源与高清文件*：link:diagrams/class-hierarchy-ddd.svg[class-hierarchy-ddd.svg] · link:diagrams/class-hierarchy-ddd.png[class-hierarchy-ddd.png]
+
+==== 5.1.3 范式三（`fullpower` 满血领域模型）参与类与协作类图
+
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属包 / 构造型 |核心属性或依赖 |GRASP 职责定位
+
+|`FullPowerRoleHierarchyService`
+|`service.fullpower.application` / 超薄事务壳
+|`FullPowerRoleCatalogService`、`MutationAuditRecorder`
+|**纯事务与审计边界壳**：无业务分支，仅提取显式 `OperatorContext actor`、委托 `CatalogService` 加载满血聚合调用其业务方法并登记审计。
+
+|`FullPowerRoleCatalogService`
+|`service.fullpower.application` / 目录服务
+|`FullPowerRoleCatalogLoader`、`FullPowerRoleCollaborators`
+|**创建者（Creator）**：处理定位单个领域对象前的加锁装载（`loadLockedHierarchy`、`loadRoleForUpdate`），确保返回前完成 `reattachCollaborators`。
+
+|`FullPowerRoleHierarchy` & `FullPowerRole`
+|`service.fullpower.domain` / `«Aggregate Root»`
+|业务状态字段 + `transient FullPowerRoleCollaborators collaborators`
+|**满血信息专家**：实现 `Serializable`（序列化自动剥离 `transient` 端口），显式接收 `OperatorContext actor` 参数，在领域方法 `addInheritanceEdge` / `replaceSystemUiGrants` 内自主驱动合规校验与持久化落库。
+
+|`FullPowerRoleCollaborators` / `FullPowerRolePersistencePort` / `FullPowerComplianceGateway`
+|`service.fullpower.domain` / `«Value Object»` & 窄端口 `«interface»`
+|按角色聚合消费需求最小化裁剪的窄持久化端口与合规网关
+|**低耦合与接口隔离**：杜绝向领域对象暴露通用大仓储或 `ThreadLocal` 上下文。
+|===
+
+明确上述参与类职责后，`FullPower` 满血模型协作类图如下：
+
+image::diagrams/class-hierarchy-fullpower.png[FullPower 满血模型角色继承与赋权协作类图,width=900]
+
+*矢量图源与高清文件*：link:diagrams/class-hierarchy-fullpower.svg[class-hierarchy-fullpower.svg] · link:diagrams/class-hierarchy-fullpower.png[class-hierarchy-fullpower.png]
+
+=== 5.2 子模块输入与输出项目清单
+
+[cols="2,3,3,2",options="header"]
+|===
+|子模块 |输入项目与前置约束 |正常输出项目 |异常错误码（`BusinessErrorCode`）
+
+|**M4.1 全局角色生命周期**
+|创建/编辑 `(code, name, description)`；启停 `roleId`；删除已停用 `roleId`
+|`RoleNodeItem`（含 `status: RoleStatus`、`builtin`、`closureVersion`）
+|`BUILTIN_ROLE_IMMUTABLE`、`CONFLICT`（重复编码或删除仍被用户/准入/继承边/约束引用的角色）、`LAST_SUPER_ADMIN_PROTECTED`
+
+|**M4.2 全局无环继承图维护**
+|加边 `AddRoleInheritanceCommand(seniorRoleId, juniorRoleId)`；删边 `RemoveRoleInheritanceCommand(seniorRoleId, juniorRoleId)`
+|更新后的全局 DAG 节点与有效/断路有向边集合，递增 `senior` 及其祖先 `closure_version`
+|`ROLE_CYCLE`（`409` 自环或有向环）、`ROLE_EDGE_EXISTS`（`409`）、`PRIVILEGE_CEILING_EXCEEDED`（`403`）、`CONSTRAINT_VIOLATION`（`409`）
+
+|**M4.3 按系统树赋权与多路径溯源**
+|赋权 `(roleId, systemCode, ifMatchHeader, directUiResourceIds)`；溯源 `(roleId, systemCode)`
+|赋权返回新强 `ETag`、直接/有效节点集及自动推导 `operationId` 集；溯源返回每条继承链 `effective` 状态与中文断路原因 `brokenReasonZh`
+|`PRECONDITION_FAILED`（`412` `If-Match` 缺失或过期）、`VALIDATION_ERROR`（勾选 `DIRECTORY` 节点）、`PRIVILEGE_CEILING_EXCEEDED`、`CONSTRAINT_VIOLATION`
+|===
+
+=== 5.3 核心处理流程（伪代码）
+
+[source,text]
+----
+FUNCTION addRoleInheritance(seniorRoleId, juniorRoleId):
+    // 1. Fail-fast 零 I/O 自环快检（在获取任何数据库连接或排他锁前立即拦截）
+    IF seniorRoleId == juniorRoleId THEN THROW ROLE_CYCLE
+
+    // 2. 提取显式操作者上下文并获取 L3 全局图拓扑协调锁 sys_grant_version(id=1)
+    actor <- requireCurrentOperator()
+    ACQUIRE_PESSIMISTIC_WRITE_LOCK(sys_grant_version WHERE id = 1)
+    senior, junior <- requireRoles(seniorRoleId, juniorRoleId)
+    assertRootOperatorAndBuiltinProtection(actor, senior.builtin OR junior.builtin)
+
+    // 3. 重复边检查与有向图可达性判环（检查从 junior 出发是否可达 senior）
+    IF edgeExists(seniorRoleId, juniorRoleId) THEN THROW ROLE_EDGE_EXISTS
+    IF isReachable(currentAdjacency, from=juniorRoleId, target=seniorRoleId) THEN THROW ROLE_CYCLE
+
+    // 4. 校验操作者各系统会话权限上界 + 全量启用系统的静态用户角色约束与角色权限约束
+    candidateAdj <- currentAdjacency UNION {(seniorRoleId -> juniorRoleId)}
+    assertHierarchyDeltaWithinOperatorCeiling(actor, currentAdjacency, candidateAdj, seniorRoleId)
+    assertAllEnabledSystemsCompliant(globalSnapshot, candidateAdj)
+
+    // 5. 落库继承边，仅沿反向图推进 senior 及其全部祖先角色的 closure_version，并登记同事务审计
+    INSERT sys_role_hierarchy(seniorRoleId, juniorRoleId)
+    affectedAncestors <- reverseReachableSelfAndAncestors(candidateAdj, seniorRoleId)
+    INCREMENT sys_role.closure_version WHERE id IN affectedAncestors
+    recordMutation(seniorRoleId + "->" + juniorRoleId, "添加全局角色继承边", before, after)
+
+FUNCTION replaceRoleSystemGrants(roleId, systemCode, ifMatchHeader, targetUiIds):
+    IF ifMatchHeader IS BLANK THEN THROW PRECONDITION_FAILED
+    role   <- lockRoleForUpdate(roleId)              // L2 单角色行锁
+    system <- requireSystem(systemCode)
+    currentEtag <- RoleGrantVersionTagCalculator.computeStrongEtag(role, system, currentDirectIds)
+    IF currentEtag != ifMatchHeader THEN THROW PRECONDITION_FAILED
+
+    ASSERT NO node IN targetUiIds HAS type == 'DIRECTORY' ELSE THROW VALIDATION_ERROR
+    assertGrantDeltaWithinOperatorCeiling(actor, role, system, targetUiIds)
+    assertAllEnabledSystemsCompliantWithCandidateGrants(role.id, system.id, targetUiIds)
+
+    REWRITE sys_role_ui_resource WITH hmacSupport.buildSignedRoleUiGrant(system.id, role.id, uiId)
+    BUMP closure_version FOR reverseReachableSelfAndAncestors(adjacency, role.id)
+    RETURN newGrantViewWithStrongEtag()
+----
+
+=== 5.4 三范式顺序图设图目的与排列逻辑说明
+
+**为什么在此放置三张同一用例的顺序图，以及它们按什么逻辑顺序组织？**
+
+1. **设图目的**：类图只能展示静态依赖结构，无法呈现事务锁获取时机、判环职责落点、跨聚合合规校验与缓存闭包版本推进在运行期的消息交互差异。固定同一代表写用例 `addRoleInheritance(cmd)` 绘制三张顺序图，能够在**完全相同的外部输入输出与数据库锁语义（控制变量）**下，直观揭示三种软件设计范式的消息流向与内聚度演进。
+2. **排列逻辑（按业务职责从外部过程向领域对象逐级内聚的演进次序排列）**：
+   * **第 1 张（`seq-hierarchy-structured`）——过程集中式基准**：所有消息均从 `StructuredRoleHierarchyGrantService` 一根中心长执行条呈放射状发往 `PersistenceLoader`、JPA 仓储、`«MetaClass» : RbacDerivationAlgorithms` 与共享策略，体现经典事务脚本“数据与行为分离、由中心过程统筹一切”的特征；
+   * **第 2 张（`seq-hierarchy-ddd`）——纯内存聚合内聚式**：应用服务 `DddRoleHierarchyService` 不再触碰 JPA 或静态图算法，而是通过 `DddRoleHierarchyRepository` 装载纯内存聚合根 `graph: RoleHierarchyGraph`，将判环与受影响祖先推导收拢进 `graph.addEdge(...)` 内部执行条，同时保持聚合根零持久化依赖；
+   * **第 3 张（`seq-hierarchy-fullpower`）——满血对象自闭环式**：`FullPowerRoleHierarchyService` 执行条退化为超薄转发壳；`FullPowerRoleCatalogService` 装载聚合后执行 `reattachCollaborators`，随后由 `hierarchy: FullPowerRoleHierarchy` 的 `addInheritanceEdge` 主导执行条，自主向窄端口 `FullPowerComplianceGateway` 与 `FullPowerRolePersistencePort` 发送校验与持久化消息，完整呈现邱明老师满血模型的消息委托闭环。
+
+==== 5.4.1 顺序图一：结构化设计（`structured`）添加全局继承边
+
+image::diagrams/seq-hierarchy-structured.png[结构化添加全局角色继承边顺序图,width=920]
+
+*矢量图源与高清文件*：link:diagrams/seq-hierarchy-structured.svg[seq-hierarchy-structured.svg] · link:diagrams/seq-hierarchy-structured.png[seq-hierarchy-structured.png]
+
+==== 5.4.2 顺序图二：领域驱动设计（`ddd`）添加全局继承边
+
+image::diagrams/seq-hierarchy-ddd.png[DDD 添加全局角色继承边顺序图,width=920]
+
+*矢量图源与高清文件*：link:diagrams/seq-hierarchy-ddd.svg[seq-hierarchy-ddd.svg] · link:diagrams/seq-hierarchy-ddd.png[seq-hierarchy-ddd.png]
+
+==== 5.4.3 顺序图三：满血模型（`fullpower`）添加全局继承边
+
+image::diagrams/seq-hierarchy-fullpower.png[FullPower 满血模型添加全局角色继承边顺序图,width=920]
+
+*矢量图源与高清文件*：link:diagrams/seq-hierarchy-fullpower.svg[seq-hierarchy-fullpower.svg] · link:diagrams/seq-hierarchy-fullpower.png[seq-hierarchy-fullpower.png]
+
+=== 5.5 性能、并发锁与容错设计
+
+* **防并发写偏斜成环（Write-Skew Prevention）**：若两个事务并发提交 `A -> B` 与 `B -> A`，仅靠行级乐观锁在快照隔离级别下会双双读到旧图并各自成功写入导致有向环。通过在事务内先锁定单行协调表 `sys_grant_version(id=1)`（`ConcurrencyWriteSkewTest` 实测双线程并发严格 1 笔 `201`、1 笔 `409 ROLE_CYCLE`），同时单角色系统 UI 赋权仅走 L2 角色锁 + `If-Match`（`412`），兼顾图拓扑绝对无环与日常赋权高并发。
+
+== 6. `M5` RBAC2 多态访问约束模块详细设计（OCP 开闭原则落地）
+
+=== 6.1 参与类职责定义与多态引擎类协作图
+
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属包 / 构造型 |核心属性或依赖 |GRASP 职责定位
+
+|`ConstraintKey`
+|`service.port.constraint` / `«Value Object»`
+|`dimension: ConstraintDimension`、`kind: ConstraintKind`、`scope: String`
+|**三元唯一定位键**：通过 `switchCategory()` 自动导出所属系统级六类开关名，且 `scope` 为开放字符串以容纳新约束作用域。
+
+|`ConstraintRuleSpec` & `ConstraintEvaluationContext`
+|`service.port.constraint` / `«Value Object»`
+|阈值 `minCount`/`maxCount`、角色成员列表、UI 成员列表、待评估全局闭包快照
+|不可变规则定义载体与纯内存评估输入快照。
+
+|`ConstraintEvaluator`
+|`service.port.constraint` / `«interface»`
+|`supportedKey()`、`phase()`、`validateDefinition(spec)`、`evaluate(rule, ctx)`
+|**多态（Polymorphism）策略契约**：每个具体约束作用域独立封装自身的定义合法性校验与静态/动态违规判定算法。
+
+|`ConstraintRuleEngine` & `ConstraintEvaluatorRegistry`
+|`service.port.constraint` `«interface»` & `service.shared.constraint`
+|`evaluatorsByKey: Map<ConstraintKey, ConstraintEvaluator>`
+|**保护变化（零 `switch` 注册表）**：启动期自动索引全部注入的 `ConstraintEvaluator`（检测重复键快速失败），运行期按 `rule.key()` O(1) 多态分派。
+
+|11 个内置具体评估器 + 扩展第 12 类评估器
+|`service.shared.constraint`
+|`RoleHolderCount`、`UserRoleCount`、`SessionRoleCount`、`SsdMutex`、`DsdMutex`、`StaticCo`、`DynamicCo`、`RolePermCount`、`PermRoleCount`、`UiMutex`、`UiCo`
+|分别覆盖 `USER_ROLE` 维度 7 种作用域与 `ROLE_PERMISSION` 维度 4 种作用域；新增第 12 种约束仅需新增一个实现类注册 Bean，零生产源码与表结构修改。
+|===
+
+明确上述参与类职责后，满足开闭原则（OCP）的 RBAC2 多态约束引擎类图如下：
 
 image::diagrams/class-ocp-constraint-engine.png[RBAC2 多态约束引擎 UML 类图,width=920]
 
 *矢量图源与高清文件*：link:diagrams/class-ocp-constraint-engine.svg[class-ocp-constraint-engine.svg] · link:diagrams/class-ocp-constraint-engine.png[class-ocp-constraint-engine.png]
 
-=== 3.2 核心契约与多态分派流程
+=== 6.2 子模块输入与输出项目清单
 
-1. **三元唯一定位键 `ConstraintKey(ConstraintDimension dimension, ConstraintKind kind, String scope)`**：
-   * `switchCategory()` 方法由 `(dimension, kind)` 自动导出对应的系统级六类开关名（如 `USER_ROLE_MUTUAL_EXCLUSION`、`ROLE_PERMISSION_CO_OCCURRENCE`），无需外部硬编码映射表。
-2. **统一评估器策略接口 `ConstraintEvaluator`**：
-   * `ConstraintKey supportedKey()`：声明自身唯一负责的三元约束键；
-   * `EnforcementPhase phase()`：声明自身属于静态写时拦截（`STATIC_WRITE`）还是会话激活拦截（`DYNAMIC_SESSION`）；
-   * `void validateDefinition(ConstraintRuleSpec spec)`：在创建或修改规则时校验阈值与成员角色（如共现约束必须同时包含 `PREREQUISITE` 与 `DEPENDENT` 集合，基数上限 `>= 1`）；
-   * `List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext context)`：对不可变评估上下文快照执行纯函数合规检查，返回全部违规明细。
-3. **零 `switch` 注册表 `ConstraintEvaluatorRegistry`**：
-   * 构造器遍历注入的 `List<ConstraintEvaluator>` 构建不可变 `Map<ConstraintKey, ConstraintEvaluator>`，检测重复键立即抛出 `IllegalStateException`；
-   * `evaluateRules(enabledSwitchCategories, systemRules, targetPhase, context)` 自动跳过停用规则、系统开关关闭的类别及非当前执行阶段的策略，按 `rule.key()` O(1) 多态分派执行。
-4. **OCP 零修改扩展验证（`OcpExtensibilityAndFullPowerReattachTest`）**：
-   * 测试中在不修改任何生产代码与数据库表结构（`sys_constraint_rule.scope` 为开放 `VARCHAR(40)`）的前提下，新增第 12 种自定义评估器（如 `CUSTOM_EVEN_ROLE_ID_ONLY`）注入 `ConstraintEvaluatorRegistry`，从规则定义校验到静态/动态评估即刻生效。
+[cols="2,3,3,2",options="header"]
+|===
+|子模块 |输入项目与前置约束 |正常输出项目 |异常错误码（`BusinessErrorCode`）
 
-== 4. 代表写链路三范式横向对比详细设计：全局角色继承图与跨系统赋权
+|**M5.1 用户—角色约束治理（7 种 `scope`）**
+|`(systemCode, code, name, dimension=USER_ROLE, kind, scope, minCount/maxCount, roleMembers, initialStatus)`
+|`ConstraintRuleItem`（含执行阶段 `STATIC_WRITE` 或 `DYNAMIC_SESSION`）
+|`UNSUPPORTED_CONSTRAINT_KEY`、`VALIDATION_ERROR`（成员角色或阈值非法）、`CONSTRAINT_VIOLATION`（以启用态创建静态规则时存量不合规）
 
-本节以代表写用例 **`addRoleInheritance(AddRoleInheritanceCommand)`（添加全局跨系统角色继承边 `seniorRoleId -> juniorRoleId`）** 为基准，展示 `structured`、`ddd`、`fullpower` 三套实现如何在完全一致的外部 HTTP 契约与并发安全保证下呈现截然不同的职责分配。
+|**M5.2 角色—权限约束治理（4 种 `scope`）**
+|`(systemCode, code, name, dimension=ROLE_PERMISSION, kind, scope, minCount/maxCount, uiMembers)`（`uiMembers` 须同属目标系统且非 `DIRECTORY`）
+|`ConstraintRuleItem` 及更新后的系统规则集
+|`VALIDATION_ERROR`（跨系统 UI 节点或包含 `DIRECTORY`）、`CONSTRAINT_NOT_DISABLED_FOR_DELETE`（未停用直接删除）
 
-=== 4.1 范式一：结构化设计（`StructuredRoleHierarchyGrantService`）
+|**M5.3 多态规则评估分派**
+|`(enabledSwitchCategories, systemRules, targetPhase, evaluationContext)`
+|`List<ConstraintViolationDetail>`（违规规则编码、作用域与中文违规明细；空列表代表合规）
+|定义期抛 `VALIDATION_ERROR`；静态写期聚合违规抛 `409 CONSTRAINT_VIOLATION`；会话读期标记 `conflict = true`
+|===
 
-==== 4.1.1 结构化协作类图与顺序图
+=== 6.3 核心处理流程（伪代码）
 
-image::diagrams/class-hierarchy-structured.png[结构化角色继承与赋权协作类图,width=900]
+[source,text]
+----
+FUNCTION evaluateRules(enabledSwitchCategories, systemRules, targetPhase, context):
+    violations <- EMPTY_LIST
+    FOR EACH rule IN systemRules:
+        IF NOT rule.enabled THEN CONTINUE
+        IF rule.key.switchCategory() NOT IN enabledSwitchCategories THEN CONTINUE
+        evaluator <- evaluatorsByKey.getRequired(rule.key)     // O(1) 哈希表多态查找，零 switch-case
+        IF evaluator.phase() != targetPhase THEN CONTINUE
+        violations.addAll(evaluator.evaluate(rule, context))
+    RETURN violations
+----
 
-*类图文件*：link:diagrams/class-hierarchy-structured.svg[class-hierarchy-structured.svg] · link:diagrams/class-hierarchy-structured.png[class-hierarchy-structured.png]
+=== 6.4 性能、并发锁与容错设计
 
-image::diagrams/seq-hierarchy-structured.png[结构化添加全局角色继承边顺序图,width=920]
+* **读写阶段解耦**：静态写时约束（`STATIC_WRITE`，共 8 种）在 L2/L3 事务锁内阻止违规数据落库；动态会话约束（`DYNAMIC_SESSION`，共 3 种：`DSD`、`DYNAMIC_CO`、`SESSION_ROLE_COUNT`）在新建或启用时无需扫库强踢在线会话，而是在递增 `system_grant_version` 后由下一次请求快照解析实时派生 `conflict = true`，引导前端在线自救。
 
-*顺序图文件*：link:diagrams/seq-hierarchy-structured.svg[seq-hierarchy-structured.svg] · link:diagrams/seq-hierarchy-structured.png[seq-hierarchy-structured.png]
+== 7. `M6` 实时鉴权守门与决策排查模块详细设计（`FullPower` WebFlux + R2DBC）
 
-==== 4.1.2 结构化执行步骤拆解
+=== 7.1 9 项高频只读业务 API 选型依据与双平面分流
 
-`StructuredRoleHierarchyGrantService` 作为中心事务脚本，直接协调共享 JPA 仓储、快照加载器与无状态策略：
-
-1. **零 I/O 自环快检**：若 `seniorRoleId == juniorRoleId`，在触碰任何数据库连接前直接抛 `409 ROLE_CYCLE`；
-2. **操作者根部门守卫与 L3 全局图锁**：提取 `OperatorContext`，调用 `ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false)`，随后调用 `snapshotLoader.lockAndBumpGlobalGrantVersion()` 对 `sys_grant_version(id=1)` 加悲观排他锁，串行化并发图拓扑修改；
-3. **实体加载与内置角色保护**：通过 `roleRepo.findById` 加载上下级 `RoleEntity`，若任一方 `builtin == true` 则要求操作者当前会话有效持有 `SUPER_ADMIN`；通过 `hierarchyRepo.existsById` 拦截重复边（`409 ROLE_EDGE_EXISTS`）；
-4. **无状态算法判环与跨系统合规校验**：调用 `RbacDerivationAlgorithms.wouldCreateCycle(adj, seniorId, juniorId)` 拦截有向环；构造候选邻接表 `candidateAdj`，依次调用 `ceilingPolicy.assertHierarchyDeltaWithinOperatorCeiling(...)` 校验委派权限上界、调用 `compliancePolicy.assertAllEnabledSystemsCompliant(...)` 校验全量启用系统的用户-角色静态约束与角色-权限约束；
-5. **落库、闭包版本推进与显式审计**：`hierarchyRepo.saveAndFlush` 插入新继承边，调用 `snapshotLoader.bumpAffectedRoleClosureVersions` 仅递增 `senior` 及其全部祖先角色的 `closure_version`，并向 `auditRecorder.recordMutation(...)` 登记变更前后摘要（交由外层 `GrantMutationAspect` 同事务写入 `sys_audit_log`）。
-
-=== 4.2 范式二：领域驱动设计（`DddRoleHierarchyService` + `RoleHierarchyGraph`）
-
-==== 4.2.1 DDD 协作类图与顺序图
-
-image::diagrams/class-hierarchy-ddd.png[DDD 角色继承与赋权协作类图,width=900]
-
-*类图文件*：link:diagrams/class-hierarchy-ddd.svg[class-hierarchy-ddd.svg] · link:diagrams/class-hierarchy-ddd.png[class-hierarchy-ddd.png]
-
-image::diagrams/seq-hierarchy-ddd.png[DDD 添加全局角色继承边顺序图,width=920]
-
-*顺序图文件*：link:diagrams/seq-hierarchy-ddd.svg[seq-hierarchy-ddd.svg] · link:diagrams/seq-hierarchy-ddd.png[seq-hierarchy-ddd.png]
-
-==== 4.2.2 DDD 职责分配要点
-
-* **纯内存领域聚合根 `RoleHierarchyGraph`（信息专家）**：
-  * 定义自有纯领域值对象 `DomainRoleNode`（使用强类型 `RoleStatus` 枚举）与 `DomainHierarchyEdge`，不导入任何 `UseCase` DTO 或 JPA 实体；
-  * 静态守卫 `RoleHierarchyGraph.failFastRejectSelfLoopOnAdd(seniorId, juniorId)` 表达自环禁令；
-  * 聚合方法 `graph.addEdge(seniorId, juniorId)` 在内存邻接表上内聚完成重复边判定、可达性成环判定、图状态演进以及受影响祖先角色 ID 集合推导（`affectedAncestors`）。
-* **协调型应用服务 `DddRoleHierarchyService`**：
-  * 零 JPA/SQL 依赖，仅通过单一职责领域仓储接口 `DddRoleHierarchyRepository`（由 `JpaDddRoleConstraintAdapter` 实现）申请全局图锁、重建 `RoleHierarchyGraph` 聚合根并持久化变更；
-  * 协调跨聚合领域策略 `OperatorPrivilegeCeilingPolicy` 与 `StaticConstraintCompliancePolicy`，职责清晰且聚合根可脱离 Spring 容器做纯内存毫秒级单测。
-
-=== 4.3 范式三：满血模型（`FullPowerRoleHierarchyService` + `FullPowerRoleHierarchy`）
-
-==== 4.3.1 FullPower 协作类图与顺序图
-
-image::diagrams/class-hierarchy-fullpower.png[FullPower 满血模型角色继承与赋权协作类图,width=900]
-
-*类图文件*：link:diagrams/class-hierarchy-fullpower.svg[class-hierarchy-fullpower.svg] · link:diagrams/class-hierarchy-fullpower.png[class-hierarchy-fullpower.png]
-
-image::diagrams/seq-hierarchy-fullpower.png[FullPower 满血模型添加全局角色继承边顺序图,width=920]
-
-*顺序图文件*：link:diagrams/seq-hierarchy-fullpower.svg[seq-hierarchy-fullpower.svg] · link:diagrams/seq-hierarchy-fullpower.png[seq-hierarchy-fullpower.png]
-
-==== 4.3.2 满血模型核心机制：`transient` 窄协作者与 `reattachCollaborators`
-
-对齐邱明老师课堂 `7.6 满血模型 (FullPower)` 规范，满血模型将业务编排职责彻底推入领域对象内部：
-
-1. **超薄事务壳 `FullPowerRoleHierarchyService`**：
-   * 仅依赖 `FullPowerRoleCatalogService` 与 `MutationAuditRecorder`；
-   * `addRoleInheritance` 方法只有 4 行核心动作：零 I/O 自环快检 `->` 提取当前 `OperatorContext actor` `->` `catalog.loadLockedHierarchy(actor).addInheritanceEdge(actor, seniorId, juniorId)` `->` `auditRecorder.recordMutation(...)`。
-2. **目录服务 `FullPowerRoleCatalogService`（GRASP Creator）**：
-   * 处理尚未定位到单一实例前的集合加载与全局锁协调（`loadLockedHierarchy(actor)`、`loadRoleForUpdate(roleId)`），并在返回领域对象前确保协作者已挂载，同时承担领域值对象与公共 `UseCase` 结果的边界转换。
-3. **满血领域对象 `FullPowerRoleHierarchy` 与 `FullPowerRole`**：
-   * 实现 `Serializable`，内部协作句柄 `private transient FullPowerRoleCollaborators collaborators`（封装窄接口 `FullPowerRolePersistencePort` 与 `FullPowerComplianceGateway`）全部标记为 `transient`，彻底杜绝将 Spring Bean 或数据库连接句柄序列化进 Redis 缓存；
-   * 从数据库加载或从缓存反序列化恢复后，由适配器/目录服务调用 `reattachCollaborators(collaborators)` 重新赋予协作能力；
-   * 当前操作者 `OperatorContext actor` 一律作为显式方法参数传入 `addInheritanceEdge(actor, seniorId, juniorId)` 与 `replaceSystemUiGrants(actor, systemCode, ifMatch, uiResourceIds)`，领域对象不隐式读取任何线程局部变量（`ThreadLocal`）。
-
-== 5. 代表读链路与 `FullPower` 专属函数式响应式（WebFlux + R2DBC）详细设计
-
-=== 5.1 9 项高频只读业务 API 选型依据与双平面路由分流
-
-根据《成绩计算办法 V8》第 5、6 条“仅在满血模型采用 `Spring WebFlux` 函数式端点 + `Spring Data R2DBC` 实现高频访问 API”的要求，系统按调用频次、纯只读无副作用特征及下游 `course-project-management` 请求热点，精确选定 **9 项高频只读业务接口**（外加公开公钥端点 `GET /.well-known/jwks.json`）运行于 `fullpower` 响应式平面：
+对照《成绩计算办法 V8》“仅在满血模型采用 `Spring WebFlux` 函数式端点 + `Spring Data R2DBC` 实现高频访问 API”的要求，系统按调用频次、100% 纯只读零写库特征及课程中心联调热点，选定以下 **9 项高频只读业务接口**（及公开公钥端点 `GET /.well-known/jwks.json`）运行于 `fullpower` 响应式平面：
 
 [cols="1,3,2,4",options="header"]
 |===
 |序号 |HTTP 方法与路径 |对应需求 ID |高频业务场景与响应式选型依据
 
-|1 |`GET /auth/me` |`ID-03`、`EXT-01` |前端首屏与下游系统每次建立认证上下文必调，返回当前系统有效角色与 `UI + API` 权限并集
-|2 |`GET /auth/api-permissions` |`EXT-01` |`course-project-mgt` 教师/学生会话初始化批量拉取获准 `operationId` 列表
-|3 |`GET /auth/api-permissions/{operationId}` |`EXT-01` |下游业务系统每次受控接口拦截实时核验（原样回显 `operationId`）
-|4 |`GET /auth/permissions/{permission}` |`EXT-01` |业务前端组件级高频 UI 权限短码探测
-|5 |`GET /auth/session/active-roles` |`SES-01` |顶部角色切换栏与 `403 SESSION_ROLE_CONFLICT` 自救弹窗高频读取动态约束状态
+|1 |`GET /auth/me` |`ID-03`、`EXT-01` |前端首屏与下游系统每次建立认证上下文必调，返回目标系统有效角色与 `UI + API` 权限并集
+|2 |`GET /auth/api-permissions` |`EXT-01` |`course-project-mgt` 会话初始化批量拉取获准 `operationId` 列表
+|3 |`GET /auth/api-permissions/{operationId}` |`EXT-01` |下游业务系统受控接口实时核验（强制原样回显 `{ operationId, allowed }`）
+|4 |`GET /auth/permissions/{permission}` |`EXT-01` |业务前端高频 UI 权限短码探测
+|5 |`GET /auth/session/active-roles` |`SES-01` |顶部角色切换下拉与 `403 SESSION_ROLE_CONFLICT` 自救弹窗高频读取动态约束状态
 |6 |`GET /auth/departments` |`EXT-02` |`IdentityDepartmentPicker.vue` 组织树逐层懒加载与关键字检索
 |7 |`GET /auth/departments/{departmentId}/users` |`EXT-02` |课程组选教师/选学生高频分页与 AES 密文盲索引精确匹配
 |8 |`GET /auth/users/{userId}` |`EXT-02` |课程详情、团队与审计列表高频按 `subject` 解析用户姓名与学工号
-|9 |`POST /api/v1/authorization/evaluations` |`AUTHZ-01` |管理后台与联调工作台高频无副作用五步鉴权决策模拟（虽为 `POST` 传复杂模拟载荷，但 100% 纯只读零写库）
+|9 |`POST /api/v1/authorization/evaluations` |`AUTHZ-01` |管理后台高频无副作用五步鉴权决策模拟（虽用 `POST` 传递假设上下文载荷，但 100% 纯只读零写库）
 |===
 
-**双平面共存与透明流量分流机制**：
+开发态由 `rbac-web/src/utils/reactiveProxyRoutes.ts` 驱动 Vite 代理，容器态由 `deploy/rbac3-fullpower-nginx.conf` 按精确 `Method + Path` 将上述接口透明分流至 `rbac-reactive:8082`（响应头标记 `X-RBAC3-Plane: fullpower-reactive`）。
 
-* 开发态由 `rbac-web/src/config/reactiveProxyRoutes.ts` 驱动 Vite 开发代理，生产/容器态由 `deploy/rbac3-fullpower-nginx.conf` 按精确 `Method + Path` 将上述路由分流至 `rbac-reactive:8082`（响应附带 `X-RBAC3-Plane: fullpower-reactive`），将登录、改密、角色/约束修改、审计写入等写事务分流至 `rbac-mvc:8081`；
-* `FullPowerReactiveWebFluxR2dbcContractTest` 在启动期显式断言响应式 Spring 容器内**不存在任何阻塞 `javax.sql.DataSource` 或 `jakarta.persistence.EntityManagerFactory` Bean**，从根源杜绝阻塞连接池混入 Netty EventLoop。
+=== 7.2 响应式读平面参与类职责定义与协作类图
 
-=== 5.2 FullPower 响应式读平面类图与 MVC vs WebFlux 顺序图对比
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属包 / 构造型 |核心属性或依赖 |GRASP 职责定位
+
+|`FullPowerReactiveRouterConfig`
+|`api.reactive` / 函数式路由配置
+|`FullPowerReactiveQueryHandler`
+|**职责分离**：纯粹声明 `RouterFunction<ServerResponse>` 10 条非阻塞路由映射表，不掺杂参数解析逻辑。
+
+|`FullPowerReactiveQueryHandler`
+|`api.reactive` / 函数式处理器
+|`ReactiveHighFrequencyQueryUseCase`、`JwtTokenPort`
+|**协议编组器**：解析 `ServerRequest` 参数、调用 `CloneFactory` 转换模拟请求体，将 `Mono<T>` 包装为 `ServerResponse`（零 `.block()`、零手工 `.subscribe()`）。
+
+|`FullPowerReactiveQueryService`
+|`service.fullpower.reactive` / 响应式编排服务
+|`FullPowerReactiveSessionPort`、`FullPowerReactiveReadPort`、`AuthorizationSimulationPolicy`
+|**非阻塞流协调中心**：实现 `ReactiveHighFrequencyQueryUseCase`，从 `ReactiveSecurityContextHolder` 零 I/O 复用已认证 `FullPowerUserSession` 完成权限查询、目录流式分页与五步模拟。
+
+|`ReactiveSessionAuthzResolver`
+|`infrastructure.security` / 响应式快照解析器
+|`FullPowerReactiveReadPort`、`ScopedAuthzSnapshotCacheAdapter`、`SessionAuthorizationPolicy`
+|在 WebFlux 安全过滤阶段串联 R2DBC 令牌撤销/用户 `HMAC` 验签、Reactive Redis 快照命中与回源推导，构造挂载于安全上下文的 `FullPowerUserSession`。
+
+|`R2dbcFullPowerSnapshotAndDirectoryAdapter`
+|`infrastructure.persistence.adapter.reactive`
+|R2DBC `DatabaseClient`、`HmacRowIntegrityAdapter`、`AesGcmFieldEncryptionAdapter`、`ReactivePageAccumulator`
+|**纯响应式数据适配器**：物理隔离阻塞 `DataSource`/JPA，在 `Flux` 流上逐行验签 `HMAC`、解密 `AES-256-GCM` 并通过有界累加器完成非阻塞分页。
+
+|`AuthorizationSimulationPolicy`
+|`service.shared.policy` / `«Domain Policy»`
+|`ConstraintRuleEngine`
+|将 `AUTHZ-01` 决策模拟与路径解释建模为五阶段纯函数流水线，三套 MVC 范式与 WebFlux 平面 100% 共享同一判定核。
+|===
+
+明确上述参与类职责后，以 `FullPowerReactiveQueryService` 为中心的响应式读平面类协作图如下：
 
 image::diagrams/class-reactive-fullpower.png[FullPower WebFlux + R2DBC 响应式高频读平面类图,width=900]
 
-*类图文件*：link:diagrams/class-reactive-fullpower.svg[class-reactive-fullpower.svg] · link:diagrams/class-reactive-fullpower.png[class-reactive-fullpower.png]
+*矢量图源与高清文件*：link:diagrams/class-reactive-fullpower.svg[class-reactive-fullpower.svg] · link:diagrams/class-reactive-fullpower.png[class-reactive-fullpower.png]
 
-image::diagrams/seq-reactive-vs-mvc.png[FullPower WebFlux+R2DBC 与 MVC+JPA 高频 API 权限校验顺序图对比,width=940]
+=== 7.3 子模块输入与输出项目清单
 
-*顺序图文件*：link:diagrams/seq-reactive-vs-mvc.svg[seq-reactive-vs-mvc.svg] · link:diagrams/seq-reactive-vs-mvc.png[seq-reactive-vs-mvc.png]
+[cols="2,3,3,2",options="header"]
+|===
+|子模块 |输入项目与前置约束 |正常输出项目 |异常错误码（`BusinessErrorCode`）
 
-=== 5.3 关键函数式与响应式流水线设计要点
+|**M6.1 入口守门与会话快照解析**
+|`Authorization: Bearer <RS256 JWT>` + 请求 `(method, path)`
+|放行已获准请求并将不可变会话快照（或 `FullPowerUserSession`）注入请求安全上下文
+|`UNAUTHORIZED`（`401` 缺令牌/签名失效/`jti` 已撤销/`tv` 过期）、`SESSION_ROLE_CONFLICT`（`403`）、`FORBIDDEN`（`403`）、`DATA_INTEGRITY_UNAVAILABLE`（`503`）
 
-1. **函数式路由与处理器物理分离（`FullPowerReactiveRouterConfig` + `FullPowerReactiveQueryHandler`）**：
-   * `FullPowerReactiveRouterConfig` 仅声明 `RouterFunction<ServerResponse>` URL 映射表；
-   * `FullPowerReactiveQueryHandler` 专职解析查询参数、调用 `CloneFactory` 转换请求体并把 `ReactiveHighFrequencyQueryUseCase` 返回的 `Mono<T>` 封装为 `ServerResponse`，全程零 `.block()`、零手工 `.subscribe()`。
-2. **同请求认证期满血会话零重复回源复用**：
-   * `ReactiveFullPowerSecurityConfig` 在安全过滤阶段调用 `ReactiveSessionAuthzResolver#authenticateReactive`，一次性完成令牌撤销校验、`sys_user` 行级 `HMAC` R2DBC 验签与作用域 Redis 快照解析，并将构造好的 `FullPowerUserSession` 挂载到 `AuthenticatedReactivePrincipal`（存入 `ReactiveSecurityContextHolder`）；
-   * 下游 `FullPowerReactiveQueryService#loadCurrentSessionReactive()` 直接从当前 `ReactiveSecurityContextHolder` 提取该不可变 `FullPowerUserSession` 执行 `isApiOperationAllowed`、`mergedEffectivePermissions` 等 O(1) 纯内存判定，**同一 HTTP 请求绝不二次查询 R2DBC 或 Redis**。
-3. **基于 `Flux` 有界流式累加器（`ReactivePageAccumulator`）的非阻塞分页与逐行解密验签**：
-   * 在 `R2dbcFullPowerSnapshotAndDirectoryAdapter` 中查询部门目录与部门成员时，不采用全表 `collectList()` 后在内存切片的做法，而是使用 `DatabaseClient` 返回的 `Flux` 流经逐行 `HMAC` 验签 / `AES-256-GCM` 解密过滤后，通过不可变 `ReactivePageAccumulator<T>` 执行 `reduce` 流式计数与当前页窗口 `[offset, offset + pageSize)` 有界收集，兼顾密文精确过滤与恒定低内存开销。
-4. **`AUTHZ-01` 五阶段无副作用纯函数模拟流水线（`AuthorizationSimulationPolicy` & `FullPowerSimulatedSubject`）**：
-   * 将模拟鉴权严格建模为 `SimulationRawData -> SimulationTargetResolution -> SubjectRoleResolution -> DynamicConstraintEvaluation -> EffectivePermissionDerivation -> DecisionProjection` 五阶段纯函数转换，复用与真实会话完全一致的 `ConstraintRuleEngine` 与 `RbacDerivationAlgorithms`，确保三套范式与 WebFlux 平面的模拟结论和真实网关拦截结论 100% 一致。
+|**M6.2 函数式响应式高频查询**
+|上述 9 项高频只读接口路径参数、分页参数 `(page, size, keyword, parentId)` 或模拟载荷
+|与 MVC 平面字节级一致的 JSON 响应 + `X-RBAC3-Plane: fullpower-reactive`
+|与 MVC 平面完全一致的扁平或信封错误响应
 
-== 6. 课程项目管理系统（`course-project-management`）集成与幂等审计详细设计
+|**M6.3 五步鉴权模拟与路径解释**
+|`(userId, systemCode, targetType=UI/API, targetCode, hypotheticalActiveRoleIds?)`
+|`evaluatePermission` 返回 `{ allowed, denyReasonCode }`；`explainPermission` 返回五步推导全路径、动态约束违规与祖先停用链明细
+|`NOT_FOUND`（模拟用户或系统不存在）、`VALIDATION_ERROR`（假设角色非用户已指派启用直接角色）
+|===
 
-=== 6.1 课程系统集成与集中幂等审计顺序图
+=== 7.4 核心处理流程（伪代码）
+
+[source,text]
+----
+FUNCTION authenticateAndHandleReactive(serverWebExchange, handlerFn):
+    claims <- jwtTokenPort.verifyRs256ByKid(bearerToken(serverWebExchange))
+    RETURN verifyNotRevokedAndLoadVerifiedUserR2dbc(claims.jti, claims.sub, claims.tv)
+        .flatMap(user -> loadActiveSessionHeaderR2dbc(claims.sid, claims.aud, user.id))
+        .flatMap(header ->
+            scopedKey <- buildScopedKey(header.systemCode, header.sid, user.tv, header.sv, header.sgv, header.rcDigest)
+            RETURN reactiveCache.get(scopedKey)
+                .switchIfEmpty(
+                    loadAuthoritativeInputsWith3TableHmacCheckR2dbc(header)
+                        .map(inputs -> sessionAuthzPolicy.deriveSessionSnapshot(inputs))
+                        .flatMap(snap -> reactiveCache.put(scopedKey, snap).thenReturn(snap))
+                )
+        )
+        .flatMap(snapshot ->
+            ASSERT NOT (snapshot.conflict AND NOT isSelfServiceRecoveryRoute(path)) ELSE THROW SESSION_ROLE_CONFLICT
+            ASSERT routeAllowedByDefaultDenyPolicy(path, snapshot.effectiveApiOperationIds) ELSE THROW FORBIDDEN
+            fullPowerSession <- FullPowerUserSession.fromSnapshot(snapshot)
+            // 将已认证满血会话写入 Reactor Context，下游 Handler/Service 同请求 O(1) 纯内存读取，零二次 I/O！
+            RETURN handlerFn(serverWebExchange).contextWrite(withAuthenticatedSession(fullPowerSession))
+        )
+----
+
+=== 7.5 响应式顺序图设图目的与排列逻辑说明
+
+**为什么需要这张响应式顺序图，以及它与前文 `M4` 顺序图的排列关系是什么？**
+
+1. **设图目的**：在 `M4` 用三张顺序图阐明**写事务**的三范式职责分配后，读者需要进一步看清 `fullpower` 独有的 **WebFlux + R2DBC 非阻塞读平面**如何在完全不引入阻塞 JDBC 的前提下串联安全过滤、作用域 Redis 缓存、R2DBC 三表 `HMAC` 回源验签以及同请求会话零二次回源复用。
+2. **排列逻辑**：本图紧承 `M4` 写链路之后，按一条高频请求 `GET /auth/api-permissions/{operationId}` 在 Netty EventLoop 中的真实时间轴从左至右排列参与者（`caller -> ReactiveSecurityWebFilter -> ReactiveSessionAuthzResolver -> ScopedAuthzSnapshotCache -> R2dbcFullPowerAdapter -> FullPowerReactiveQueryHandler -> FullPowerReactiveQueryService`），并用 `opt [optSnap.isEmpty()]` 组合片段清晰区分**缓存命中快速路径（零角色权限 SQL）**与**缓存未命中 R2DBC 回源验签路径**。
+
+image::diagrams/seq-reactive-vs-mvc.png[FullPower WebFlux+R2DBC 高频 API 权限校验非阻塞响应式顺序图,width=940]
+
+*矢量图源与高清文件*：link:diagrams/seq-reactive-vs-mvc.svg[seq-reactive-vs-mvc.svg] · link:diagrams/seq-reactive-vs-mvc.png[seq-reactive-vs-mvc.png]
+
+=== 7.6 性能、并发锁与容错设计
+
+* **零阻塞容器门禁**：`FullPowerReactiveWebFluxR2dbcContractTest` 启动期强制断言响应式容器不存在 `javax.sql.DataSource` 与 `jakarta.persistence.EntityManagerFactory`，所有数据库查询经 `DatabaseClient` 返回 `Flux`，目录检索使用不可变 `ReactivePageAccumulator` 有界窗口折叠，杜绝全表 `collectList()` 内存尖峰。
+* **缓存故障平滑降级**：`ScopedAuthzSnapshotCacheAdapter` 对 Redis 超时或断连异常做非致命捕获并自动退化为 R2DBC/JPA 权威关系库回源，保证缓存层故障绝不中断鉴权服务。
+
+== 8. `M7` 集中审计、运行日志与外部集成模块详细设计
+
+=== 8.1 参与类职责定义
+
+[cols="2,2,2,4",options="header"]
+|===
+|类名 |所属包 / 构造型 |核心属性或依赖 |GRASP 职责定位
+
+|`CourseIntegrationProxyFilter`
+|`infrastructure.integration` / 同源网关过滤器
+|80 条 `course-integration-routes.tsv` 路由匹配树、`SessionAuthzSnapshotPort`、JDK `HttpClient`
+|**间接与边缘守门**：拦截发往 `/api/*`（非 `/api/v1/*`）的课程业务请求，前置校验 `course-project-management` 会话 `operationId`，强制剥离客户端伪造的 `X-Audit-Service-Key` 后转发至课程后端。
+
+|`ExternalAuthAndDirectoryController`
+|`api.auth` / `«Controller»`
+|`ExternalDirectoryUseCase`、`AuditLogPort`
+|对外提供启用部门树分页、解密师生选人目录、内网 `X-Audit-Service-Key` 核验接口及 `POST/GET /auth/audit-logs` 集中幂等审计接口。
+
+|`SystemAndAuditLogController`
+|`api.log` / `«Controller»`
+|`AuditLogPort`、`OperationalLogPort`
+|面向权限中心管理台 `/audit` 与 `/system-logs` 提供 `AdminEnvelope` 包装的业务审计与 MongoDB 系统/安全日志多维分页检索。
+
+|`TransactionalAuditPersistenceSupport`
+|`infrastructure.persistence.adapter.shared`
+|`AuditLogJpaRepository`、`FieldEncryptionPort`、`OperationalLogPort`
+|**信息专家**：实现按 `requestId` 载荷摘要比对的幂等审计写入（`201` 首写 / `200` 同载荷幂等重放 / `409` 异载荷冲突拒绝）、操作者姓名 `AES-256-GCM` 加密落库及 `afterCommit` MongoDB 视图投递。
+
+|`MongoOperationalLogAdapter` & `MongoLayerLoggingAspect`
+|`infrastructure.log` & `infrastructure.aop`
+|`MongoTemplate` / `ReactiveMongoTemplate`、敏感字段白名单脱敏器
+|管理 `rbac_operation_logs`（30d TTL）、`rbac_security_logs`（180d TTL）与 `rbac_audit_log_views` 三个集合，自动擦除口令、令牌与密钥字段。
+|===
+
+=== 8.2 子模块输入与输出项目清单
+
+[cols="2,3,3,2",options="header"]
+|===
+|子模块 |输入项目与前置约束 |正常输出项目 |异常错误码（`BusinessErrorCode`）
+
+|**M7.1 外部权限回显与组织目录**
+|`GET /auth/api-permissions/{operationId}`；目录查询 `(parentId, keyword, page, size)`（需持有 `UL` 权限）
+|原样回显 `{ "operationId": "...", "allowed": true/false }`；启用部门树与解密后的活动用户分页列表
+|`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`
+
+|**M7.2 课程同源前置鉴权代理**
+|发往 `/api/*`（排除 `/api/v1/*` 与 `POST /api/login`）的任意课程 HTTP 请求 + Bearer JWT
+|透传上游 `course-project-mgt` 状态码、响应体及 `X-Request-ID`、`X-Audit-State`、`Content-Disposition`
+|未登记或无对应课程 `operationId` 返回顶层扁平 `403 { "code": "FORBIDDEN", "message": "..." }`
+
+|**M7.3 幂等审计与 MongoDB 日志中心**
+|写审计 `(requestId, type, target, summary, termId?, courseId?, classId?, before?, after?)`；查审计/系统日志多维过滤条件
+|写审计首次返回 `201 Created`、相同载荷重复提交返回 `200 OK`；查询返回解密操作者姓名（附 `actor.deleted`）的分页结果
+|`CONFLICT`（`409` 相同 `requestId` 但载荷摘要不一致）、`UNAUTHORIZED`（内网写审计缺失合法凭证或 `X-Audit-Service-Key`）
+|===
+
+=== 8.3 核心处理流程（伪代码）
+
+[source,text]
+----
+FUNCTION proxyCourseBusinessRequest(httpRequest):
+    route <- matchCourseRoute80(httpRequest.method, httpRequest.path)   // 精确路径段优先于 {param} 段
+    IF route IS NULL OR route IS 'POST /api/login' THEN RETURN 403 FORBIDDEN
+    snapshot <- verifyJwtAndLoadSessionSnapshot(httpRequest.bearerToken, system='course-project-management')
+    IF snapshot.conflict THEN RETURN 403 SESSION_ROLE_CONFLICT
+    IF route.operationId NOT IN snapshot.effectiveApiOperationIds THEN RETURN 403 FORBIDDEN
+
+    sanitizedHeaders <- copyAllowedHeaders(httpRequest) WITHOUT 'X-Audit-Service-Key'
+    RETURN forwardToCourseUpstream(app.course.upstream, httpRequest.method, stripApiPrefix(path), sanitizedHeaders)
+
+FUNCTION writeExternalAuditIdempotent(auditCmd, authHeader, serviceKeyHeader):
+    actor <- resolveVerifiedActorFromJwtOrConstantTimeServiceKey(authHeader, serviceKeyHeader)
+    payloadDigest <- sha256CanonicalJson(auditCmd)
+    existing <- auditRepo.findByRequestId(auditCmd.requestId)
+    IF existing IS PRESENT THEN
+        IF existing.payloadDigest == payloadDigest THEN RETURN 200 OK (existing)
+        ELSE THROW 409 CONFLICT("requestId 已被不同审计载荷占用")
+
+    encryptedActorName <- fieldEncryption.encrypt(actor.name, aad="sys_audit_log:" + auditCmd.requestId)
+    saved <- auditRepo.save(AuditLogEntity(auditCmd, encryptedActorName, payloadDigest, extractCourseScopeIds(auditCmd)))
+    AFTER_COMMIT -> mongoOperationalLog.projectAuditViewAsync(saved)
+    RETURN 201 Created (saved)
+----
+
+=== 8.4 跨系统集成顺序图设图目的与排列逻辑说明
+
+**为什么在文档收官处设置这张跨系统顺序图，以及其内部交互按什么顺序展开？**
+
+1. **设图目的**：前文各图均聚焦 `rbac-center` 进程内部的架构协作；而第三阶段工程落地的终极检验标准是**在不侵入修改 `course-project-management` 核心业务代码的前提下，打通“统一认证 `->` 同源网关前置鉴权 `->` 下游二次权限核验 `->` 跨系统幂等业务审计”的完整信任链**。本图专门用于揭示跨服务边界的令牌传递、伪造特权头剥离与双存储审计一致性。
+2. **排列逻辑**：按一次真实教师创建课程请求的时间因果顺序分三段自上而下展开：① 调用者先向 `ExternalAuthAndDirectoryController` 登录获取 `course-project-management` 作用域最小化令牌；② 调用者携带令牌访问同源网关 `CourseIntegrationProxyFilter`（故意附带伪造 `X-Audit-Service-Key` 验证网关剥离防护），通过 `alt` 分支对比获准转发与 `403` 前置拦截两条路径；③ 课程后端处理业务期间回调 `/auth/api-permissions/createCourse` 核验回显，并在落库后调用 `POST /auth/audit-logs` 完成 `requestId` 查重加密写 MySQL 与 `afterCommit` 异步投影 MongoDB。
 
 image::diagrams/seq-course-integration-audit.png[课程项目管理系统与 RBAC3 权限中心集成鉴权与幂等审计顺序图,width=940]
 
-*顺序图文件*：link:diagrams/seq-course-integration-audit.svg[seq-course-integration-audit.svg] · link:diagrams/seq-course-integration-audit.png[seq-course-integration-audit.png]
+*矢量图源与高清文件*：link:diagrams/seq-course-integration-audit.svg[seq-course-integration-audit.svg] · link:diagrams/seq-course-integration-audit.png[seq-course-integration-audit.png]
 
-=== 6.2 五大集成触点实现细节
+=== 8.5 性能、并发锁与容错设计
 
-1. **同源课程网关前置鉴权代理（`CourseIntegrationProxyFilter`）**：
-   * 启动时从 `classpath:course-integration-routes.tsv` 加载固定的 80 条课程受控路由模板（精确段优先于 `{param}` 占位符段匹配，显式排除 `POST /api/login` 防绕过中心认证）；
-   * 对发往 `/api/*`（非 `/api/v1/*`）的请求完成 RS256 JWT 验签与当前会话 `course-project-management` 有效 `operationId` 核验；未获授权直接返回顶层 `{ code: "FORBIDDEN", message: "..." }`；
-   * 获准请求在转发至 `app.course.upstream` 前强制剥离任何客户端传入的 `X-Audit-Service-Key` 等特权头，并透传 `Authorization`、`X-Request-ID` 及上游返回的 `X-Audit-State`、`Content-Disposition`。
-2. **外部统一身份、权限回显与组织选人（`ExternalAuthAndDirectoryController`）**：
-   * `POST /auth/login` 支持 `systems: ["course-project-management"]` 数组格式，签发仅含身份与版本声明的最小化 RS256 JWT；
-   * `GET /auth/me` 返回 `course-project-management` 作用域下的有效角色短码（如 `teacher`、`student`、`admin`）及有效 UI 短码与推导 `operationId` 的并集；
-   * `GET /auth/api-permissions/{operationId}` 严格返回 `{ "operationId": "<原样回显>", "allowed": true|false }`，满足上游 `HttpExchangeUnifiedIdentityGateway` 的反篡改断言；
-   * `GET /auth/departments`、`GET /auth/departments/{id}/users`、`GET /auth/users/{subject}` 面向具备 `UL` 权限的会话返回解密后的启用部门与在职师生目录，并通过 `Spring Cache` / Reactive Redis 加速。
-3. **内网可信服务间用户与权限目录接口**：
-   * `GET /identity/users/{userId}` 与 `GET /integration/authorities` 强制校验请求头 `X-Audit-Service-Key` 与配置的 `app.integration.audit-service-key` 常量时间相等，缺失或不匹配一律拒绝（`401`/`403`），公网 Nginx 边缘同步阻断外部直连。
-4. **按 `requestId` 幂等的集中业务审计写入与多维检索（`AuditLogPort` + `TransactionalAuditPersistenceSupport`）**：
-   * `POST /auth/audit-logs`：校验 `requestId` 与 `type` 非空，计算请求载荷规范化 SHA-256 摘要；若 `sys_audit_log` 已存在相同 `requestId`：载荷摘要一致则幂等重放原记录并返回 `200 OK`，载荷不一致则返回 `409 CONFLICT`；首次写入时自动从当前认证令牌或服务调用上下文提取操作者快照（姓名经 `AES-256-GCM` 加密），自动从 `objectType`/`objectId`/`before`/`after` 提取 `termId`、`courseId`、`classId` 索引列，落库返回 `201 Created`，并在 `afterCommit` 异步投递至 MongoDB `rbac_audit_log_views`；
-   * `GET /auth/audit-logs`：支持按 `actor`、`actorId`、`target`、`type`、`termId`、`courseId`、`classId`、`from`、`to` 组合过滤分页，实时解密操作者姓名快照并关联 `sys_user` 填充 `actor.deleted` 布尔标志，与 `IdentityAuditLogPageResponse` 字节级对齐。
+* **唯一键兜底防并发重放竞态**：`sys_audit_log.request_id` 建有数据库级 `UNIQUE` 索引；高并发下若两笔相同 `requestId` 请求同时通过前置查重，后提交者触发唯一键冲突后自动回读已落库记录比对 `payloadDigest`，确保幂等语义无死角。
+* **主库权威与日志库故障隔离**：权威审计事实落入关系库 ACID 事务，MongoDB 投影与分层运行日志均置于事务提交后或最外层异常捕获块中，即使 MongoDB 短暂抖动也绝不拖垮核心认证与授权事务。
 
-== 7. 生命周期状态机、四层 AOP 顺序与增量缓存详细设计
+== 9. 核心领域对象生命周期状态机核对
 
-=== 7.1 代码锚定生命周期状态机图
+为确保 `M1`～`M7` 全部状态流转与真实编译枚举（`AccountStatus`、`SessionStatus`、`RoleStatus`、`ConstraintTargetStatus`）严格一致、不虚构伪状态或伪终态，全系统四类核心有状态对象的代码锚定 UML 状态机汇总如下：
 
 image::diagrams/state-machines-rbac3.png[RBAC3 核心领域对象生命周期状态机图,width=920]
 
 *矢量图源与高清文件*：link:diagrams/state-machines-rbac3.svg[state-machines-rbac3.svg] · link:diagrams/state-machines-rbac3.png[state-machines-rbac3.png]
 
-各状态常量严格取自真实编译枚举与字段：
-
-* 用户账号 `AccountStatus`（`ACTIVE`、`DISABLED`、`SUSPENDED`、`DELETED`，辅以 `lockedUntil` 锁定截止时间戳）：`ACTIVE <-> DISABLED`（及挂起态 `SUSPENDED`）在满足最后有效超管守卫下可逆切换；连续 5 次密码错误在 `ACTIVE` 上设置 15 分钟 `lockedUntil` 临时锁定期；逻辑删除进入终态 `DELETED`（清空直接角色并保留脱敏行供历史审计关联）。
-* 全局角色 `RoleStatus`（`ENABLED`、`DISABLED`）：可逆启停，停用即截断经过该节点的继承传导路径；仅在 `DISABLED` 且无外部引用时可物理删除。
-* 约束规则状态（`ENABLED`、`DISABLED` + 停用态物理删除）：可逆启停（重开静态规则需通过存量合规守卫），仅在 `DISABLED` 状态下允许执行 `deleteDisabledRule` 终结生命周期并释放同系统规则 `code`。
-* 登录会话 `SessionStatus`（`ACTIVE`、`REVOKED`，辅以 `expiresAt` 过期时间与查询期动态冲突判定）：`ACTIVE` 下可通过 `replaceSessionActiveRoles` 在线切换直接激活角色解除动态约束冲突；主动登出、本人改密、账号停用/删除或跨部门调动迁移至不可逆终态 `REVOKED`。
-
-=== 7.2 显式四层 AOP 代理链与作用域版本化缓存键公式
-
-1. **四层 AOP 切面严格嵌套顺序**：
-   * `@Order(1)` `MongoLayerLoggingAspect`：包裹在数据库事务最外层，绑定 MDC `traceId`（同步输出到 Logback `[traceId=...]` 与响应头 `X-Trace-Id`），无论内层业务事务提交或异常回滚，均对入参脱敏后将分层耗时写入 MongoDB `rbac_operation_logs`；
-   * `order = 10` Spring `@EnableTransactionManagement`：开启与提交本地关系库 ACID 事务；
-   * `@Order(20)` `GrantMutationAspect`：在当前事务内读取业务服务通过 `MutationAuditRecorder` 显式登记的目标标识与前后快照，调用 `TransactionalAuditPersistenceSupport` 同事务写入 `sys_audit_log`（审计写失败则业务变更一并回滚）；
-   * `@Order(25)` `OperableSuperAdminAspect`：最贴近业务方法体，仅拦截显式标注 `@PreserveOperableSuperAdmin` 的缩权方法（如删继承边、缩减角色 UI 授权、停用角色/用户），在业务写操作执行完毕但 `GrantMutationAspect` 写入成功审计前，调用 `OperableSuperAdminPolicy` 核验全库至少仍保留 1 名可正常登录履职的 `SUPER_ADMIN`，违背则立即抛 `409 LAST_SUPER_ADMIN_PROTECTED` 回滚整笔事务。
-2. **作用域会话快照缓存键公式（`AuthzSnapshotCachePort#buildScopedKey`）**：
-   * 缓存键格式：`rbac:authz:v2:{systemCode}:{sessionId}:tv{tokenVersion}:sv{sessionVersion}:sgv{systemGrantVersion}:rc{activeClosureDigest}`；
-   * 其中 `activeClosureDigest` 由该会话当前激活直接角色的 `(roleId, closure_version)` 排序拼接生成。当管理员修改角色 `R1` 的系统 UI 授权或向 `R1` 下方增删继承边时，`RbacSnapshotPersistenceLoader#bumpAffectedRoleClosureVersions` 仅沿反向继承图找出 `R1` 及其全部祖先角色推进 `closure_version`，所有未激活该祖先链的在线会话缓存键摘要保持不变，实现**零全局锁阻塞、零无关会话缓存雪崩**。
+* **用户账号 `AccountStatus`（归属 `M2/M3`）**：`ACTIVE`、`DISABLED`、`SUSPENDED` 在满足最后有效超管底线下可逆迁移；连续 5 次密码错误在 `ACTIVE` 内设置 15 分钟 `lockedUntil`；逻辑删除进入不可逆终态 `DELETED`（清空直接角色并保留脱敏行供 `sys_audit_log` 历史关联）。
+* **目标系统会话 `SessionStatus`（归属 `M3/M6`）**：`ACTIVE` 状态下支持 `replaceSessionActiveRoles` 自迁移切换激活直接角色并推进 `session_version`；单系统登出、本人改密或跨部门调动迁移至终态 `REVOKED`。
+* **全局角色 `RoleStatus`（归属 `M4`）**：`ENABLED <-> DISABLED` 可逆切换（停用即实时截断经过该节点的继承路径并推进祖先 `closure_version`）；仅在 `DISABLED` 且零外部引用时可物理删除进入终态。
+* **RBAC2 约束规则 `ConstraintTargetStatus`（归属 `M5`）**：`ENABLED <-> DISABLED` 可逆切换（启用静态规则须通过存量数据合规守卫）；仅在 `DISABLED` 状态下可执行 `deleteDisabledRule` 物理删除释放规则编码。

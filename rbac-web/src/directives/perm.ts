@@ -1,44 +1,47 @@
 import type { Directive, DirectiveBinding } from 'vue'
-import { enabledResources } from '@/router/routes'
 import { useAuthStore } from '@/stores/auth'
 
 /**
- * v-perm="'rbac:user:delete'"：没有该权限时禁用按钮并提示缺少的中文菜单/按钮权限名称；
- * v-perm.hide：没有权限时隐藏。
- * 默认禁用而不是隐藏：按钮直接消失时，用户分不清是功能不存在还是自己没权限（docs/requirements.adoc）。
- * 这只是体验：目标对象是否在管理范围内，以后端的 403 为准。
+ * v-perm="'ROLE_GRANT_SAVE'"：
+ * - 默认保留写操作按钮并置为禁用态，同时在宿主与按钮上写入悬停/无障碍可读的中文缺少权限原因；
+ * - v-perm.hide：无权限时隐藏元素。
  */
-function resolveLabel(code: string, auth: ReturnType<typeof useAuthStore>): string {
-  const matched = enabledResources(auth.menus).find(
-    item => item.permissionCode === code || item.code === code,
-  )
-  return matched?.name ?? code
-}
-
 function apply(el: HTMLElement, binding: DirectiveBinding<string>) {
   const auth = useAuthStore()
-  const allowed = auth.has(binding.value) || auth.canAct(binding.value)
+  const code = binding.value
+  const allowed = auth.has(code)
   if (binding.modifiers.hide) {
     el.style.display = allowed ? '' : 'none'
     return
   }
+
   const target = (el.tagName === 'BUTTON' ? el : el.querySelector('button')) as HTMLButtonElement | null
   if (allowed) {
-    // 只撤销本指令自己加的禁用，不覆盖按钮原本的 :disabled
     if (el.classList.contains('perm-denied')) {
       el.removeAttribute('title')
+      el.removeAttribute('data-perm-reason')
+      el.removeAttribute('aria-label')
       el.classList.remove('perm-denied')
       if (target) {
         target.disabled = false
+        target.removeAttribute('aria-disabled')
+        target.removeAttribute('title')
         target.classList.remove('is-disabled')
       }
     }
   } else {
-    el.setAttribute('title', `缺少「${resolveLabel(binding.value, auth)}」操作权限`)
+    const reason = auth.permDisabledReason(code) ?? `缺少「${auth.permLabel(code)}」操作权限`
+    el.setAttribute('title', reason)
+    el.setAttribute('data-perm-reason', reason)
     el.classList.add('perm-denied')
     if (target) {
       target.disabled = true
+      target.setAttribute('aria-disabled', 'true')
+      target.setAttribute('title', reason)
       target.classList.add('is-disabled')
+    } else if (!el.hasAttribute('tabindex')) {
+      el.setAttribute('tabindex', '0')
+      el.setAttribute('aria-label', reason)
     }
   }
 }

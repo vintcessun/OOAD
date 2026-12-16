@@ -86,7 +86,8 @@ public class MongoLayerLoggingAspect {
      */
     @Around("within(com.xmu.rbac3.service.structured..*) "
             + "|| within(com.xmu.rbac3.service.ddd.application..*) "
-            + "|| within(com.xmu.rbac3.service.fullpower.application..*)")
+            + "|| within(com.xmu.rbac3.service.fullpower.application..*) "
+            + "|| within(com.xmu.rbac3.service.governance..*)")
     public Object logServiceLayer(ProceedingJoinPoint pjp) throws Throwable {
         return traceSpan(pjp, "SERVICE");
     }

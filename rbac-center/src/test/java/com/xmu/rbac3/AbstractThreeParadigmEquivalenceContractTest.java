@@ -774,6 +774,114 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
                 .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
+    @Test
+    @Order(9)
+    void adminGovernance_sessionProfile_unifiedResourceCatalog_manifestPreview_deptUsers_andBrokenPathProvenance() throws Exception {
+        String adminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String deanToken = loginForToken("T1001", "Rbac3@2026", null, "rbac-center");
+
+        // 1. 会话档案快照：T1001 直接激活 COLLEGE_DEAN，继承只读角色包含 COURSE_AUDITOR / COURSE_LEADER / teacher，且只读无写按钮权限
+        mockMvc.perform(get("/api/v1/session/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + deanToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("T1001"))
+                .andExpect(jsonPath("$.data.name").value("张院长"))
+                .andExpect(jsonPath("$.data.activatableRoles.length()").value(1))
+                .andExpect(jsonPath("$.data.inheritedRoles.length()").value(3));
+
+        // T1001 尝试调用写接口（新建角色）-> 路由守门按默认拒绝阻断返回 403
+        mockMvc.perform(post("/api/v1/roles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + deanToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"UNAUTHORIZED_ROLE\",\"name\":\"越权角色\"}"))
+                .andExpect(status().isForbidden());
+
+        // 2. 系统列表与课程系统统一权限目录 + 启用态 PROTECTED 接口缺少绑定拦截
+        mockMvc.perform(get("/api/v1/systems")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+
+        mockMvc.perform(get("/api/v1/systems/course-project-management/resource-catalog")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.uiNodes").isArray())
+                .andExpect(jsonPath("$.data.apiOperations").isArray());
+
+        mockMvc.perform(post("/api/v1/systems/course-project-management/api-operations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"operationId\":\"orphanOp\",\"method\":\"POST\",\"pathTemplate\":\"/api/orphan\",\"accessPolicy\":\"PROTECTED\",\"boundUiResourceIds\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_ARGUMENT"));
+
+        // 3. 清单导入预览：检测错误条目且零写库副作用
+        mockMvc.perform(post("/api/v1/systems/course-project-management/manifest/preview")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"uiResources\":[{\"code\":\"BAD_NODE\",\"parentCode\":\"NOT_EXIST\",\"type\":\"MENU\",\"labelZh\":\"坏节点\"}],\"apiOperations\":[]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.valid").value(false))
+                .andExpect(jsonPath("$.data.issues.length()").value(1));
+
+        // 4. 部门树、用户检索与新建/角色指派/多路径有效权限 + 中间角色停用断路溯源
+        mockMvc.perform(get("/api/v1/departments/tree")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].code").value("XMU"));
+
+        mockMvc.perform(get("/api/v1/users")
+                        .param("keyword", "张院长")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].maskedPhone").value("139****5678"));
+
+        Long deanRoleId = jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE code = 'COLLEGE_DEAN'", Long.class);
+        Long leaderRoleId = jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE code = 'COURSE_LEADER'", Long.class);
+        Long leaderVer = jdbcTemplate.queryForObject("SELECT version FROM sys_role WHERE id = ?", Long.class, leaderRoleId);
+
+        // 临时停用中间支路角色 COURSE_LEADER，验证 COLLEGE_DEAN 对下级 MCO 节点同时呈现 1 条有效路径与 1 条已断开路径！
+        mockMvc.perform(put("/api/v1/roles/" + leaderRoleId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"DISABLED\",\"version\":" + leaderVer + "}"))
+                .andExpect(status().isOk());
+        try {
+            MvcResult provRes = mockMvc.perform(get("/api/v1/roles/" + deanRoleId + "/provenance/course-project-management")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode nodes = objectMapper.readTree(provRes.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                    .path("data").path("nodes");
+            boolean verifiedSplitPaths = false;
+            for (JsonNode n : nodes) {
+                if ("MCO".equals(n.path("code").asText())) {
+                    int activeCnt = 0;
+                    int brokenCnt = 0;
+                    for (JsonNode p : n.path("paths")) {
+                        if (p.path("effective").asBoolean()) {
+                            activeCnt++;
+                        } else {
+                            brokenCnt++;
+                        }
+                    }
+                    assertThat(activeCnt).isEqualTo(1);
+                    assertThat(brokenCnt).isEqualTo(1);
+                    verifiedSplitPaths = true;
+                }
+            }
+            assertThat(verifiedSplitPaths).isTrue();
+        } finally {
+            Long disabledLeaderVer = jdbcTemplate.queryForObject("SELECT version FROM sys_role WHERE id = ?", Long.class, leaderRoleId);
+            mockMvc.perform(put("/api/v1/roles/" + leaderRoleId + "/status")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\":\"ENABLED\",\"version\":" + disabledLeaderVer + "}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
     protected String loginForToken(
             String username,
             String password,
