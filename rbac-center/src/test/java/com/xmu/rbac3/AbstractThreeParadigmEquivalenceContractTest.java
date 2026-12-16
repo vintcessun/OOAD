@@ -130,23 +130,106 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
         assertThat(String.valueOf(rawRow.get("integrity_mac"))).hasSize(64);
 
         String cpmToken = loginForToken("T1001", "Rbac3@2026", List.of("course-project-management"), null);
+        String adminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
 
-        // 2. 启用部门树查询 + 停用叶部门返回 404
-        mockMvc.perform(get("/auth/departments")
+        // 清空既有部门与成员分页缓存键，实跑验证三套范式（structured / ddd / fullpower）连续两次查同页数据时的 Redis 键、正数 TTL 与第二次省去底层持久化查询日志
+        for (String pattern : List.of("rbac:dept-page*", "rbac:dept-users*")) {
+            Set<String> oldKeys = stringRedisTemplate.keys(pattern);
+            if (oldKeys != null && !oldKeys.isEmpty()) {
+                stringRedisTemplate.delete(oldKeys);
+            }
+        }
+
+        // 2. 启用部门树连续两次同页查询：核验 Redis 缓存键、正数 TTL 与三层（API / SERVICE / PERSISTENCE）同 traceId 串联日志
+        MvcResult deptFirst = mockMvc.perform(get("/auth/departments")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmToken))
                 .andExpect(status().isOk())
+                .andExpect(header().exists("X-Trace-Id"))
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].code").value("XMU"))
-                .andExpect(jsonPath("$.items[0].hasChildren").value(true));
+                .andExpect(jsonPath("$.items[0].hasChildren").value(true))
+                .andReturn();
+        String traceFirst = deptFirst.getResponse().getHeader("X-Trace-Id");
+        assertThat(traceFirst).isNotBlank();
+
+        Set<String> deptPageKeys = stringRedisTemplate.keys("rbac:dept-page*");
+        assertThat(deptPageKeys).isNotNull().isNotEmpty();
+        Long deptTtlSeconds = stringRedisTemplate.getExpire(deptPageKeys.iterator().next());
+        assertThat(deptTtlSeconds).isNotNull().isPositive();
+
+        MvcResult deptSecond = mockMvc.perform(get("/auth/departments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmToken))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("X-Trace-Id"))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].code").value("XMU"))
+                .andReturn();
+        String traceSecond = deptSecond.getResponse().getHeader("X-Trace-Id");
+        assertThat(traceSecond).isNotBlank().isNotEqualTo(traceFirst);
+
+        String logsFirst = mockMvc.perform(get("/api/v1/system-logs")
+                        .param("logCategory", "OPERATION")
+                        .param("traceId", traceFirst)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        assertThat(logsFirst)
+                .contains(expectedStrategyName())
+                .contains("\"spanLayer\":\"API\"")
+                .contains("\"spanLayer\":\"SERVICE\"")
+                .contains("\"spanLayer\":\"PERSISTENCE\"");
+        if (!"structured".equals(expectedStrategyName())) {
+            String logsSecond = mockMvc.perform(get("/api/v1/system-logs")
+                            .param("logCategory", "OPERATION")
+                            .param("traceId", traceSecond)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString(StandardCharsets.UTF_8);
+            assertThat(logsFirst).contains("queryEnabledDepartments");
+            assertThat(logsSecond).doesNotContain("queryEnabledDepartments");
+        }
 
         Long infoDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU-INFO'", Long.class);
         Long disabledDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU-LEGACY'", Long.class);
 
-        mockMvc.perform(get("/auth/departments/" + infoDeptId + "/users")
+        // 连续两次查同一部门成员分页：三套范式（含 structured）第二次命中 rbac:dept-users 缓存后均不再执行底层成员查询/解密日志
+        MvcResult usersFirst = mockMvc.perform(get("/auth/departments/" + infoDeptId + "/users")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].name").value("李双岗老师"))
-                .andExpect(jsonPath("$.items[0].no").value("T1002"));
+                .andExpect(jsonPath("$.items[0].no").value("T1002"))
+                .andReturn();
+        String usersTrace1 = usersFirst.getResponse().getHeader("X-Trace-Id");
+
+        Set<String> deptUserKeys = stringRedisTemplate.keys("rbac:dept-users*");
+        assertThat(deptUserKeys).isNotNull().isNotEmpty();
+        assertThat(stringRedisTemplate.getExpire(deptUserKeys.iterator().next())).isNotNull().isPositive();
+
+        MvcResult usersSecond = mockMvc.perform(get("/auth/departments/" + infoDeptId + "/users")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].name").value("李双岗老师"))
+                .andReturn();
+        String usersTrace2 = usersSecond.getResponse().getHeader("X-Trace-Id");
+
+        JsonNode uLogs1 = objectMapper.readTree(mockMvc.perform(get("/api/v1/system-logs")
+                        .param("logCategory", "OPERATION")
+                        .param("traceId", usersTrace1)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        JsonNode uLogs2 = objectMapper.readTree(mockMvc.perform(get("/api/v1/system-logs")
+                        .param("logCategory", "OPERATION")
+                        .param("traceId", usersTrace2)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(uLogs2.path("data").path("total").asInt())
+                .isLessThan(uLogs1.path("data").path("total").asInt());
 
         mockMvc.perform(get("/auth/departments/" + disabledDeptId + "/users")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + cpmToken))

@@ -303,7 +303,8 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
         if (normalizedPath.startsWith("/auth/departments") || normalizedPath.startsWith("/auth/users/")) {
             if (!snapshot.effectiveApiOperationIds().contains("UL")
                     && !snapshot.effectiveApiOperationIds().contains("TEC")
-                    && !snapshot.effectiveUiCodes().contains("USER_VIEW")) {
+                    && !snapshot.effectiveUiCodes().contains("USER_VIEW")
+                    && !snapshot.effectiveUiCodes().contains("DEPT_VIEW")) {
                 throw new BusinessException(BusinessErrorCode.FORBIDDEN, "缺少组织目录与用户查询（UL）权限");
             }
             return;

@@ -583,6 +583,48 @@ export function setRbac3Token(token: string | null): void {
   }
 }
 
+export interface LastRbac3TraceInfo {
+  traceId: string
+  method: string
+  url: string
+  plane: string
+  status: number
+}
+
+export interface DepartmentCacheProbeSample {
+  seq: number
+  traceId: string
+  plane: string
+  durationMs: number
+  total: number
+  firstDepartmentCode: string
+}
+
+let latestBusinessTrace: LastRbac3TraceInfo | null = null
+
+export function getLastBusinessTrace(): LastRbac3TraceInfo | null {
+  return latestBusinessTrace
+}
+
+function recordBusinessTrace(method: string | undefined, url: string | undefined, status: number, headers: unknown, body: unknown) {
+  const cleanUrl = url ?? ''
+  if (!cleanUrl || cleanUrl.startsWith('/api/v1/system-logs')) return
+  const hdrs = (headers ?? {}) as Record<string, unknown>
+  const bodyObj = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  const headerTrace = typeof hdrs['x-trace-id'] === 'string' ? hdrs['x-trace-id'] : ''
+  const bodyTrace = typeof bodyObj.traceId === 'string' ? bodyObj.traceId : ''
+  const traceId = headerTrace || bodyTrace
+  if (!traceId) return
+  const plane = typeof hdrs['x-rbac3-plane'] === 'string' ? hdrs['x-rbac3-plane'] : 'servlet-mvc'
+  latestBusinessTrace = {
+    traceId,
+    method: (method ?? 'GET').toUpperCase(),
+    url: cleanUrl,
+    plane,
+    status,
+  }
+}
+
 export function onSessionRoleConflict(listener: ConflictListener): () => void {
   conflictListeners.add(listener)
   return () => conflictListeners.delete(listener)
@@ -601,6 +643,11 @@ rbac3Client.interceptors.request.use(config => {
     config.headers.set('Authorization', `Bearer ${token}`)
   }
   return config
+})
+
+rbac3Client.interceptors.response.use(resp => {
+  recordBusinessTrace(resp.config.method, resp.config.url, resp.status, resp.headers, resp.data)
+  return resp
 })
 
 export function parseRbac3Error(rawError: unknown, requestUrl?: string): Rbac3ApiError {
@@ -827,6 +874,27 @@ export const rbac3Chain2Api = {
 
   listEnabledDepartments: (params?: { parentId?: number | null; keyword?: string; page?: number; pageSize?: number }) =>
     requestExternal<ExternalDepartmentPageVO>({ method: 'GET', url: '/auth/departments', params }),
+
+  probeEnabledDepartmentsWithTrace: async (seq: number): Promise<DepartmentCacheProbeSample> => {
+    const t0 = performance.now()
+    const resp = await rbac3Client.request<ExternalDepartmentPageVO>({
+      method: 'GET',
+      url: '/auth/departments',
+      params: { page: 1, pageSize: 10 },
+    })
+    const durationMs = Math.max(1, Math.round(performance.now() - t0))
+    const hdrs = (resp.headers ?? {}) as Record<string, unknown>
+    const traceId = typeof hdrs['x-trace-id'] === 'string' ? hdrs['x-trace-id'] : ''
+    const plane = typeof hdrs['x-rbac3-plane'] === 'string' ? hdrs['x-rbac3-plane'] : 'servlet-mvc'
+    return {
+      seq,
+      traceId,
+      plane,
+      durationMs,
+      total: resp.data.total ?? 0,
+      firstDepartmentCode: resp.data.items?.[0]?.code ?? '—',
+    }
+  },
 
   listEnabledDepartmentUsers: (
     departmentId: number,

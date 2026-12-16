@@ -241,7 +241,8 @@ public class ReactiveFullPowerSecurityConfig {
         }
         if (path.startsWith("/auth/departments") || path.startsWith("/auth/users/")) {
             if (!session.effectiveApiOperationIds().contains("UL")
-                    && !session.effectiveUiCodes().contains("USER_VIEW")) {
+                    && !session.effectiveUiCodes().contains("USER_VIEW")
+                    && !session.effectiveUiCodes().contains("DEPT_VIEW")) {
                 return Mono.error(new BusinessException(BusinessErrorCode.FORBIDDEN, "缺少组织目录与用户查询（UL）权限"));
             }
             return Mono.empty();

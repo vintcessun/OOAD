@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import {
   decodeMinimalJwtPayload,
   formatApiError,
+  getLastBusinessTrace,
   getRbac3Token,
   onSessionRoleConflict,
   onUnauthenticatedError,
@@ -119,6 +120,9 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
     await rbac3Chain2Api.checkCurrentApiPermission('CR')
     await rbac3Chain2Api.checkCurrentUiPermission('MCOR')
     await rbac3Chain2Api.listEnabledDepartments()
+    const probeSample = await rbac3Chain2Api.probeEnabledDepartmentsWithTrace(1)
+    expect(probeSample.seq).toBe(1)
+    expect(getLastBusinessTrace()?.traceId).toBeTruthy()
     await rbac3Chain2Api.listEnabledDepartmentUsers(1)
     await rbac3Chain2Api.lookupUserBySubject('sso-mock-teacher')
     await rbac3Chain2Api.queryMongoSystemLogs({ logCategory: 'OPERATION' })
