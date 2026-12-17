@@ -39,8 +39,9 @@ OUTPUT_DIR = REPO_ROOT / "docs" / "rbac3" / "diagrams"
 
 EXPECTED_DIAGRAMS = [
     "package-architecture-rbac3",
-    "module-component-rbac3",
+    "package-paradigms-rbac3",
     "domain-model-rbac3",
+    "derivation-chain-rbac3",
     "state-machines-rbac3",
     "class-ocp-constraint-engine",
     "class-hierarchy-structured",
@@ -87,15 +88,22 @@ CODE_ANCHORS: List[Tuple[str, Sequence[str]]] = [
     ("service/fullpower/domain/FullPowerUserSession.java", ["class FullPowerUserSession", "isApiOperationAllowed", "mergedEffectivePermissions"]),
     ("api/reactive/FullPowerReactiveRouterConfig.java", ["class FullPowerReactiveRouterConfig", "fullPowerHighFrequencyReadRouter"]),
     ("api/reactive/FullPowerReactiveQueryHandler.java", ["class FullPowerReactiveQueryHandler", "handleCheckApiPermission", "handleCurrentIdentity"]),
+    ("service/fullpower/reactive/FullPowerReactiveSessionPort.java", ["interface FullPowerReactiveSessionPort", "currentAuthenticatedSessionReactive", "loadFullPowerSessionReactive"]),
     ("service/fullpower/reactive/FullPowerReactiveQueryService.java", ["class FullPowerReactiveQueryService", "checkCurrentApiPermissionReactive", "getCurrentIdentityReactive"]),
-    ("infrastructure/security/ReactiveSessionAuthzResolver.java", ["class ReactiveSessionAuthzResolver", "authenticateReactive", "loadFullPowerSessionReactive"]),
+    ("infrastructure/security/ReactiveSessionAuthzResolver.java", ["class ReactiveSessionAuthzResolver", "authenticateReactive", "currentAuthenticatedSessionReactive", "loadFullPowerSessionReactive"]),
     ("infrastructure/security/ScopedSessionAuthzResolver.java", ["class ScopedSessionAuthzResolver", "loadOrComputeSessionSnapshot"]),
     ("infrastructure/integration/CourseIntegrationProxyFilter.java", ["class CourseIntegrationProxyFilter", "doFilterInternal"]),
     ("service/port/log/AuditLogPort.java", ["interface AuditLogPort", "writeExternalAuditIdempotent", "queryAuditLogs"]),
     ("infrastructure/persistence/adapter/shared/TransactionalAuditPersistenceSupport.java", ["class TransactionalAuditPersistenceSupport", "writeExternalAuditIdempotent", "queryAuditLogs"]),
-    ("service/port/governance/AdminGovernanceUseCase.java", ["interface AdminGovernanceUseCase", "previewSystemManifest", "syncSystemManifest", "getRoleProvenanceDetails"]),
-    ("service/governance/AdminGovernanceService.java", ["class AdminGovernanceService", "previewSystemManifest", "syncSystemManifest", "replaceUserDirectRoles"]),
-    ("api/governance/AdminGovernanceController.java", ["class AdminGovernanceController", "getCurrentSessionProfile", "getSystemResourceCatalog"]),
+    ("api/common/DataResourceExceptionDiagnostics.java", ["class DataResourceExceptionDiagnostics", "AUTHORIZATION_STATE_UNAVAILABLE"]),
+    ("service/port/governance/SessionProfileUseCase.java", ["interface SessionProfileUseCase", "getCurrentSessionProfile"]),
+    ("service/port/governance/SystemResourceGovernanceUseCase.java", ["interface SystemResourceGovernanceUseCase", "previewSystemManifest", "syncSystemManifest"]),
+    ("service/port/governance/DepartmentUserGovernanceUseCase.java", ["interface DepartmentUserGovernanceUseCase", "assignUserDirectRole", "replaceUserDirectRoles"]),
+    ("service/port/governance/RoleConstraintGovernanceUseCase.java", ["interface RoleConstraintGovernanceUseCase", "getRoleProvenanceDetails", "updateConstraintRule"]),
+    ("service/governance/DepartmentUserGovernanceService.java", ["class DepartmentUserGovernanceService", "assignUserDirectRole", "replaceUserDirectRoles", "lockAffectedRoleHolderCountTargets"]),
+    ("service/governance/SystemResourceGovernanceService.java", ["class SystemResourceGovernanceService", "previewSystemManifest", "syncSystemManifest"]),
+    ("infrastructure/persistence/adapter/governance/JpaDepartmentUserGovernanceAdapter.java", ["class JpaDepartmentUserGovernanceAdapter", "lockAndVerifyUserById", "lockRolesInAscendingOrder"]),
+    ("api/governance/DepartmentUserGovernanceController.java", ["class DepartmentUserGovernanceController", "searchUsers", "replaceUserDirectRoles"]),
 ]
 
 
@@ -1052,7 +1060,7 @@ def build_package_architecture() -> None:
     # 纯契约与共享纯领域层
     c.rect(40, 316, 680, 92, fill="#F1F5F9", stroke="#334155", stroke_width=1.8, rx=6)
     c.text(380, 327, "100% 纯契约层 (com.xmu.rbac3.service.port.*)", size=14, style="bold", anchor="middle")
-    c.text(380, 353, "RoleHierarchyGrant | ConstraintManagement | IdentitySession | AdminGovernance", size=11, style="mono", anchor="middle")
+    c.text(380, 353, "RoleHierarchyGrant | ConstraintManagement | IdentitySession | 4组GovernanceUseCase", size=11, style="mono", anchor="middle")
     c.text(380, 375, "ExternalDirectory | ReactiveHighFrequencyQuery | AuditLogPort (零 boolean 耦合)", size=11, style="mono", fill="#1E293B", anchor="middle")
 
     c.rect(760, 316, 680, 92, fill="#EEF2FF", stroke="#4F46E5", stroke_width=1.8, rx=6)
@@ -1100,8 +1108,8 @@ def build_package_architecture() -> None:
     c.text(225, 716, "JpaDdd*Adapter | JpaFullPower*Adapter", size=11, style="mono", anchor="middle")
 
     c.rect(410, 686, 330, 54, fill="#FFFFFF", stroke="#475569", stroke_width=1.6, rx=4)
-    c.text(575, 695, "密码学 & 三表 HMAC & RS256 轮换", size=12, style="bold", anchor="middle")
-    c.text(575, 716, "BCrypt(<=72B) | AES-GCM | HMAC | JWKS", size=11, style="mono", anchor="middle")
+    c.text(575, 695, "密码学 & 三表 HMAC & RS256 密钥对", size=12, style="bold", anchor="middle")
+    c.text(575, 716, "BCrypt(<=72B) | AES-GCM | HMAC | RS256", size=11, style="mono", anchor="middle")
 
     c.rect(760, 686, 320, 54, fill="#FFFFFF", stroke="#475569", stroke_width=1.6, rx=4)
     c.text(920, 695, "四层有序 AOP & 幂等审计落库", size=12, style="bold", anchor="middle")
@@ -1146,166 +1154,274 @@ def build_package_architecture() -> None:
     c.save(OUTPUT_DIR / "package-architecture-rbac3.svg", OUTPUT_DIR / "package-architecture-rbac3.png")
 
 
-def build_module_component_diagram() -> None:
-    """概要设计专属导引图：M1~M7 七大粒度均衡一级功能模块划分与模块构件协作图（零过早暴露详细设计内部私有类细节）。"""
-    c = DualCanvas(1620, 930, bg="#FFFFFF")
-    c.rect(0, 0, 1620, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
-    c.line(0, 68, 1620, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
-    c.text(30, 14, "RBAC3 系统功能模块划分（M1～M7 七大均衡模块）与构件接口协作导引图", size=20, style="bold")
-    c.text(30, 42, "概要设计阶段模块结构基线 · 覆盖全部 36 项需求 ID · 详细设计严格承接此 M1～M7 边界展开类级职责与顺序图", size=12, fill="#334155")
+def build_package_paradigms_diagram() -> None:
+    """对标教师示例 backend-design.md §9.1：使用同一 UML 图例并排展示三种后端实现与响应式平面的包依赖关系。"""
+    c = DualCanvas(1680, 940, bg="#FFFFFF")
+    c.rect(0, 0, 1680, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
+    c.line(0, 68, 1680, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
+    c.text(28, 14, "RBAC3 三种后端实现（Structured / DDD / FullPower + WebFlux）包依赖并排对比图", size=20, style="bold")
+    c.text(28, 42, "共享同一入站纯契约 service.port.* 与纯 JDK 策略核 service.shared.* · 直观对比 JPA 直连、领域仓储依赖倒置（DIP）与满血窄协作端口", size=12, fill="#334155")
+
+    # 统一 UML 包依赖图例
+    c.rect(1135, 9, 518, 50, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6)
+    c.text(1147, 17, "统一图例：", size=11, style="bold", fill="#0F172A")
+    c.line(1212, 24, 1254, 24, stroke="#1E293B", stroke_width=1.9, dashed=True)
+    c.arrow_open(1212, 24, 1254, 24, color="#1E293B", size=9.5)
+    c.text(1262, 16, "包依赖 (Dependency)", size=11, style="bold", fill="#1E293B")
+    stop_leg = c.arrow_hollow_triangle(1415, 24, 1465, 24, color="#1E293B", size=12.0)
+    c.line(1415, 24, stop_leg[0], stop_leg[1], stroke="#1E293B", stroke_width=1.9, dashed=True)
+    c.text(1473, 16, "接口实现 (Realization)", size=11, style="bold", fill="#1E293B")
+    c.rect(1212, 39, 14, 12, fill="#FEF3C7", stroke="#D97706", stroke_width=1.5)
+    c.text(1232, 37, "纯接口契约/端口包", size=11, style="bold", fill="#92400E")
+    c.rect(1368, 39, 14, 12, fill="#EEF2FF", stroke="#4338CA", stroke_width=1.5)
+    c.text(1388, 37, "纯 JDK 领域/策略包", size=11, style="bold", fill="#312E81")
+    c.rect(1528, 39, 14, 12, fill="#F1F5F9", stroke="#334155", stroke_width=1.5)
+    c.text(1548, 37, "基础设施适配包", size=11, style="bold", fill="#0F172A")
+
+    def draw_pkg(x: float, y: float, w: float, h: float, pkg_name: str, lines: Sequence[str], fill: str, stroke: str) -> BoxRect:
+        tab_w = min(w - 24.0, max(125.0, estimate_text_width(pkg_name, 11, "bold") + 22.0))
+        c.rect(x, y, tab_w, 22, fill=fill, stroke=stroke, stroke_width=1.7, rx=3)
+        c.rect(x + 2, y + 24, w, h - 22, fill="#E2E8F0", stroke="none", stroke_width=0, rx=5, layer="under")
+        c.rect(x, y + 22, w, h - 22, fill="#FFFFFF", stroke=stroke, stroke_width=1.8, rx=5)
+        c.rect(x, y + 22, w, 26, fill=fill, stroke=stroke, stroke_width=1.6, rx=4)
+        c.text(x + 9, y + 3, "«package»", size=10, style="bold", fill=stroke)
+        c.text(x + 10, y + 27, pkg_name, size=12, style="bold", fill="#0F172A")
+        ly = y + 56
+        for ln in lines:
+            c.text(x + 12, ly, ln, size=11, style="regular", fill="#1E293B")
+            ly += 20
+        return BoxRect(pkg_name, x, y, w, h)
+
+    def dep_arrow(x1: float, y1: float, x2: float, y2: float, color: str = "#1E293B") -> None:
+        c.line(x1, y1, x2, y2, stroke=color, stroke_width=1.85, dashed=True)
+        c.arrow_open(x1, y1, x2, y2, color=color, size=9.5)
+
+    def real_arrow(x_from: float, y_from: float, x_to: float, y_to: float, color: str = "#1E293B") -> None:
+        stop = c.arrow_hollow_triangle(x_from, y_from, x_to, y_to, color=color, size=12.5)
+        c.line(x_from, y_from, stop[0], stop[1], stroke=color, stroke_width=1.85, dashed=True)
+
+    # 顶层跨三范式共享入口与纯契约横梁
+    c.rect(30, 82, 1620, 74, fill="#F8FAFC", stroke="#475569", stroke_width=1.8, rx=7)
+    c.text(840, 92, "跨三范式共享协议入口与入站纯契约：com.xmu.rbac3.api.{role, constraint, auth, authz, governance, log}  --依赖-->  com.xmu.rbac3.service.port.* «interface»", size=13, style="bold", fill="#0F172A", anchor="middle")
+    c.text(840, 118, "由组合根 BackendParadigmCompositionConfig 按 app.backend-strategy=structured|ddd|fullpower 切换装配；管理端治理拆分为 SessionProfile / SystemResource / DeptUser / RoleConstraint 四对高内聚服务+窄端口", size=11, fill="#334155", anchor="middle")
+
+    # ================= 子图 1: structured =================
+    c.rect(30, 174, 516, 738, fill="#F8FAFC", stroke="#475569", stroke_width=1.8, rx=8, layer="under")
+    c.text(288, 186, "① Structured 结构化设计（事务脚本直连 JPA）", size=15, style="bold", fill="#0F172A", anchor="middle")
+
+    s_port = draw_pkg(56, 224, 464, 90, "service.port.*", [
+        "• RoleHierarchyGrantUseCase / ConstraintManagementUseCase",
+        "• IdentitySessionUseCase / ExternalDirectoryUseCase «interface»",
+    ], "#FEF3C7", "#D97706")
+    s_svc = draw_pkg(56, 352, 464, 130, "service.structured", [
+        "• StructuredRoleHierarchyGrantService (重事务脚本)",
+        "• StructuredConstraintManagementService / IdentitySessionService",
+        "• 在同一方法内线性编排快检、L2/L3 锁、JPA 读写与策略调用",
+    ], "#EFF6FF", "#1D4ED8")
+    s_shared = draw_pkg(56, 520, 464, 110, "service.shared.{role, constraint, policy}", [
+        "• RbacDerivationAlgorithms | ConstraintEvaluatorRegistry (OCP)",
+        "• OperatorPrivilegeCeilingPolicy | StaticConstraintCompliancePolicy",
+    ], "#EEF2FF", "#4338CA")
+    s_jpa = draw_pkg(56, 670, 464, 130, "infrastructure.persistence.{repository, entity, adapter.shared}", [
+        "• Spring Data JPA: RoleJpaRepository / UserJpaRepository ...",
+        "• RbacSnapshotPersistenceLoader | HmacIntegrityPersistenceSupport",
+        "• 特点：业务层直接依赖 JPA 仓储与数据实体（无领域仓储倒置层）",
+    ], "#F1F5F9", "#334155")
+    c.rect(56, 822, 464, 68, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.5, rx=5)
+    c.text(288, 834, "依赖方向总结：service.structured 同时向下直接依赖", size=12, style="bold", fill="#1E3A8A", anchor="middle")
+    c.text(288, 858, "service.shared 纯策略 与 Spring Data JPA 基础设施（无 DIP 隔离）", size=11, fill="#1E293B", anchor="middle")
+
+    real_arrow(288, s_svc.y, 288, s_port.y2)
+    dep_arrow(220, s_svc.y2, 220, s_shared.y)
+    dep_arrow(430, s_svc.y2, 430, s_jpa.y)
+
+    # ================= 子图 2: ddd =================
+    c.rect(568, 174, 516, 738, fill="#F8FAFC", stroke="#1D4ED8", stroke_width=1.9, rx=8, layer="under")
+    c.text(826, 186, "② DDD 领域驱动设计（纯内存聚合 + 仓储端口 DIP）", size=15, style="bold", fill="#1D4ED8", anchor="middle")
+
+    d_port = draw_pkg(594, 224, 464, 90, "service.port.*", [
+        "• 与范式一 100% 共享同一组入站 UseCase 契约与异常码",
+        "• 满足里氏替换原则（LSP），共享契约测试基类直接复用",
+    ], "#FEF3C7", "#D97706")
+    d_app = draw_pkg(594, 348, 464, 112, "service.ddd.application", [
+        "• DddRoleHierarchyService / DddIdentitySessionService ...",
+        "• 仅管 @Transactional、调仓储装载纯聚合、协调跨聚合共享策略",
+    ], "#EFF6FF", "#1D4ED8")
+    d_dom = draw_pkg(594, 494, 464, 146, "service.ddd.domain [100% 纯 JDK · 零 UseCase DTO]", [
+        "• 纯内存聚合根：RoleHierarchyGraph / UserAccountAggregate ...",
+        "• 领域仓储端口：DddRoleHierarchyRepository 等 6 个 «interface»",
+        "• 聚合根不持有任何仓储引用，专注守护图无环与会话不变量",
+        "• 复用 service.shared.* 纯领域策略与多态约束引擎",
+    ], "#EEF2FF", "#4338CA")
+    d_adp = draw_pkg(594, 676, 464, 124, "infrastructure.persistence.adapter.ddd", [
+        "• 单一职责适配器：JpaDddRoleConstraintAdapter / Account / Session / Dir",
+        "• 反向实现 service.ddd.domain 中的 Ddd*Repository 接口（DIP！）",
+        "• 内部封装 Spring Data JPA、L2/L3 悲观锁与三表 HMAC 验签",
+    ], "#F1F5F9", "#334155")
+    c.rect(594, 822, 464, 68, fill="#EEF2FF", stroke="#4338CA", stroke_width=1.5, rx=5)
+    c.text(826, 834, "依赖方向总结：infrastructure.adapter.ddd --实现--> ddd.domain", size=12, style="bold", fill="#312E81", anchor="middle")
+    c.text(826, 858, "严格达成依赖倒置（DIP）：ddd.application 与 domain 零基础设施依赖", size=11, fill="#1E293B", anchor="middle")
+
+    real_arrow(826, d_app.y, 826, d_port.y2)
+    dep_arrow(826, d_app.y2, 826, d_dom.y)
+    real_arrow(826, d_adp.y, 826, d_dom.y2, color="#1D4ED8")
+
+    # ================= 子图 3: fullpower + WebFlux =================
+    c.rect(1106, 174, 544, 738, fill="#F8FAFC", stroke="#7C3AED", stroke_width=1.9, rx=8, layer="under")
+    c.text(1378, 186, "③ FullPower 满血模型（窄协作端口 + WebFlux/R2DBC）", size=15, style="bold", fill="#6D28D9", anchor="middle")
+
+    f_app = draw_pkg(1130, 224, 242, 118, "fullpower.application", [
+        "• 薄 *Service (仅事务+审计)",
+        "• *CatalogService (集合加载",
+        "  与 reattachCollaborators)",
+    ], "#FAF5FF", "#7C3AED")
+    f_reac = draw_pkg(1386, 224, 240, 118, "api.reactive & fullpower.reactive", [
+        "• RouterConfig + QueryHandler",
+        "• FullPowerReactiveQueryService",
+        "• 9 项高频只读 Mono 流 (:8082)",
+    ], "#FEF3C7", "#D97706")
+
+    f_dom = draw_pkg(1130, 380, 496, 152, "service.fullpower.domain [满血对象 + transient 窄协作端口]", [
+        "• FullPowerRoleHierarchy / FullPowerRole / FullPowerUserSession",
+        "• 持 transient FullPower*Collaborators (序列化自动剥离窄端口)",
+        "• 接口隔离窄端口：FullPowerRolePersistencePort «interface»",
+        "  FullPowerComplianceGateway / AccountPort / SessionPort «interface»",
+    ], "#FAF5FF", "#7C3AED")
+
+    f_rport = draw_pkg(1386, 566, 240, 96, "fullpower.reactive 窄端口", [
+        "• FullPowerReactiveSessionPort",
+        "• FullPowerReactiveReadPort",
+    ], "#FEF3C7", "#D97706")
+    f_jpa = draw_pkg(1130, 566, 242, 234, "adapter.fullpower (MVC JPA)", [
+        "• JpaFullPowerRoleConstraint",
+        "• JpaFullPowerAccountAdapter",
+        "• JpaFullPowerSessionAdapter",
+        "• JpaFullPowerDirectoryAdapter",
+        "• 实现 fullpower.domain",
+        "  窄持久化端口 (ISP + DIP)",
+    ], "#F1F5F9", "#334155")
+    f_r2dbc = draw_pkg(1386, 688, 240, 116, "adapter.reactive & security", [
+        "• R2dbcFullPowerAdapter",
+        "• ReactiveSessionAuthzResolver",
+        "  (零阻塞 R2DBC 连接池)",
+    ], "#FFFBEB", "#D97706")
+
+    c.rect(1130, 822, 496, 68, fill="#FAF5FF", stroke="#7C3AED", stroke_width=1.5, rx=5)
+    c.text(1378, 834, "依赖方向总结：满血对象经窄协作者自主完成校验与持久化委派；", size=12, style="bold", fill="#5B21B6", anchor="middle")
+    c.text(1378, 858, "WebFlux 平面零二次 I/O 复用 FullPowerUserSession 纯函数判定权限", size=11, fill="#1E293B", anchor="middle")
+
+    dep_arrow(1251, f_app.y2, 1251, f_dom.y)
+    dep_arrow(1445, f_reac.y2, 1445, f_dom.y)
+    dep_arrow(1555, f_reac.y2, 1555, f_rport.y)
+    real_arrow(1251, f_jpa.y, 1251, f_dom.y2, color="#7C3AED")
+    real_arrow(1506, f_r2dbc.y, 1506, f_rport.y2, color="#D97706")
+
+    c.save(OUTPUT_DIR / "package-paradigms-rbac3.svg", OUTPUT_DIR / "package-paradigms-rbac3.png")
+
+
+def build_derivation_chain_diagram() -> None:
+    """对标设计文档审查 §2 领域模型：聚焦展示『直接指派角色 -> 会话激活直接角色 -> 角色继承闭包 -> 有效 UI 权限 -> API 操作』五步推导链。"""
+    c = DualCanvas(1640, 620, bg="#FFFFFF")
+    c.rect(0, 0, 1640, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
+    c.line(0, 68, 1640, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
+    c.text(28, 14, "RBAC3 会话有效角色与单轨 UI -> API 权限五步实时推导聚焦图", size=20, style="bold")
+    c.text(28, 42, "严格区分『可勾选激活的直接指派角色』与『沿启用继承边自动派生的只读继承角色』 · 禁止角色直绑后端 API 的双轨重复赋权", size=12, fill="#334155")
 
     # 右上角图例
-    c.rect(1188, 10, 404, 48, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6)
-    c.text(1200, 18, "图例：", size=11, style="bold", fill="#0F172A")
-    c.rect(1244, 18, 16, 12, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.6)
-    c.text(1266, 17, "核心治理与授权模块", size=11, style="bold", fill="#1E3A8A")
-    c.rect(1396, 18, 16, 12, fill="#ECFDF5", stroke="#059669", stroke_width=1.6)
-    c.text(1418, 17, "约束/鉴权/外部集成模块", size=11, style="bold", fill="#065F46")
-    c.line(1244, 44, 1284, 44, stroke="#1E293B", stroke_width=1.9)
-    c.arrow_filled(1244, 44, 1284, 44, color="#1E293B", size=9.5)
-    c.text(1292, 37, "契约调用 / 数据流向 (仅经 service.port 纯接口交互)", size=11, style="bold", fill="#334155")
+    c.rect(1140, 10, 472, 48, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6)
+    c.rect(1154, 19, 14, 12, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.6)
+    c.text(1174, 17, "持久化权威事实 (仅存直接关系)", size=11, style="bold", fill="#1E3A8A")
+    c.rect(1388, 19, 14, 12, fill="#EEF2FF", stroke="#4338CA", stroke_width=1.6)
+    c.text(1408, 17, "运行期纯函数实时派生集", size=11, style="bold", fill="#312E81")
+    c.rect(1154, 38, 14, 12, fill="#FEF2F2", stroke="#DC2626", stroke_width=1.6)
+    c.text(1174, 36, "违规/停用断路阻断守卫 (Fail-closed)", size=11, style="bold", fill="#991B1B")
 
-    # 顶层接入端与契约面
-    c.rect(40, 84, 750, 74, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.9, rx=7)
-    c.text(415, 96, "权限中心任务化管理工作台 rbac-web（独立 /login 守卫 + 四组 12 视图 + 可折叠树形赋权）", size=14, style="bold", fill="#1E3A8A", anchor="middle")
-    c.text(415, 124, "契约面：/api/v1/* (AdminEnvelope + 强 ETag/If-Match)  &  /auth/login · /auth/session/active-roles (在线冲突自救)", size=12, fill="#1E293B", anchor="middle")
-
-    c.rect(830, 84, 750, 74, fill="#ECFDF5", stroke="#059669", stroke_width=1.9, rx=7)
-    c.text(1205, 96, "外部接入系统 course-project-management（课程项目管理系统零业务代码侵入联调）", size=14, style="bold", fill="#065F46", anchor="middle")
-    c.text(1205, 124, "契约面：/auth/* (顶层扁平 JSON + operationId 原样回显)  &  /api/* (80 条课程受控路由同源前置鉴权代理)", size=12, fill="#1E293B", anchor="middle")
-
-    # 七大均衡功能模块容器框
-    c.rect(30, 188, 1560, 536, fill="#F8FAFC", stroke="#475569", stroke_width=1.8, rx=8, layer="under")
-    c.text(48, 198, "统一身份与权限中心（rbac-center）七大一级功能模块（均经 service.port 纯接口契约暴露，内部支持 structured / ddd / fullpower 切换）", size=14, style="bold", fill="#0F172A")
-
-    def draw_module_card(
-        x: float, y: float, w: float, h: float, code_title: str, req_badge: str,
-        hfill: str, stroke: str, port_line: str, submodules: Sequence[str]
-    ) -> BoxRect:
-        c.rect(x + 3, y + 3, w, h, fill="#E2E8F0", stroke="none", stroke_width=0, rx=6, layer="under")
-        c.rect(x, y, w, h, fill="#FFFFFF", stroke=stroke, stroke_width=1.9, rx=6)
-        c.rect(x, y, w, 36, fill=hfill, stroke=stroke, stroke_width=1.9, rx=6)
-        c.text(x + 12, y + 9, code_title, size=14, style="bold", fill="#0F172A")
-        c.text(x + w - 12, y + 10, req_badge, size=11, style="bold", fill=stroke, anchor="end")
-        c.text(x + 12, y + 46, f"入站契约：{port_line}", size=11, style="bold", fill="#1E3A8A")
-        c.line(x + 10, y + 69, x + w - 10, y + 69, stroke="#CBD5E1", stroke_width=1.2)
-        sy = y + 78
-        for sm in submodules:
-            c.text(x + 12, sy, sm, size=12, style="regular", fill="#1E293B")
-            sy += 23
-        return BoxRect(code_title, x, y, w, h)
-
-    # 第一排 4 个核心治理与会话授权模块 (M1 ~ M4)
-    m_cards: List[BoxRect] = []
-    m_cards.append(draw_module_card(
-        48, 234, 366, 218,
-        "M1 应用接入与资源目录", "ID-01 / RES-01~02 / UI-02", "#EFF6FF", "#1D4ED8",
-        "AdminGovernance / ConstraintUseCase",
-        [
-            "• M1.1 接入系统登记与六类约束开关维护",
-            "• M1.2 LOGIN -> 目录 -> 菜单 -> 按钮权限树",
-            "• M1.3 受控接口绑定、清单差异预览与原子同步",
-            "• 核心守卫：DIRECTORY 禁绑接口 & 核心防误锁",
-        ],
-    ))
-    m_cards.append(draw_module_card(
-        434, 234, 366, 218,
-        "M2 组织架构与身份档案", "ORG-01~04 / ID-04~06", "#EFF6FF", "#1D4ED8",
-        "AdminGovernanceUseCase",
-        [
-            "• M2.1 单根物化路径部门树与叶部门启停删除",
-            "• M2.2 部门允许指派角色白名单及回收影响预览",
-            "• M2.3 AES-GCM 加密用户档案、盲索引与调动清权",
-            "• M2.4 用户直接角色整组替换与双表行级 HMAC",
-        ],
-    ))
-    m_cards.append(draw_module_card(
-        820, 234, 366, 218,
-        "M3 统一认证与动态会话", "ID-02~03 / SES-01 / UI-01,04", "#EFF6FF", "#1D4ED8",
-        "IdentitySessionUseCase",
-        [
-            "• M3.1 口令 BCrypt(<=72B) 鉴别与 5 次失败锁定",
-            "• M3.2 最小化 RS256 令牌签发与 kid 多公钥轮换",
-            "• M3.3 首次登录强制改密锁定、改密全撤与单登出",
-            "• M3.4 激活直接角色在线切换与 403 动态冲突自救",
-        ],
-    ))
-    m_cards.append(draw_module_card(
-        1206, 234, 366, 218,
-        "M4 全局角色与跨系统赋权", "ROLE-01~05 / UI-03", "#EEF2FF", "#4338CA",
-        "RoleHierarchyGrantUseCase",
-        [
-            "• M4.1 全局跨系统角色生命周期与停用路径截断",
-            "• M4.2 全局无环角色继承图 (DAG 加边判环/删边)",
-            "• M4.3 强 ETag/If-Match 系统树赋权与关系 HMAC",
-            "• M4.4 有效/已断开多路径溯源 & 最后超管底线",
-        ],
-    ))
-
-    # 第二排 3 个约束引擎、实时鉴权与外部集成模块 (M5 ~ M7)
-    m_cards.append(draw_module_card(
-        48, 482, 488, 220,
-        "M5 RBAC2 多态访问约束模块 (OCP)", "CON-01~02 / NFR-01", "#ECFDF5", "#059669",
-        "ConstraintManagementUseCase / ConstraintRuleEngine",
-        [
-            "• M5.1 用户-角色维度 7 种作用域 (基数3 / SSD·DSD / 静态·动态共现)",
-            "• M5.2 角色-权限维度 4 种作用域 (基数2 / 界面互斥 / 界面共现)",
-            "• M5.3 零 switch 多态注册表 ConstraintEvaluatorRegistry 分派",
-            "• 扩展保证：新增第 12 种约束零生产源码与零表结构修改",
-        ],
-    ))
-    m_cards.append(draw_module_card(
-        566, 482, 488, 220,
-        "M6 实时鉴权守门与决策排查模块", "AUTHZ-01 / NFR-02~05", "#FFFBEB", "#D97706",
-        "SessionAuthzSnapshotPort / ReactiveQuery / AuthzSim",
-        [
-            "• M6.1 MVC & WebFlux 默认拒绝路由守门与 closure_version 增量缓存",
-            "• M6.2 FullPower 专属 WebFlux + R2DBC 9 项高频只读无阻塞通道",
-            "• M6.3 同请求认证期满血会话零二次回源复用",
-            "• M6.4 五步无副作用假设上下文决策模拟与拒绝路径解释",
-        ],
-    ))
-    m_cards.append(draw_module_card(
-        1084, 482, 488, 220,
-        "M7 集中审计、运行日志与外部集成", "EXT-01~03 / AUD-01 / LOG-01", "#ECFDF5", "#059669",
-        "ExternalDirectoryUseCase / AuditLogPort / OperationalLogPort",
-        [
-            "• M7.1 外部权限原样回显、启用组织选人目录与内网密钥目录",
-            "• M7.2 课程中心 80 条受控路由同源前置鉴权代理与伪造头剥离",
-            "• M7.3 同事务 ACID 审计与按 requestId 载荷摘要幂等外部审计",
-            "• M7.4 Spring Data MongoDB 三集合四层耗时与篡改告警日志",
-        ],
-    ))
-
-    for i in range(len(m_cards)):
-        for j in range(i + 1, len(m_cards)):
-            if rects_overlap(m_cards[i], m_cards[j], min_gap=16.0):
-                raise AssertionError(f"模块导引图卡片发生重叠: {m_cards[i].id} vs {m_cards[j].id}")
-
-    # 底层共享领域策略核与多存储底座
-    c.rect(40, 756, 1540, 148, fill="#F1F5F9", stroke="#334155", stroke_width=1.8, rx=7)
-    c.text(58, 767, "跨模块共享纯领域策略核与多存储安全底座（由组合根统一装配 · 三级作用域锁 L1/L2/L3 + 四层有序 AOP 代理）", size=14, style="bold")
-
-    bottom_pillars = [
-        (58, 800, 362, 86, "#EEF2FF", "#4338CA", "纯 JDK 共享领域策略核 (service.shared)", "权限上界策略 | 静态合规策略 | 会话五步推导 | 最后超管策略"),
-        (440, 800, 362, 86, "#EFF6FF", "#1D4ED8", "权威关系库 (MySQL 20 表 · JPA + R2DBC 共库)", "三表逐行 HMAC-SHA256 验签 (失配 503) + AES-256-GCM 密文"),
-        (822, 800, 362, 86, "#FEF2F2", "#DC2626", "Redis 7 双层增量读缓存", "Spring Cache 目录分区 + 按角色 closure_version 摘要快照键"),
-        (1204, 800, 358, 86, "#ECFDF5", "#059669", "MongoDB 结构化日志库 (3 集合)", "operation_logs(30d) | security_logs(180d) | audit_views"),
+    stages = [
+        (36, 106, 286, 282, "步骤 1：直接指派启用角色", "AssignedRoles(user) [持久化]", "#EFF6FF", "#1D4ED8", [
+            "• 来源：sys_user_role (逐行验 HMAC)",
+            "• 前提：用户 ACTIVE 且角色 ENABLED",
+            "• 静态守卫：SSD / STATIC_CO /",
+            "  USER_ROLE_COUNT / ROLE_HOLDER",
+            "• 仅由管理员在部门准入与委派",
+            "  权限上界内显式授予或撤销",
+        ]),
+        (356, 106, 286, 282, "步骤 2：会话激活直接角色", "ActiveDirectRoles(session) [持久化]", "#EFF6FF", "#1D4ED8", [
+            "• 来源：sys_session_active_role",
+            "• 铁律：必须是步骤 1 直接指派集",
+            "  的子集（呈现可交互勾选框）",
+            "• 严禁跳过父角色单独勾选激活",
+            "  未经直接指派的继承子角色！",
+            "• 动态守卫：DSD / DYNAMIC_CO /",
+            "  SESSION_ROLE_COUNT (冲突返 403)",
+        ]),
+        (676, 106, 288, 282, "步骤 3：全局启用继承闭包", "EffectiveRoles(session) [实时派生]", "#EEF2FF", "#4338CA", [
+            "• 沿全局 DAG sys_role_hierarchy",
+            "  (senior -> junior) 求传递闭包",
+            "• 继承所得角色在界面标为只读",
+            "  『继承获得』，不落会话激活表",
+            "• 断路语义：任一中间角色 DISABLED",
+            "  时，经该节点的下游路径立即截断",
+            "• 冲突态会话有效闭包强制置为空集",
+        ]),
+        (998, 106, 286, 282, "步骤 4：目标系统有效 UI 权限", "EffectiveUI(session, sys) [实时派生]", "#EEF2FF", "#4338CA", [
+            "• 来源：sys_role_ui_resource [HMAC]",
+            "• 树根守卫：必须有效拥有目标系统",
+            "  唯一顶层入口节点 LOGIN",
+            "• 祖先链守卫：从 LOGIN 到目标",
+            "  MENU/BUTTON 整条祖先链均启用",
+            "• DIRECTORY 目录节点仅作树分组，",
+            "  禁止直接勾选赋权或绑定接口",
+        ]),
+        (1318, 106, 286, 282, "步骤 5：自动推导受控 API 操作", "EffectiveAPI(session, sys) [实时派生]", "#ECFDF5", "#059669", [
+            "• 唯一推导源：sys_ui_api_mapping",
+            "  (同系统 MENU/BUTTON <-> API)",
+            "• 得出获准调用的 PROTECTED 接口",
+            "  operationId 集合 (含课程 80 路由)",
+            "• 外层 SecurityFilter / 课程同源",
+            "  网关按此集合执行默认拒绝守门",
+        ]),
     ]
-    for bx, by, bw, bh, bf, bs, bt, bd in bottom_pillars:
-        c.rect(bx, by, bw, bh, fill=bf, stroke=bs, stroke_width=1.7, rx=5)
-        c.text(bx + bw / 2, by + 16, bt, size=13, style="bold", fill="#0F172A", anchor="middle")
-        c.text(bx + bw / 2, by + 48, bd, size=11, style="regular", fill="#1E293B", anchor="middle")
 
-    # 主干连接箭头
-    for ax in (415, 1205):
-        c.line(ax, 158, ax, 188, stroke="#1E293B", stroke_width=2.0)
-        c.arrow_filled(ax, 158, ax, 188, color="#1E293B")
-    for ax in (292, 810, 1328):
-        c.line(ax, 724, ax, 756, stroke="#1E293B", stroke_width=2.0)
-        c.arrow_filled(ax, 724, ax, 756, color="#1E293B")
+    boxes: List[BoxRect] = []
+    for x, y, w, h, title, sub, hfill, stroke, bullets in stages:
+        b = BoxRect(title, x, y, w, h)
+        for prev in boxes:
+            if rects_overlap(prev, b, min_gap=18.0):
+                raise AssertionError(f"推导链阶段框重叠: {prev.id} vs {b.id}")
+        boxes.append(b)
+        c.rect(x + 3, y + 3, w, h, fill="#E2E8F0", stroke="none", stroke_width=0, rx=7, layer="under")
+        c.rect(x, y, w, h, fill="#FFFFFF", stroke=stroke, stroke_width=2.0, rx=7)
+        c.rect(x, y, w, 54, fill=hfill, stroke=stroke, stroke_width=1.9, rx=7)
+        c.text(x + 12, y + 8, title, size=14, style="bold", fill="#0F172A")
+        c.text(x + 12, y + 31, sub, size=11, style="bold", fill=stroke)
+        by = y + 66
+        for bl in bullets:
+            c.text(x + 12, by, bl, size=11, style="regular", fill="#1E293B")
+            by += 28
 
-    c.save(OUTPUT_DIR / "module-component-rbac3.svg", OUTPUT_DIR / "module-component-rbac3.png")
+    for idx in range(len(boxes) - 1):
+        x1 = boxes[idx].x2
+        x2 = boxes[idx + 1].x
+        ym = 247.0
+        c.line(x1 + 2, ym, x2 - 2, ym, stroke="#0F172A", stroke_width=2.2)
+        c.arrow_filled(x1 + 2, ym, x2 - 2, ym, color="#0F172A", size=11.0)
+
+    # 底部对比图注框：直接指派角色 vs 继承所得角色 + 作用域增量缓存键关联
+    c.rect(36, 422, 780, 168, fill="#FFFBEB", stroke="#D97706", stroke_width=1.8, rx=7)
+    c.text(54, 434, "核心概念辨析：直接指派角色（Direct Role） vs 继承所得角色（Inherited Role）", size=14, style="bold", fill="#92400E")
+    c.text(54, 464, "1. 授予与存储位置不同：直接角色保存在 sys_user_role，会话激活表 sys_session_active_role 只记录已勾选的直接角色 ID；", size=12, fill="#1E293B")
+    c.text(54, 490, "   继承角色由全局启用 DAG 动态展开，绝不冗余写入用户角色表或会话激活表，避免改图时全库级联重写。", size=12, fill="#1E293B")
+    c.text(54, 518, "2. 会话切换可控性不同：用户在右上角或 403 冲突自救弹窗中只能勾选/取消直接角色；取消某父角色即一并卸下其派生子角色。", size=12, fill="#1E293B")
+    c.text(54, 546, "3. 约束评估口径精细区分：SESSION_ROLE_COUNT 统计步骤 2 直接激活角色数；SSD / DSD / 共现约束统一步骤 3 展开闭包角色集。", size=12, style="bold", fill="#78350F")
+
+    c.rect(844, 422, 760, 168, fill="#FEF2F2", stroke="#DC2626", stroke_width=1.8, rx=7)
+    c.text(862, 434, "增量缓存与实时断路一致性保障（SessionAuthorizationPolicy + ScopedAuthzSnapshotCache）", size=14, style="bold", fill="#991B1B")
+    c.text(862, 464, "• 作用域缓存键：rbac:authz:v2:{sys}:{sid}:tv{tokenVer}:sv{sessionVer}:sgv{sysGrantVer}:rc{activeDirectClosureDigest}", size=11, style="mono", fill="#0F172A")
+    c.text(862, 492, "• 精确失效（NFR-03）：修改下级角色 R_junior 的 UI 赋权或上游继承边时，仅递增 R_junior 及其启用祖先角色的 closure_version；", size=12, fill="#1E293B")
+    c.text(862, 518, "  激活了祖先角色的会话因 rc 摘要变化自动重算步骤 3~5，未涉及该子图的其他在线会话 Redis 缓存 100% 保持命中！", size=12, fill="#1E293B")
+    c.text(862, 546, "• Fail-closed：HMAC 失配返 503 DATA_INTEGRITY_*；DB 断连返 503 AUTHORIZATION_STATE_UNAVAILABLE。", size=11, style="bold", fill="#991B1B")
+
+    c.save(OUTPUT_DIR / "derivation-chain-rbac3.svg", OUTPUT_DIR / "derivation-chain-rbac3.png")
 
 
 def build_domain_model() -> None:
@@ -2033,9 +2149,9 @@ def build_hierarchy_fullpower_class() -> None:
 def build_hierarchy_structured_seq() -> None:
     s = SequenceDiagramBuilder(
         "范式一（structured 结构化设计）：addRoleInheritance 添加全局角色继承边顺序图",
-        "重 Service 事务脚本顺序协调零 I/O 快检、全局协调锁、JPA 读写、RbacDerivationAlgorithms 静态判环与共享合规策略",
+        "统一六步标尺：①自环零I/O快检 -> ②L3加锁取数 -> ③静态判环 -> ④跨系统上界与约束检查 -> ⑤JPA落库推进闭包版本 -> ⑥同事务审计",
         width=1620,
-        height=820,
+        height=850,
     )
     s.add_lifeline("caller", 90, 130, "caller: 调用者")
     s.add_lifeline("svc", 300, 235, "service: StructuredRoleHierarchyGrantService")
@@ -2045,21 +2161,22 @@ def build_hierarchy_structured_seq() -> None:
     s.add_lifeline("pol", 1255, 215, "policies: Ceiling & Compliance")
     s.add_lifeline("audit", 1485, 200, "auditRecorder: MutationAuditRecorder")
 
-    s.start_outer_caller_bar("caller", 145, 790)
-    s.sync_call("caller", "svc", 160, 615, "addRoleInheritance(cmd)")
-    s.sync_call("svc", "pol", 205, 28, "assertRootOperatorAndSuperAdminProtection(actor, false)")
-    s.sync_call("svc", "loader", 255, 30, "lockAndBumpGlobalGrantVersion()")
-    s.sync_call("svc", "repos", 305, 34, "senior, junior = findById & existsById(edgeKey)")
-    s.sync_call("svc", "loader", 360, 30, "adj = loadGlobalAdjacency()")
-    s.sync_call("svc", "alg", 412, 30, "cycle = wouldCreateCycle(adj, seniorId, juniorId)")
+    s.start_outer_caller_bar("caller", 145, 815)
+    s.sync_call("caller", "svc", 158, 642, "addRoleInheritance(cmd)")
+    s.sync_call("svc", "svc", 188, 22, "[①自环快检] assert seniorId != juniorId")
+    s.sync_call("svc", "pol", 238, 26, "assertRootOperatorAndSuperAdminProtection(actor, false)")
+    s.sync_call("svc", "loader", 284, 26, "[②L3锁] lockAndBumpGlobalGrantVersion()")
+    s.sync_call("svc", "repos", 328, 28, "senior, junior = findById & existsById(edgeKey)")
+    s.sync_call("svc", "loader", 374, 26, "adj = loadGlobalAdjacency()")
+    s.sync_call("svc", "alg", 420, 26, "[③判环] cycle = wouldCreateCycle(adj, seniorId, juniorId)")
 
-    s.add_fragment("alt", "cycle == false", "caller", "audit", 458, 764, divider_y=698, else_guard="cycle == true")
-    s.sync_call("svc", "pol", 502, 26, "assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
-    s.sync_call("svc", "pol", 546, 26, "assertAllEnabledSystemsCompliant(snapshot, candidateAdj)")
-    s.sync_call("svc", "repos", 588, 20, "saveAndFlush(new RoleHierarchyEntity(s, j))")
-    s.sync_call("svc", "loader", 626, 20, "bumped = bumpAffectedRoleClosureVersions(seniorId, candidateAdj)")
-    s.sync_call("svc", "audit", 664, 20, "recordMutation(edgeId, summary, before, after)")
-    s.reply("svc", "caller", 740, "throw BusinessException(409 ROLE_CYCLE)", is_exception=True)
+    s.add_fragment("alt", "无环且全系统静态/角色权限约束合规", "caller", "audit", 464, 790, divider_y=720, else_guard="成环或跨系统约束拒绝")
+    s.sync_call("svc", "pol", 508, 24, "[④上界] assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
+    s.sync_call("svc", "pol", 550, 24, "[④约束] assertAllEnabledSystemsCompliant(snapshot, candidateAdj)")
+    s.sync_call("svc", "repos", 592, 20, "[⑤持久化] saveAndFlush(new RoleHierarchyEntity(s, j))")
+    s.sync_call("svc", "loader", 630, 20, "[⑤闭包版本] bumpAffectedRoleClosureVersions(seniorId, candidateAdj)")
+    s.sync_call("svc", "audit", 668, 20, "[⑥审计] recordMutation(edgeId, summary, before, after)")
+    s.reply("svc", "caller", 764, "throw 409 (ROLE_CYCLE / CONSTRAINT)", is_exception=True)
 
     s.finish("seq-hierarchy-structured")
 
@@ -2067,9 +2184,9 @@ def build_hierarchy_structured_seq() -> None:
 def build_hierarchy_ddd_seq() -> None:
     s = SequenceDiagramBuilder(
         "范式二（ddd 领域驱动设计）：addRoleInheritance 添加全局角色继承边顺序图",
-        "应用服务编排领域仓储与纯内存聚合根 RoleHierarchyGraph（信息专家内聚判环与祖先闭包计算）",
-        width=1600,
-        height=800,
+        "统一六步标尺：①RoleHierarchyGraph自环快检 -> ②仓储加锁装载纯聚合 -> ③graph.addEdge判环 -> ④跨聚合约束 -> ⑤仓储保存 -> ⑥审计",
+        width=1620,
+        height=850,
     )
     s.add_lifeline("caller", 90, 130, "caller: 调用者")
     s.add_lifeline("app", 295, 220, "service: DddRoleHierarchyService")
@@ -2077,20 +2194,23 @@ def build_hierarchy_ddd_seq() -> None:
     s.add_lifeline("repo", 755, 220, "repository: DddRoleHierarchyRepository")
     s.add_lifeline("graph", 995, 215, "graph: RoleHierarchyGraph")
     s.add_lifeline("pol", 1235, 215, "policies: Ceiling & Compliance")
-    s.add_lifeline("audit", 1465, 200, "auditRecorder: MutationAuditRecorder")
+    s.add_lifeline("audit", 1475, 200, "auditRecorder: MutationAuditRecorder")
 
-    s.start_outer_caller_bar("caller", 145, 740)
-    s.sync_call("caller", "app", 160, 560, "addRoleInheritance(cmd)")
-    s.sync_call("app", "gmeta", 200, 26, "failFastRejectSelfLoopOnAdd(seniorId, juniorId)")
-    s.sync_call("app", "repo", 248, 28, "acquireGlobalGraphLock()")
-    s.sync_call("app", "repo", 296, 32, "graph = loadGlobalGraph()")
-    s.sync_call("app", "graph", 348, 28, "senior, junior = requireRole(id)")
-    s.sync_call("app", "graph", 398, 42, "affectedAncestors = addEdge(senior.id, junior.id)", bar_fill="#E0E7FF")
-    s.sync_call("app", "pol", 468, 34, "assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
-    s.sync_call("app", "pol", 522, 34, "assertAllEnabledSystemsCompliant(snapshot, afterAdj)")
-    s.sync_call("app", "repo", 580, 34, "persistAddedEdgeAndBumpAncestors(s, j, affectedAncestors)")
-    s.sync_call("app", "audit", 638, 28, "recordMutation(edgeId, '[DDD] 添加全局继承边', ...)")
-    s.reply("app", "caller", 695, "void (GrantMutationAspect 同事务写 sys_audit_log)")
+    s.start_outer_caller_bar("caller", 145, 815)
+    s.sync_call("caller", "app", 158, 642, "addRoleInheritance(cmd)")
+    s.sync_call("app", "gmeta", 196, 26, "[①自环快检] failFastRejectSelfLoopOnAdd(seniorId, juniorId)")
+    s.sync_call("app", "repo", 242, 26, "[②L3锁] acquireGlobalGraphLock()")
+    s.sync_call("app", "repo", 288, 28, "[②装载纯聚合] graph = loadGlobalGraph()")
+    s.sync_call("app", "graph", 336, 26, "senior, junior = requireRole(id)")
+    s.sync_call("app", "graph", 382, 36, "[③聚合内判环] affectedAncestors = addEdge(s, j)", bar_fill="#E0E7FF")
+
+    s.add_fragment("alt", "聚合无环且跨聚合上界/静态约束合规", "caller", "audit", 436, 790, divider_y=718, else_guard="聚合抛成环或策略抛约束违规")
+    s.sync_call("app", "pol", 482, 28, "[④上界] assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
+    s.sync_call("app", "pol", 530, 28, "[④约束] assertAllEnabledSystemsCompliant(snapshot, afterAdj)")
+    s.sync_call("app", "repo", 580, 28, "[⑤持久化] persistAddedEdgeAndBumpAncestors(s, j, affectedAncestors)")
+    s.sync_call("app", "audit", 630, 26, "[⑥审计] recordMutation(edgeId, '[DDD] 添加全局继承边', ...)")
+    s.reply("app", "caller", 688, "void (同事务写 sys_audit_log)")
+    s.reply("app", "caller", 764, "throw 409 (ROLE_CYCLE / CONSTRAINT)", is_exception=True)
 
     s.finish("seq-hierarchy-ddd")
 
@@ -2098,35 +2218,36 @@ def build_hierarchy_ddd_seq() -> None:
 def build_hierarchy_fullpower_seq() -> None:
     s = SequenceDiagramBuilder(
         "范式三（fullpower 满血模型）：addRoleInheritance 添加全局角色继承边顺序图",
-        "薄 Service 仅维护事务与审计边界 · FullPowerRoleHierarchy 经 reattachCollaborators 持窄端口自主完成判环、策略与落库",
-        width=1620,
-        height=800,
+        "统一六步标尺：①自环快检 -> ②Catalog加载并reattach窄协作者 -> ③满血对象内判环 -> ④窄网关约束 -> ⑤窄端口落库 -> ⑥审计",
+        width=1640,
+        height=860,
     )
     s.add_lifeline("caller", 90, 130, "caller: 调用者")
     s.add_lifeline("svc", 300, 225, "service: FullPowerRoleHierarchyService")
     s.add_lifeline("cat", 545, 220, "catalog: FullPowerRoleCatalogService")
     s.add_lifeline("domain", 805, 235, "hierarchy: FullPowerRoleHierarchy")
     s.add_lifeline("gw", 1070, 225, "gateway: FullPowerComplianceGateway")
-    s.add_lifeline("port", 1310, 215, "port: FullPowerRolePersistencePort")
-    s.add_lifeline("audit", 1515, 165, "audit: AuditRecorder")
+    s.add_lifeline("port", 1315, 215, "port: FullPowerRolePersistencePort")
+    s.add_lifeline("audit", 1528, 168, "audit: AuditRecorder")
 
-    s.start_outer_caller_bar("caller", 145, 735)
-    s.sync_call("caller", "svc", 160, 555, "addRoleInheritance(cmd)")
-    s.sync_call("svc", "cat", 205, 28, "actor = requireCurrentOperator()")
-    s.sync_call("svc", "cat", 255, 85, "hierarchy = loadLockedHierarchy(actor)")
-    s.sync_call("cat", "port", 280, 26, "rawGraph = lockAndLoadGlobalHierarchy()")
-    s.sync_call("cat", "domain", 314, 22, "reattachCollaborators(collaborators)", bar_fill="#F3E8FF")
+    s.start_outer_caller_bar("caller", 145, 825)
+    s.sync_call("caller", "svc", 158, 650, "addRoleInheritance(cmd)")
+    s.sync_call("svc", "svc", 186, 20, "[①自环快检] assert seniorId != juniorId")
+    s.sync_call("svc", "cat", 230, 24, "actor = requireCurrentOperator()")
+    s.sync_call("svc", "cat", 272, 78, "[②加载并挂载窄端口] hierarchy = loadLockedHierarchy(actor)")
+    s.sync_call("cat", "port", 294, 22, "rawGraph = lockAndLoadGlobalHierarchy()")
+    s.sync_call("cat", "domain", 324, 20, "reattachCollaborators(collaborators)", bar_fill="#F3E8FF")
 
-    # 核心：满血对象自主编排！
-    s.sync_call("svc", "domain", 375, 245, "addInheritanceEdge(actor, seniorId, juniorId)", bar_fill="#F3E8FF")
-    s.sync_call("domain", "gw", 412, 30, "assertRootOperatorAndSuperAdminProtection(actor, builtin)")
-    s.sync_call("domain", "domain", 455, 26, "assertEdgeAbsentAndAcyclic(seniorId, juniorId)")
-    s.sync_call("domain", "gw", 508, 30, "assertHierarchyDeltaWithinCeiling(actor, beforeAdj, afterAdj)")
-    s.sync_call("domain", "gw", 552, 30, "assertAllSystemsStaticAndRolePermCompliant(afterAdj)")
-    s.sync_call("domain", "port", 594, 24, "insertHierarchyEdgeAndBumpAncestors(s, j, affectedAncestors)")
-
-    s.sync_call("svc", "audit", 648, 28, "recordMutation(edgeId, '[FullPower] 添加全局继承边', ...)")
-    s.reply("svc", "caller", 698, "void (事务提交 & 增量推进祖先角色 closure_version)")
+    s.add_fragment("alt", "满血对象判环通过且窄协作者合规校验通过", "caller", "audit", 368, 798, divider_y=728, else_guard="成环或跨系统约束拒绝")
+    s.sync_call("svc", "domain", 412, 236, "addInheritanceEdge(actor, seniorId, juniorId)", bar_fill="#F3E8FF")
+    s.sync_call("domain", "gw", 442, 24, "assertRootOperatorAndSuperAdminProtection(actor, builtin)")
+    s.sync_call("domain", "domain", 478, 22, "[③满血内聚判环] assertEdgeAbsentAndAcyclic(s, j)")
+    s.sync_call("domain", "gw", 524, 24, "[④上界] assertHierarchyDeltaWithinCeiling(actor, before, after)")
+    s.sync_call("domain", "gw", 564, 24, "[④约束] assertAllSystemsStaticAndRolePermCompliant(afterAdj)")
+    s.sync_call("domain", "port", 604, 22, "[⑤持久化委派] insertHierarchyEdgeAndBumpAncestors(s, j, ancestors)")
+    s.sync_call("svc", "audit", 666, 24, "[⑥审计] recordMutation(edgeId, '[FullPower] 添加全局继承边', ...)")
+    s.reply("svc", "caller", 708, "void (推进祖先 closure_version)")
+    s.reply("svc", "caller", 772, "throw 409 (ROLE_CYCLE / CONSTRAINT)", is_exception=True)
 
     s.finish("seq-hierarchy-fullpower")
 
@@ -2216,17 +2337,19 @@ def build_reactive_fullpower_class() -> None:
         "sess_port", 1270, 345, 430, "FullPowerReactiveSessionPort", "«interface»",
         attrs=[],
         methods=[
+            "+ currentAuthenticatedSessionReactive(): Mono<Session>",
+            "+ requireCurrentOperatorReactive(): Mono<OperatorContext>",
             "+ loadFullPowerSessionReactive(sid, sys): Mono<Session>",
         ],
         header_fill="#F8FAFC", border="#475569",
     ))
 
     b.add_class(UmlClassSpec(
-        "resolver", 1270, 525, 430, "ReactiveSessionAuthzResolver", None,
+        "resolver", 1270, 535, 430, "ReactiveSessionAuthzResolver", None,
         attrs=[],
         methods=[
             "+ authenticateReactive(jti, sub, sid, aud, tv): Mono",
-            "+ loadFullPowerSessionReactive(sid, sys): Mono<Session>",
+            "+ currentAuthenticatedSessionReactive(): Mono<Session>",
         ],
         header_fill="#EFF6FF", border="#1D4ED8",
     ))
@@ -2294,7 +2417,7 @@ def build_reactive_vs_mvc_seq() -> None:
 
     s.sync_call("sec", "hdl", 558, 155, "handleCheckApiPermission(request) [Context 携带 FullPowerUserSession]")
     s.sync_call("hdl", "svc", 594, 82, "checkCurrentApiPermissionReactive('CV')", bar_fill="#F3E8FF")
-    s.sync_call("svc", "svc", 620, 28, "loadCurrentSessionReactive() -> isApiOperationAllowed('CV')")
+    s.sync_call("svc", "res", 620, 28, "currentAuthenticatedSessionReactive() -> Mono.map(isApiOperationAllowed)")
     s.reply("hdl", "sec", 698, "200 OK {'operationId':'CV', 'allowed':true} + X-RBAC3-Plane")
     s.reply("sec", "caller", 740, "HTTP 200 JSON (ReactiveMongoTemplate 异步写日志)")
 
@@ -2519,7 +2642,7 @@ def build_database_er() -> None:
         (355, 260, 290, "7. sys_role", "#EEF2FF", "#4338CA", ["PK id: BIGINT", "UQ code: VARCHAR(64)", "status / builtin: BOOLEAN", "closure_version / version"]),
         (675, 260, 285, "8. sys_role_hierarchy [全局 DAG]", "#EEF2FF", "#4338CA", ["PK,FK senior_role_id -> sys_role", "PK,FK junior_role_id -> sys_role", "CHECK (senior <> junior)", "(无 system_id，全局跨系统共享)"]),
         (990, 260, 295, "9. sys_role_ui_resource [HMAC]", "#FEF2F2", "#DC2626", ["PK,FK system_id -> sys_system", "PK,FK role_id -> sys_role", "PK,FK ui_resource_id -> sys_ui", "integrity_mac: CHAR(64)"]),
-        (1315, 260, 265, "19. sys_grant_version", "#FEF3C7", "#D97706", ["PK id: SMALLINT (固定 id=1)", "version: BIGINT", "(仅全局继承图加减边、静态约束", "启用与最后超管缩权短事务加锁)"]),
+        (1315, 260, 265, "19. sys_grant_version", "#FEF3C7", "#D97706", ["PK id: SMALLINT (固定 id=1)", "version: BIGINT", "(仅全局继承图、静态/权限角色数", "约束及最后超管缩权按序加锁)"]),
 
         # Row 3: RBAC2 多态约束与会话令牌域 (5 tables)
         (40, 432, 285, "10. sys_constraint_rule [OCP]", "#ECFDF5", "#059669", ["PK id / FK system_id", "code / dimension / kind", "scope: VARCHAR(40) (开放扩展)", "min_count / max_count / status"]),
@@ -2573,8 +2696,9 @@ def build_database_er() -> None:
 
 ALL_BUILDERS = [
     build_package_architecture,
-    build_module_component_diagram,
+    build_package_paradigms_diagram,
     build_domain_model,
+    build_derivation_chain_diagram,
     build_state_machines,
     build_ocp_constraint_class_diagram,
     build_hierarchy_structured_class,

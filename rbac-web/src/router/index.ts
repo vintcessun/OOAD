@@ -124,9 +124,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       return to.path === '/login' ? true : loginLocation
     }
 
-    // 2. 已携带令牌：首次进入、缓存超过 30s 或跨管理页跳转时同步核验最新会话档案
+    // 2. 已携带令牌：首次进入或会话档案缓存超过 30s 时核验最新会话档案（避免侧边栏每次切换路由都同步阻塞请求）
     const isManagementRoute = pageByPath.has(to.path)
-    if (!auth.loaded || Date.now() - auth.loadedAt > 30_000 || (isManagementRoute && to.path !== from.path)) {
+    if (!auth.loaded || Date.now() - auth.loadedAt > 30_000) {
       try {
         await auth.refresh()
       } catch (error) {

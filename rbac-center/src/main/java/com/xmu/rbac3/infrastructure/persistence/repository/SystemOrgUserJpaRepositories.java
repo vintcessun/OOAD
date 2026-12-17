@@ -82,6 +82,9 @@ public final class SystemOrgUserJpaRepositories {
         /** 批量找出给定父部门 ID 集合中至少拥有一个启用态子部门的父部门 ID 列表。 */
         @Query("select distinct d.parentId from DepartmentEntity d where d.status = 'ENABLED' and d.parentId in :parentIds")
         List<Long> findParentIdsHavingEnabledChildren(@Param("parentIds") Collection<Long> parentIds);
+
+        /** 判断指定部门下是否存在任何直接子部门（无论启用或停用）。 */
+        boolean existsByParentId(long parentId);
     }
 
     /**
@@ -128,6 +131,55 @@ public final class SystemOrgUserJpaRepositories {
 
         /** 判断指定部门下是否存在任何现存或历史逻辑删除的用户记录。 */
         boolean existsByDepartmentId(long departmentId);
+
+        /** 按归属部门与账号状态分组统计用户数量，消除组织树组装时的全表加载。 */
+        @Query("select u.departmentId, u.status, count(u) from UserEntity u group by u.departmentId, u.status")
+        List<Object[]> countUsersGroupedByDepartmentAndStatus();
+
+        /** 在数据库侧按操作者管辖物化路径前缀、可选精确部门与可选状态分页筛选非删除用户（无关键词时直接走数据库分页）。 */
+        @Query("select u from UserEntity u join DepartmentEntity d on d.id = u.departmentId "
+                + "where u.status <> 'DELETED' "
+                + "and d.path like concat(:deptPathPrefix, '%') "
+                + "and (:exactDeptId is null or u.departmentId = :exactDeptId) "
+                + "and (:status is null or u.status = :status) "
+                + "order by u.id asc")
+        Page<UserEntity> findScopedUsersPaged(
+                @Param("deptPathPrefix") String deptPathPrefix,
+                @Param("exactDeptId") Long exactDeptId,
+                @Param("status") String status,
+                Pageable pageable);
+
+        /** 在数据库侧按登录名、主体标识或精确盲索引（姓名/学工号/电话）下推分页检索管辖范围内用户。 */
+        @Query("select u from UserEntity u join DepartmentEntity d on d.id = u.departmentId "
+                + "where u.status <> 'DELETED' "
+                + "and d.path like concat(:deptPathPrefix, '%') "
+                + "and (:exactDeptId is null or u.departmentId = :exactDeptId) "
+                + "and (:status is null or u.status = :status) "
+                + "and (lower(u.username) like lower(concat('%', :kw, '%')) "
+                + "     or lower(u.subject) like lower(concat('%', :kw, '%')) "
+                + "     or u.nameLookupHmac = :blindHmac "
+                + "     or u.noLookupHmac = :blindHmac "
+                + "     or u.phoneLookupHmac = :blindHmac) "
+                + "order by u.id asc")
+        Page<UserEntity> searchScopedUsersByIndexedKeywordPaged(
+                @Param("deptPathPrefix") String deptPathPrefix,
+                @Param("exactDeptId") Long exactDeptId,
+                @Param("status") String status,
+                @Param("kw") String keyword,
+                @Param("blindHmac") String blindHmac,
+                Pageable pageable);
+
+        /** 在数据库侧按管辖物化路径前缀、可选精确部门与状态筛选候选用户（仅在加密姓名/工号模糊子串未命中盲索引时作有界回退）。 */
+        @Query("select u from UserEntity u join DepartmentEntity d on d.id = u.departmentId "
+                + "where u.status <> 'DELETED' "
+                + "and d.path like concat(:deptPathPrefix, '%') "
+                + "and (:exactDeptId is null or u.departmentId = :exactDeptId) "
+                + "and (:status is null or u.status = :status) "
+                + "order by u.id asc")
+        List<UserEntity> findScopedUsers(
+                @Param("deptPathPrefix") String deptPathPrefix,
+                @Param("exactDeptId") Long exactDeptId,
+                @Param("status") String status);
     }
 
     /**

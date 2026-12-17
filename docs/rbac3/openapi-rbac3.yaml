@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 统一身份与权限中心（RBAC3）权威接口契约
-  version: 2.0.0
-  summary: 同步对齐课程成绩办法 V8、course-project-management 真实源码与概要设计 v2.0 的冻结版 OpenAPI 3.1 规范
+  version: 2.0.1
+  summary: 同步对齐课程成绩计算办法 V7（2026-12-12）、course-project-management 真实源码与概要设计 v3.2 的冻结版 OpenAPI 3.1 规范
   description: |
     本规范冻结 `rbac-center` 全部外部统一身份/审计接入接口（`/auth/*`、`/identity/*`）与管理后台接口（`/api/v1/*`）：
     1. `/auth/*` 外部契约一律直接返回顶层无包裹 JSON，字节级兼容 `course-project-mgt` 的 `UnifiedIdentityClient`、`UnifiedAuditClient` 与前端 `IdentityDepartmentPicker.vue`；`traceId` 通过响应头 `X-Trace-Id` 回传。

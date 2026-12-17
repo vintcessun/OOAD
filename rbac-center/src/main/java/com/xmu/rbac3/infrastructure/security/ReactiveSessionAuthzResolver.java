@@ -5,6 +5,8 @@ import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort.ReactiveSessionHeader;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort.ReactiveVerifiedTokenUser;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveSessionPort;
+import com.xmu.rbac3.service.port.error.BusinessErrorCode;
+import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.security.AuthzSnapshotCachePort;
 import com.xmu.rbac3.service.port.security.CachedSessionAuthzSnapshot;
 import com.xmu.rbac3.service.port.security.OperatorContext;
@@ -12,6 +14,10 @@ import com.xmu.rbac3.service.shared.model.SessionStatus;
 import com.xmu.rbac3.service.shared.policy.SessionAuthorizationPolicy;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.context.SecurityContext;
 import reactor.core.publisher.Mono;
 
 /**
@@ -75,6 +81,48 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
                                         verifiedUser, sessionId, audienceSystemCode))
                         .map(pair -> buildAuthenticatedContext(
                                 verifiedUser, pair.header(), pair.snapshot(), audienceSystemCode, tokenVersion)));
+    }
+
+    /**
+     * 从当前响应式安全上下文直接提取认证过滤器已装载的 {@link FullPowerUserSession}（零重复 I/O）；
+     * 若脱离过滤器单测仅注入了 {@link OperatorContext}，则平稳回退至 {@link #loadFullPowerSessionReactive}。
+     *
+     * <p>GRASP：间接（Indirection）与保护变化（Protected Variations）。将 Spring Security 响应式上下文访问隔离在安全基础设施层。
+     *
+     * @return 当前请求满血用户会话对象流
+     */
+    @Override
+    public Mono<FullPowerUserSession> currentAuthenticatedSessionReactive() {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .filter(auth -> auth != null && auth.getPrincipal() instanceof OperatorContext)
+                .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "未登录或访问令牌缺失")))
+                .flatMap(auth -> {
+                    OperatorContext actor = (OperatorContext) auth.getPrincipal();
+                    if (auth.getDetails() instanceof FullPowerUserSession verifiedSession
+                            && verifiedSession.sessionId() == actor.sessionId()
+                            && Objects.equals(verifiedSession.systemCode(), actor.audienceSystemCode())) {
+                        return Mono.just(verifiedSession);
+                    }
+                    return loadFullPowerSessionReactive(actor.sessionId(), actor.audienceSystemCode());
+                });
+    }
+
+    /**
+     * 从当前响应式安全上下文提取已认证操作者 {@link OperatorContext}，未登录时发出 {@code UNAUTHENTICATED}。
+     *
+     * <p>GRASP：保护变化（Protected Variations）。避免业务服务层直接依赖 {@link ReactiveSecurityContextHolder}。
+     *
+     * @return 当前已认证操作者上下文单元素流
+     */
+    @Override
+    public Mono<OperatorContext> requireCurrentOperatorReactive() {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .filter(auth -> auth != null && auth.getPrincipal() instanceof OperatorContext)
+                .map(Authentication::getPrincipal)
+                .cast(OperatorContext.class)
+                .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "未登录或访问令牌缺失")));
     }
 
     /**

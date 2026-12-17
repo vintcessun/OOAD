@@ -11,9 +11,19 @@ spring:
       - org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration
       - org.springframework.boot.autoconfigure.sql.init.SqlInitializationAutoConfiguration
   r2dbc:
-    url: ${SPRING_R2DBC_URL:r2dbc:h2:mem:///rbac3_shared}
+    url: ${SPRING_R2DBC_URL:r2dbc:h2:mem:///rbac3_shared;DB_CLOSE_DELAY=-1}
     username: ${SPRING_R2DBC_USERNAME:sa}
     password: ${SPRING_R2DBC_PASSWORD:}
+    pool:
+      enabled: ${SPRING_R2DBC_POOL_ENABLED:true}
+      initial-size: ${SPRING_R2DBC_POOL_INITIAL_SIZE:2}
+      max-size: ${SPRING_R2DBC_POOL_MAX_SIZE:8}
+      max-idle-time: ${SPRING_R2DBC_POOL_MAX_IDLE_TIME:8m}
+      max-life-time: ${SPRING_R2DBC_POOL_MAX_LIFE_TIME:12m}
+      max-acquire-time: ${SPRING_R2DBC_POOL_MAX_ACQUIRE_TIME:5s}
+      max-create-connection-time: ${SPRING_R2DBC_POOL_MAX_CREATE_CONNECTION_TIME:5s}
+      validation-depth: remote
+      validation-query: SELECT 1
 
 app:
   backend-strategy: fullpower

@@ -5,8 +5,8 @@
 :sectnums:
 :icons: font
 :source-highlighter: highlight.js
-:revnumber: v2.5
-:revdate: 2026-12-16
+:revnumber: v2.6
+:revdate: 2026-12-17
 
 == 交付定位与审查范围总览
 
@@ -77,13 +77,13 @@
 |===
 |模块职责 |源码路径 |核心审查要点
 
-|角色与约束共享 MVC Controller、管理治理 Controller 与协议异常映射
+|角色与约束共享 MVC Controller、四组高内聚管理治理 Controller 与协议异常映射
 |`com.xmu.rbac3.api.role.RoleHierarchyGrantController` +
 `com.xmu.rbac3.api.constraint.ConstraintRuleController` +
-`com.xmu.rbac3.api.governance.AdminGovernanceController` +
-`com.xmu.rbac3.api.common.AdminApiExceptionAdvice` +
+`com.xmu.rbac3.api.governance.SessionProfileController` / `SystemResourceGovernanceController` / `DepartmentUserGovernanceController` / `RoleConstraintGovernanceController` +
+`com.xmu.rbac3.api.common.AdminApiExceptionAdvice` / `DataResourceExceptionDiagnostics` +
 `com.xmu.rbac3.api.common.HttpErrorStatusMapper`
-|仅依赖 `service.port.*` 入站接口；请求 DTO 采用强类型枚举 `ConstraintTargetStatus` 与编译期 `@CopyTo` + `CloneFactory.copy`；管理端异常处理器按 `assignableTypes` 独立输出 `AdminEnvelope`，通过穷尽 `switch` 将无传输耦合的 `BusinessErrorCode` 映射为 HTTP 状态码。
+|仅依赖 `service.port.*` 入站接口；管理台目录与基础治理按业务内聚拆分为会话档案、系统资源、组织用户与角色约束 4 个独立控制器与 4 对「纯服务 + 窄持久化端口 + 单一职责 JPA 适配器」；数据库资源断连统一映射 `503 AUTHORIZATION_STATE_UNAVAILABLE` 并记录底层驱动异常类型与 `SQLSTATE`。
 
 |认证目录、模拟鉴权与日志共享 MVC Controller
 |`com.xmu.rbac3.api.auth.ExternalAuthAndDirectoryController` +
@@ -162,15 +162,15 @@
 ** `infrastructure.security` 与 `infrastructure.integration` 独立承载外层认证、会话快照协调与课程中心网关代理：`ServletJwtApiGateFilter`（直接复用快照 `effectiveRoleIds()`，消除每请求全表扫 `sys_role`）、`CourseIntegrationProxyFilter`（加载 `course-integration-routes.tsv` 80 条固定课程路由执行前置操作鉴权并剥离客户端伪造密钥头）、`ScopedSessionAuthzResolver`（MVC 会话缓存与 `SessionAuthorizationPolicy` 协调）、`ReactiveSessionAuthzResolver`（WebFlux 会话缓存与纯策略协调）；
 ** `Rs256JwtTokenAdapter`：支持持久 PKCS#8/X.509 PEM 密钥对加载（代码默认 `allowEphemeralKey=false` 生产缺失即快速失败）、`previous-public-keys` 按 Header `kid` 平滑轮换验签与多公钥 JWKS 发布，以及显式演示模式下的公钥 SHA-256 指纹 `kid` 绑定；
 ** `SharedDomainPolicyConfig` 与 `BackendParadigmCompositionConfig`：在组合根集中装配跨范式纯领域策略与 4 个范式/运行时切片。
-* **密码学与三表 `HMAC-SHA256` 防篡改（成绩办法 V8 第 2 条）**：
+* **密码学与三表 `HMAC-SHA256` 防篡改（成绩计算办法 V7）**：
 ** `BcryptPasswordCryptoAdapter`：`BCrypt` 单向哈希 + UTF-8 `<= 72` 字节防静默截断守卫；
 ** `AesGcmFieldEncryptionAdapter`：用户姓名、学工号、手机号与审计快照姓名的 `AES-256-GCM`（96-bit 随机 nonce + 绑定表名/主体/字段名/密钥版本的 AAD）对称加解密 + 独立密钥 `HMAC-SHA256` 盲索引（无内部 `boolean` 控制耦合）；
 ** `HmacRowIntegrityAdapter`：对 `sys_user`、`sys_user_role`、`sys_role_ui_resource` 执行常量时间 `HMAC-SHA256` 签名与验签（MVC 与 R2DBC 双平面全覆盖），发现篡改立即写入 MongoDB `CRITICAL` `HMAC_TAMPER_DETECTED` 安全告警并返回 `503 DATA_INTEGRITY_UNAVAILABLE`（Fail-closed）；
 ** `LoginAttemptPersistenceSupport`：通过 `@Transactional(propagation = Propagation.REQUIRES_NEW)` 独立提交连续失败计数、第 5 次 15 分钟锁定与重算后的用户行 `HMAC`。
-* **Redis 双层缓存（成绩办法 V8 第 4、7 条）**：
-** `ServletJpaAndSpringCacheConfig`：标准 `Spring Cache` `RedisCacheManager`（`rbac:user-lookup`、`rbac:dept-page`、`rbac:dept-users`、`rbac:system-meta`）及 Redis 故障自动回源数据库的 `CacheErrorHandler`；
+* **Redis 双层缓存与连接池防 IPVS 空闲断连（成绩计算办法 V7）**：
+** `ServletJpaAndSpringCacheConfig`：标准 `Spring Cache` `RedisCacheManager`（复用 `RbacCacheNames` 常量：`rbac:user-lookup`、`rbac:dept-page`、`rbac:dept-users`、`rbac:system-meta`）及 Redis 故障自动回源数据库的 `CacheErrorHandler`；HikariCP `max-lifetime=10m` 与 WebFlux `r2dbc-pool` `max-life-time=12m`、`validation-depth=remote` 严格小于 Swarm IPVS 15m 空闲超时；
 ** `ScopedAuthzSnapshotCacheAdapter`：同时支持同步 `StringRedisTemplate` 与响应式 `ReactiveStringRedisTemplate` 的作用域版本化会话鉴权快照（将当前会话激活直接角色的 `closure_version` 排序摘要编入缓存键，修改角色 `R1` 仅推进 `R1` 及其上级祖先 `closure_version`，无关角色 `R2` 的在线会话缓存 100% 保持命中）。
-* **`Spring Data MongoDB` 三集合日志与显式四层 AOP 切面顺序（审查红线 3 & V8 第 3、6、7 条）**：
+* **`Spring Data MongoDB` 三集合日志与显式四层 AOP 切面顺序（审查红线 3 & 成绩计算办法 V7）**：
 ** `MongoOperationalLogAdapter`：统一管理 `rbac_operation_logs`（30 天 TTL）、`rbac_security_logs`（180 天 TTL）与 `rbac_audit_log_views`，内置敏感键自动脱敏；
 ** 严格代理顺序：`MongoLayerLoggingAspect(@Order(1))` -> `@EnableTransactionManagement(order = 10)` -> `GrantMutationAspect(@Order(20))` -> `OperableSuperAdminAspect(@Order(25))`（仅拦截显式标注 `@PreserveOperableSuperAdmin` 的缩权方法），确保最后一位有效 `SUPER_ADMIN` 复核先于本地 `sys_audit_log` 写入且严格运行在业务写事务内部（任一失败整事务原子回滚），而分层运行日志与安全告警在事务回滚时依然可靠落入 MongoDB。
 
@@ -198,7 +198,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 3. `FullPowerMvcEquivalenceContractTest`：`fullpower` 满血模型 MVC 平面全链路契约验证；
 4. `FullPowerReactiveWebFluxR2dbcContractTest`：`fullpower` 专属 `reactive` Profile（断言容器内零阻塞 `DataSource`/`EntityManagerFactory`，用 `WebTestClient` + `StepVerifier` 验证全部 9 个高频只读端点、R2DBC 三表 HMAC 防篡改 `503`、Reactive Redis 缓存与 Reactive MongoDB 日志）；
 5. `OcpExtensibilityAndFullPowerReattachTest`：零生产代码修改注入第 12 种新约束策略验证 OCP + 满血对象 Java 序列化剥离 `transient` 窄协作者与 `reattachCollaborators` 恢复验证；
-6. `ConcurrencyWriteSkewTest`：双线程并发提交反向继承边（`A -> B` 与 `B -> A`），验证严格 1 笔 `201`、1 笔 `409 ROLE_CYCLE`；
+6. `ConcurrencyWriteSkewTest`：7 组双线程真实并发竞态测试——① 反向继承边（`A -> B` 与 `B -> A`）L3 防成环；② 不同普通用户并发角色赋权双 `200` 且 `sys_grant_version` 零递增；③ `ROLE_HOLDER_COUNT(maxCount=1)` 最后席位跨用户争抢（L2 用户行锁 + 升序 L2 角色行锁）；④ 同用户并发 `SSD` 互斥指派；⑤ 同用户并发 `STATIC_CO` 指派前件+撤销后件写偏序防护；⑥ 跨不同用户行并发撤销最后 2 位 `SUPER_ADMIN`（条件 L3 锁防超管归零）；⑦ 跨角色并发争抢 `PERMISSION_ROLE_COUNT(maxCount=1)` 最后权限席位；
 7. `Rbac3ArchitectureRedlineTest`：ArchUnit 固化三范式互相隔离、`service.port` 100% 纯契约无 HTTP/Spring 耦合、`service.shared` 100% 纯 JDK、`service.ddd` 与 `service.fullpower` 对 `infrastructure`/`config`/`api` 零反向依赖、DDD 与 FullPower 领域模型对 `*UseCase` DTO 零耦合、持久化层零约束引擎/业务策略/会话缓存适配器依赖、零 `boolean` 控制耦合，以及 `Rs256JwtTokenAdapter` 生产缺钥快速失败与多公钥 `kid` 平滑轮换验签单测。
 
 === 2. 运行前端 TypeScript 类型检查与全量 Vitest 覆盖率测试

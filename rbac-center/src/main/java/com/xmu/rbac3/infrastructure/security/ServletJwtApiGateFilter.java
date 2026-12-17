@@ -24,6 +24,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,13 +32,19 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.TransactionException;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -52,6 +59,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * </ul>
  */
 public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(ServletJwtApiGateFilter.class);
 
     private final JwtTokenPort jwtTokenPort;
     private final TokenRevocationJpaRepository tokenRevocationRepo;
@@ -205,6 +214,18 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
         } catch (BusinessException bex) {
             int status = errorStatusResolver.applyAsInt(bex.errorCode());
             writeFilterErrorJson(request, response, status, bex.errorCode().name(), bex.getMessage());
+        } catch (DataAccessException | TransactionException dae) {
+            if (dae instanceof ConcurrencyFailureException || dae instanceof DataIntegrityViolationException) {
+                throw dae;
+            }
+            logServletFilterDataResourceFailure(traceId, dae);
+            int status = errorStatusResolver.applyAsInt(BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+            writeFilterErrorJson(
+                    request,
+                    response,
+                    status,
+                    BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE.name(),
+                    "授权状态存储暂时不可用，请稍后重试");
         } finally {
             SecurityContextHolder.clearContext();
             MDC.remove("traceId");
@@ -378,5 +399,34 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
                 candidate.trim().getBytes(StandardCharsets.UTF_8))) {
             throw new BusinessException(BusinessErrorCode.FORBIDDEN, "服务间鉴权密钥缺失或无效");
         }
+    }
+
+    /**
+     * 在认证过滤阶段捕获数据库资源故障时，遍历因果链记录底层驱动异常类名与 {@code SQLSTATE}。
+     */
+    private static void logServletFilterDataResourceFailure(String traceId, Throwable ex) {
+        String driverType = ex.getClass().getName();
+        String sqlState = "N/A";
+        int vendorCode = 0;
+        Throwable cursor = ex;
+        while (cursor != null) {
+            driverType = cursor.getClass().getName();
+            if (cursor instanceof SQLException sqlEx) {
+                if (sqlEx.getSQLState() != null && !sqlEx.getSQLState().isBlank()) {
+                    sqlState = sqlEx.getSQLState();
+                }
+                vendorCode = sqlEx.getErrorCode();
+                break;
+            }
+            cursor = cursor.getCause();
+        }
+        log.error(
+                "Authorization state data resource unavailable in ServletJwtApiGateFilter [traceId={}, driverException={}, sqlState={}, vendorCode={}]: {}",
+                traceId,
+                driverType,
+                sqlState,
+                vendorCode,
+                ex.getMessage(),
+                ex);
     }
 }

@@ -9,8 +9,8 @@
 <rect x="548.0" y="343.0" width="550.0" height="162.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="38.0" y="323.0" width="415.0" height="185.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="38.0" y="588.0" width="415.0" height="93.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
-<rect x="1273.0" y="348.0" width="430.0" height="93.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
-<rect x="1273.0" y="528.0" width="430.0" height="94.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
+<rect x="1273.0" y="348.0" width="430.0" height="127.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
+<rect x="1273.0" y="538.0" width="430.0" height="94.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="513.0" y="733.0" width="530.0" height="127.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="1188.0" y="733.0" width="515.0" height="94.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="1306.0" y="9.0" width="410.0" height="50.0" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4" rx="6" ry="6"/>
@@ -42,14 +42,14 @@
 <rect x="35.0" y="585.0" width="415.0" height="46.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.8"/>
 <line x1="35.0" y1="631.0" x2="450.0" y2="631.0" stroke="#4338CA" stroke-width="1.35"/>
 <line x1="35.0" y1="651.0" x2="450.0" y2="651.0" stroke="#4338CA" stroke-width="1.35"/>
-<rect x="1270.0" y="345.0" width="430.0" height="93.0" fill="#FFFFFF" stroke="#475569" stroke-width="1.8"/>
+<rect x="1270.0" y="345.0" width="430.0" height="127.0" fill="#FFFFFF" stroke="#475569" stroke-width="1.8"/>
 <rect x="1270.0" y="345.0" width="430.0" height="46.0" fill="#F8FAFC" stroke="#475569" stroke-width="1.8"/>
 <line x1="1270.0" y1="391.0" x2="1700.0" y2="391.0" stroke="#475569" stroke-width="1.35"/>
 <line x1="1270.0" y1="411.0" x2="1700.0" y2="411.0" stroke="#475569" stroke-width="1.35"/>
-<rect x="1270.0" y="525.0" width="430.0" height="94.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.8"/>
-<rect x="1270.0" y="525.0" width="430.0" height="30.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.8"/>
-<line x1="1270.0" y1="555.0" x2="1700.0" y2="555.0" stroke="#1D4ED8" stroke-width="1.35"/>
-<line x1="1270.0" y1="575.0" x2="1700.0" y2="575.0" stroke="#1D4ED8" stroke-width="1.35"/>
+<rect x="1270.0" y="535.0" width="430.0" height="94.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.8"/>
+<rect x="1270.0" y="535.0" width="430.0" height="30.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.8"/>
+<line x1="1270.0" y1="565.0" x2="1700.0" y2="565.0" stroke="#1D4ED8" stroke-width="1.35"/>
+<line x1="1270.0" y1="585.0" x2="1700.0" y2="585.0" stroke="#1D4ED8" stroke-width="1.35"/>
 <rect x="510.0" y="730.0" width="530.0" height="127.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8"/>
 <rect x="510.0" y="730.0" width="530.0" height="46.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
 <line x1="510.0" y1="776.0" x2="1040.0" y2="776.0" stroke="#D97706" stroke-width="1.35"/>
@@ -67,10 +67,10 @@
 <line x1="545.0" y1="472.8" x2="500.0" y2="510.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="500.0" y1="510.0" x2="500.0" y2="625.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="500.0" y1="625.0" x2="450.0" y2="626.9" stroke="#334155" stroke-width="1.9"/>
-<line x1="1095.0" y1="380.5" x2="1270.0" y2="391.5" stroke="#334155" stroke-width="1.9"/>
-<line x1="1485.0" y1="525.0" x2="1485.0" y2="450.4" stroke="#334155" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="1095.0" y1="380.5" x2="1270.0" y2="408.5" stroke="#334155" stroke-width="1.9"/>
+<line x1="1485.0" y1="535.0" x2="1485.0" y2="484.4" stroke="#334155" stroke-width="1.85" stroke-dasharray="6,4"/>
 <line x1="765.0" y1="502.0" x2="764.4" y2="730.0" stroke="#334155" stroke-width="1.9"/>
-<line x1="1270.0" y1="586.1" x2="976.0" y2="608.0" stroke="#334155" stroke-width="1.9"/>
+<line x1="1270.0" y1="596.1" x2="976.0" y2="608.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="976.0" y1="608.0" x2="976.4" y2="730.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="1185.0" y1="777.0" x2="1052.3" y2="792.1" stroke="#334155" stroke-width="1.85" stroke-dasharray="6,4"/>
 <text x="28.0" y="30.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" fill="#0F172A" text-anchor="start">FullPower 专属函数式响应式（Spring WebFlux + Spring Data R2DBC）高频读平面协作类图</text>
@@ -119,10 +119,12 @@
 <text x="45.0" y="665.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ evaluate(raw, target): AuthorizationEvaluationResult</text>
 <text x="1485.0" y="359.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">«interface»</text>
 <text x="1485.0" y="379.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">FullPowerReactiveSessionPort</text>
-<text x="1280.0" y="425.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ loadFullPowerSessionReactive(sid, sys): Mono&lt;Session&gt;</text>
-<text x="1485.0" y="544.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">ReactiveSessionAuthzResolver</text>
-<text x="1280.0" y="589.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ authenticateReactive(jti, sub, sid, aud, tv): Mono</text>
-<text x="1280.0" y="606.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ loadFullPowerSessionReactive(sid, sys): Mono&lt;Session&gt;</text>
+<text x="1280.0" y="425.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ currentAuthenticatedSessionReactive(): Mono&lt;Session&gt;</text>
+<text x="1280.0" y="442.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ requireCurrentOperatorReactive(): Mono&lt;OperatorContext&gt;</text>
+<text x="1280.0" y="459.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ loadFullPowerSessionReactive(sid, sys): Mono&lt;Session&gt;</text>
+<text x="1485.0" y="554.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">ReactiveSessionAuthzResolver</text>
+<text x="1280.0" y="599.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ authenticateReactive(jti, sub, sid, aud, tv): Mono</text>
+<text x="1280.0" y="616.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ currentAuthenticatedSessionReactive(): Mono&lt;Session&gt;</text>
 <text x="775.0" y="744.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">«interface»</text>
 <text x="775.0" y="764.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">FullPowerReactiveReadPort</text>
 <text x="520.0" y="810.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ loadSessionHeaderReactive(sid: long, sys: String): Mono&lt;Header&gt;</text>
@@ -144,11 +146,11 @@
 <line x1="459.0" y1="631.1" x2="450.0" y2="626.9" stroke="#334155" stroke-width="1.9"/>
 <rect x="456.0" y="605.9" width="106.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="459.0" y="617.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">simulationPolicy</text>
-<line x1="1260.9" y1="395.6" x2="1270.0" y2="391.5" stroke="#334155" stroke-width="1.9"/>
-<line x1="1261.4" y1="386.3" x2="1270.0" y2="391.5" stroke="#334155" stroke-width="1.9"/>
-<rect x="1139.0" y="370.5" width="125.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
-<text x="1261.0" y="382.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="end">reactiveSessionPort</text>
-<polygon points="1485.0,438.0 1491.5,450.4 1478.5,450.4" fill="#FFFFFF" stroke="#334155" stroke-width="1.9"/>
+<line x1="1260.5" y1="411.7" x2="1270.0" y2="408.5" stroke="#334155" stroke-width="1.9"/>
+<line x1="1262.0" y1="402.5" x2="1270.0" y2="408.5" stroke="#334155" stroke-width="1.9"/>
+<rect x="1139.0" y="387.5" width="125.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<text x="1261.0" y="399.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="end">reactiveSessionPort</text>
+<polygon points="1485.0,472.0 1491.5,484.4 1478.5,484.4" fill="#FFFFFF" stroke="#334155" stroke-width="1.9"/>
 <line x1="759.8" y1="721.1" x2="764.4" y2="730.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="769.0" y1="721.1" x2="764.4" y2="730.0" stroke="#334155" stroke-width="1.9"/>
 <rect x="770.4" y="707.0" width="109.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>

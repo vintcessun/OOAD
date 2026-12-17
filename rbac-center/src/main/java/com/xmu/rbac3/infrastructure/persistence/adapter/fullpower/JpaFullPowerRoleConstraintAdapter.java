@@ -127,6 +127,25 @@ public class JpaFullPowerRoleConstraintAdapter
     }
 
     /**
+     * 按目标系统的权限基数约束与超管保护需求先按需申请 L3 全局锁、再申请 L2 角色行锁，还原满血角色对象。
+     *
+     * <p>职责：严格落实 {@code L3 -> L2(role)} 死锁免疫加锁顺序与跨角色 {@code PERMISSION_ROLE_COUNT} 并发串行保护。
+     * <p>GRASP：保护变化（Protected Variations）。
+     *
+     * @param roleId     角色主键 ID
+     * @param systemCode 目标业务系统编码
+     * @return 已锁定满血角色对象
+     */
+    @Override
+    public FullPowerRole loadRoleForSystemGrantUpdate(long roleId, String systemCode) {
+        SystemEntity sys = requireSystem(systemCode);
+        if (snapshotLoader.requiresGlobalLockForRoleSystemGrants(sys, roleId)) {
+            snapshotLoader.lockAndBumpGlobalGrantVersion();
+        }
+        return loadRoleForUpdate(roleId);
+    }
+
+    /**
      * 按约束主键加载尚未附加协作者的满血约束规则对象 {@link FullPowerConstraintRule}。
      *
      * @param constraintId 约束规则主键 ID

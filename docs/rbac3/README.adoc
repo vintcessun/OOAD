@@ -1,4 +1,4 @@
-= 第三阶段（RBAC3）设计文档集索引（对齐课程管理中心文档规范与成绩办法 V8）
+= 第三阶段（RBAC3）设计文档集索引（对齐课程项目管理示例工程与成绩计算办法 V7）
 :lang: zh-CN
 :toc: left
 :toc-title: 目录
@@ -6,7 +6,7 @@
 :sectnums:
 :icons: font
 
-更新日期：2026-12-16（按软件工程阶段规范在概要设计确立 `M1`～`M7` 七大均衡功能模块与构件导引图，在详细设计落实“先类定义再类协作图、子模块输入输出清单、伪代码流程与顺序图排列逻辑说明”，并升级全套大字号带图例高清 SVG+PNG 设计图集） · 厦门大学面向对象分析与设计课程设计（3-1 组）
+更新日期：2026-12-17（严格对齐《面向对象分析与设计课程成绩计算办法 V7（2026-12-12）》与教师示例工程 `course-project-mgt/docs/backend-design.md` §9.1～§9.4 架构章节规范：新增三种后端实现并排包依赖图与五步推导聚焦图，在详细设计补齐主写 API 三范式横向职责对比总表、响应式单链路端到端走查及七大面向对象设计原则源码证据专章，并同步细粒度 L1/L2/L3 并发锁与四组高内聚治理服务拆分） · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
 == 核心文档套件总览
 
@@ -19,20 +19,20 @@
 |**纯业务需求规格说明书**：对标 `course-project-mgt/docs/requirements.md` 规范，严格陈述系统外部可观测业务行为与验收标准，零物理表名/加密底层细节越界；完整冻结 **30 项功能需求 + 6 项非功能需求（共 36 项稳定需求 ID）**。
 
 |link:domain-model.adoc[domain-model.adoc]
-|v1.0（2026-12-15）
-|**概念领域模型与状态机说明**：对标 `course-project-mgt/docs/domain-model.md`，定义 RBAC0/1/2 核心领域概念、关联多重性、DDD 纯聚合与 FullPower 满血聚合边界、双维度六类（11 种作用域）约束矩阵及真实生命周期状态机（配 `diagrams/domain-model-rbac3.*`、`diagrams/state-machines-rbac3.*`）。
+|v1.1（2026-12-17）
+|**概念领域模型、权限推导聚焦图与状态机说明**：对标 `course-project-mgt/docs/backend-design.md` **§9.2** 建模规范，定义 RBAC0/1/2 核心领域概念、关联多重性、DDD 纯聚合与 FullPower 满血聚合边界、**「会话激活直接角色 → 角色继承闭包 → 有效 UI 权限 → 受控 API 操作」聚焦图**（辨析直接指派与继承所得角色）、双维度六类（11 种作用域）约束矩阵及真实生命周期状态机（配 `diagrams/domain-model-rbac3.*`、`diagrams/derivation-chain-rbac3.*`、`diagrams/state-machines-rbac3.*`）。
 
 |link:overview-design.adoc[overview-design.adoc]
-|v3.1（2026-12-16）
-|**概要设计说明书**：确立六边形总体架构、四维设计范式（`structured` / `ddd` / `fullpower` / `fullpower WebFlux+R2DBC`）对比、**`M1`～`M7` 七大粒度均衡的一级功能模块划分与构件协作导引图**（配 `diagrams/package-architecture-rbac3.*`、`diagrams/module-component-rbac3.*`）、内外双层 HTTP 契约与课程中心集成架构、多存储与并发缓存策略及任务化管理前端架构。
+|v3.2（2026-12-17）
+|**概要设计说明书**：对标 `course-project-mgt/docs/backend-design.md` 章节编排（设计目标 → 总体结构与分层职责 → **三种实现的包依赖对比图 `diagrams/package-paradigms-rbac3.*` 与组合根装配方式** → 共享用例契约与四组高内聚治理模块共享边界 → 关键业务模块 → 多存储、连接池防 IPVS 空闲断连、细粒度三级并发锁 `L3 -> L2(user) -> L2(role 升序)` 与内外双层 API 边界 → 四维设计范式对比与 Swarm 双平面部署拓扑）。
 
 |link:detailed-design.adoc[detailed-design.adoc]
-|v2.0（2026-12-16）
-|**详细设计说明书**：严格承接概要设计 `M1`～`M7` 七大功能模块，按“参与类职责表在前、类协作图在后、子模块输入输出与错误码清单、核心处理伪代码、性能并发容错策略、顺序图设图目的与排列逻辑说明”规范完整锚定 `rbac-center` 真实 Java 源码。
+|v3.0（2026-12-17）
+|**详细设计说明书**：对标 `course-project-mgt/docs/backend-design.md` **§9.3～§9.4** 与成绩计算办法 **V7** 检查要点：① 用同一代表写 API（主案例 `ROLE-03` 添加全局继承边 + 补充案例 `ROLE-02` `If-Match` 替换角色系统 UI 授权）并排对比 `structured` / `ddd` / `fullpower` 三套类图、时序图与**横向职责对比总表**（直连 `AbstractThreeParadigmEquivalenceContractTest`）；② 用同一高频读 API（`GET /auth/api-permissions/{operationId}`）讲透 `FullPower` WebFlux 函数式路由、认证期会话快照零二次 I/O 复用与 `Mono.map` 权限判定；③ 专章集中阐述 **SRP / OCP / LSP / DIP / ISP / LoD / CRP 七大设计原则与 GRASP** 的设计决定、源码/测试证据及适用范围。
 
 |link:database-rbac3-final.adoc[database-rbac3-final.adoc]
-|v2.1（2026-12-15）
-|**数据库与多存储物理设计说明**：权威关系数据库 **20 张表（26 条外键）** + **MongoDB 3 个日志集合** + **Redis 双层缓存键空间**，含 `sys_audit_log` 课程上下文列、三表 `HMAC-SHA256` 规范与渲染好的多存储 ER 图（配 `diagrams/database-er-rbac3.*`）。
+|v2.2（2026-12-17）
+|**数据库与多存储物理设计说明**：权威关系数据库 **20 张表（26 条外键）** + **MongoDB 3 个日志集合** + **Redis 双层缓存键空间**，含 `sys_audit_log` 课程上下文列、三表 `HMAC-SHA256` 规范、死锁免疫三级锁顺序与多存储 ER 图（配 `diagrams/database-er-rbac3.*`）。
 
 |link:design-examples.adoc[design-examples.adoc]
 |v3.0（2026-12-15）
@@ -43,16 +43,16 @@
 |**需求-测试追踪矩阵与等价类边界值说明**：覆盖全部 **36 项稳定需求 ID** 的正常有效等价类、异常无效等价类、边界值分析及前后端自动化测试方法映射。
 
 |link:openapi-rbac3.yaml[openapi-rbac3.yaml]
-|v2.0.0（OpenAPI 3.1.0）
-|**唯一 HTTP 接口契约事实来源**：完整覆盖外部接入契约 `/auth/*`（字节级兼容 `course-project-management`）与内部管理后台契约 `/api/v1/*`。
+|v2.0.1（OpenAPI 3.1.0）
+|**唯一 HTTP 接口契约事实来源**：完整覆盖外部接入契约 `/auth/*`（字节级兼容 `course-project-management`）与内部管理后台契约 `/api/v1/*`（含 `503 AUTHORIZATION_STATE_UNAVAILABLE` 与 `DATA_INTEGRITY_UNAVAILABLE` 默认拒绝边界）。
 
 |link:showcase-review-guide.adoc[showcase-review-guide.adoc]
-|v2.5（2026-12-16）
-|**双代表全栈链路与课程集成代码走查指南**：面向代码走查与答辩演示的逐文件导航（含重构后的任务化四组管理前端与树形授权目录）、三范式对照表及本地一键回归与双平面联调命令。
+|v2.6（2026-12-17）
+|**双代表全栈链路与课程集成代码走查指南**：面向代码走查与答辩演示的逐文件导航（含拆分后的四组高内聚管理端治理模块、7 场景并发写偏序竞态测试与双平面连接池防断连联调指南）。
 
 |link:diagrams/[diagrams/]
-|15 套 SVG + PNG
-|**代码锚定高可读性设计图集**：由 `tools/render-rbac3-design.py` 自动校验符号、增强字号对比度与标准 UML 图例、检测防重叠防穿框并生成全套高清 `.svg` 与 `.png`。
+|16 套 SVG + PNG
+|**代码锚定高可读性设计图集**：由 `tools/render-rbac3-design.py` 自动校验编译符号、增强字号对比度与统一 UML 图例、执行几何防重叠防穿框自检并生成全套矢量 `.svg` 与高清 `.png`（正文嵌入 PNG 并附 SVG 链接）。
 |===
 
 == 固定需求编号清单（共 36 项：30 项功能需求 + 6 项非功能需求）

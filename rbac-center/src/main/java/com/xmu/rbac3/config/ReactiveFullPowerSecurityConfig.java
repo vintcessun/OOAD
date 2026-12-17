@@ -2,6 +2,7 @@ package com.xmu.rbac3.config;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xmu.rbac3.api.common.DataResourceExceptionDiagnostics;
 import com.xmu.rbac3.api.common.HttpErrorStatusMapper;
 import com.xmu.rbac3.infrastructure.mongo.MongoOperationalLogAdapter;
 import com.xmu.rbac3.infrastructure.security.ReactiveSessionAuthzResolver;
@@ -20,6 +21,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
@@ -52,6 +55,8 @@ import reactor.core.publisher.Mono;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
 @ConditionalOnProperty(name = "app.backend-strategy", havingValue = "fullpower")
 public class ReactiveFullPowerSecurityConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(ReactiveFullPowerSecurityConfig.class);
 
     public static final String EXCHANGE_TRACE_ID_ATTR = "rbac3.traceId";
     public static final String EXCHANGE_ACTOR_ATTR = "rbac3.actorSubject";
@@ -154,6 +159,17 @@ public class ReactiveFullPowerSecurityConfig {
             if (ex instanceof org.springframework.web.server.ServerWebInputException) {
                 return writeReactiveErrorJson(exchange, 400, BusinessErrorCode.INVALID_ARGUMENT.name(), "请求体 JSON 格式或参数不合法");
             }
+            if (DataResourceExceptionDiagnostics.isDataResourceFailure(ex)) {
+                Object attrTrace = exchange.getAttributes().get(EXCHANGE_TRACE_ID_ATTR);
+                String traceId = attrTrace != null ? attrTrace.toString() : "";
+                BusinessErrorCode code = DataResourceExceptionDiagnostics.logAndResolveErrorCode(
+                        log, "fullpower-reactive", traceId, ex);
+                int status = HttpErrorStatusMapper.toHttpStatusCode(code);
+                return writeReactiveErrorJson(
+                        exchange, status, code.name(), DataResourceExceptionDiagnostics.CLIENT_UNAVAILABLE_MESSAGE);
+            }
+            log.error("Unhandled reactive request exception [traceId={}]: {}",
+                    exchange.getAttributes().get(EXCHANGE_TRACE_ID_ATTR), ex.getMessage(), ex);
             return writeReactiveErrorJson(exchange, 500, "INTERNAL_ERROR", "服务器响应式处理异常");
         };
     }
@@ -212,6 +228,15 @@ public class ReactiveFullPowerSecurityConfig {
                     .onErrorResume(BusinessException.class, bex -> {
                         int status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
                         return writeReactiveErrorJson(exchange, status, bex.errorCode().name(), bex.getMessage());
+                    })
+                    .onErrorResume(DataResourceExceptionDiagnostics::isDataResourceFailure, err -> {
+                        Object attrTrace = exchange.getAttributes().get(EXCHANGE_TRACE_ID_ATTR);
+                        String traceId = attrTrace != null ? attrTrace.toString() : "";
+                        BusinessErrorCode code = DataResourceExceptionDiagnostics.logAndResolveErrorCode(
+                                log, "fullpower-reactive", traceId, err);
+                        int status = HttpErrorStatusMapper.toHttpStatusCode(code);
+                        return writeReactiveErrorJson(
+                                exchange, status, code.name(), DataResourceExceptionDiagnostics.CLIENT_UNAVAILABLE_MESSAGE);
                     });
         };
     }
@@ -284,6 +309,10 @@ public class ReactiveFullPowerSecurityConfig {
             status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
             errorCode = bex.errorCode().name();
             exName = bex.getClass().getSimpleName();
+        } else if (DataResourceExceptionDiagnostics.isDataResourceFailure(err)) {
+            status = HttpErrorStatusMapper.toHttpStatusCode(BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+            errorCode = BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE.name();
+            exName = DataResourceExceptionDiagnostics.inspectDriverFailure(err).driverSimpleName();
         } else if (err != null) {
             status = 500;
             errorCode = "INTERNAL_ERROR";

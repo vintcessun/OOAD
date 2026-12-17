@@ -42,10 +42,17 @@ import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.Constraint
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintViolationDetail;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
+import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort;
+import com.xmu.rbac3.service.governance.port.RoleConstraintGovernancePersistencePort;
+import com.xmu.rbac3.service.governance.port.SessionProfilePersistencePort;
+import com.xmu.rbac3.service.governance.port.SystemResourcePersistencePort;
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
-import com.xmu.rbac3.service.port.governance.AdminGovernanceUseCase;
+import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase;
+import com.xmu.rbac3.service.port.governance.RoleConstraintGovernanceUseCase;
+import com.xmu.rbac3.service.port.governance.SessionProfileUseCase;
+import com.xmu.rbac3.service.port.governance.SystemResourceGovernanceUseCase;
 import com.xmu.rbac3.service.port.log.AuditLogPort;
 import com.xmu.rbac3.service.port.log.GrantMutation;
 import com.xmu.rbac3.service.port.log.PreserveOperableSuperAdmin;
@@ -200,6 +207,7 @@ class Rbac3ArchitectureRedlineTest {
                 .that().resideInAnyPackage(
                         "com.xmu.rbac3.service.ddd..",
                         "com.xmu.rbac3.service.fullpower..",
+                        "com.xmu.rbac3.service.governance..",
                         "com.xmu.rbac3.service.port..",
                         "com.xmu.rbac3.service.shared..")
                 .should().dependOnClassesThat()
@@ -207,6 +215,21 @@ class Rbac3ArchitectureRedlineTest {
                         "com.xmu.rbac3.infrastructure..",
                         "com.xmu.rbac3.config..",
                         "com.xmu.rbac3.api..")
+                .check(productionClasses);
+
+        noClasses()
+                .that().resideInAPackage("com.xmu.rbac3.service.governance..")
+                .should().dependOnClassesThat()
+                .resideInAnyPackage(
+                        "com.xmu.rbac3.service.structured..",
+                        "com.xmu.rbac3.service.ddd..",
+                        "com.xmu.rbac3.service.fullpower..")
+                .check(productionClasses);
+
+        noClasses()
+                .that().resideInAPackage("com.xmu.rbac3.service.fullpower..")
+                .should().dependOnClassesThat()
+                .resideInAPackage("org.springframework.security..")
                 .check(productionClasses);
 
         noClasses()
@@ -265,7 +288,14 @@ class Rbac3ArchitectureRedlineTest {
                 IdentitySessionUseCase.class,
                 ExternalDirectoryUseCase.class,
                 AuthorizationSimulationUseCase.class,
-                AdminGovernanceUseCase.class,
+                SessionProfileUseCase.class,
+                SystemResourceGovernanceUseCase.class,
+                DepartmentUserGovernanceUseCase.class,
+                RoleConstraintGovernanceUseCase.class,
+                SessionProfilePersistencePort.class,
+                SystemResourcePersistencePort.class,
+                DepartmentUserPersistencePort.class,
+                RoleConstraintGovernancePersistencePort.class,
                 DddRoleHierarchyRepository.class,
                 DddConstraintRuleRepository.class,
                 DddUserAccountRepository.class,

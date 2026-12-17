@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 940" width="1680" height="940">
+<rect x="0" y="0" width="1680" height="940" fill="#FFFFFF"/>
+<rect x="0.0" y="0.0" width="1680.0" height="68.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<line x1="0.0" y1="68.0" x2="1680.0" y2="68.0" stroke="#CBD5E1" stroke-width="1.5"/>
+<rect x="30.0" y="174.0" width="516.0" height="738.0" fill="#F8FAFC" stroke="#475569" stroke-width="1.8" rx="8" ry="8"/>
+<rect x="58.0" y="248.0" width="464.0" height="68.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="58.0" y="376.0" width="464.0" height="108.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="58.0" y="544.0" width="464.0" height="88.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="58.0" y="694.0" width="464.0" height="108.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="568.0" y="174.0" width="516.0" height="738.0" fill="#F8FAFC" stroke="#1D4ED8" stroke-width="1.9" rx="8" ry="8"/>
+<rect x="596.0" y="248.0" width="464.0" height="68.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="596.0" y="372.0" width="464.0" height="90.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="596.0" y="518.0" width="464.0" height="124.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="596.0" y="700.0" width="464.0" height="102.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="1106.0" y="174.0" width="544.0" height="738.0" fill="#F8FAFC" stroke="#7C3AED" stroke-width="1.9" rx="8" ry="8"/>
+<rect x="1132.0" y="248.0" width="242.0" height="96.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="1388.0" y="248.0" width="240.0" height="96.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="1132.0" y="404.0" width="496.0" height="130.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="1388.0" y="590.0" width="240.0" height="74.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="1132.0" y="590.0" width="242.0" height="212.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="1388.0" y="712.0" width="240.0" height="94.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="5" ry="5"/>
+<rect x="1135.0" y="9.0" width="518.0" height="50.0" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4" rx="6" ry="6"/>
+<line x1="1212.0" y1="24.0" x2="1254.0" y2="24.0" stroke="#1E293B" stroke-width="1.9" stroke-dasharray="6,4"/>
+<line x1="1415.0" y1="24.0" x2="1454.4" y2="24.0" stroke="#1E293B" stroke-width="1.9" stroke-dasharray="6,4"/>
+<rect x="1212.0" y="39.0" width="14.0" height="12.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+<rect x="1368.0" y="39.0" width="14.0" height="12.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.5"/>
+<rect x="1528.0" y="39.0" width="14.0" height="12.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.5"/>
+<rect x="30.0" y="82.0" width="1620.0" height="74.0" fill="#F8FAFC" stroke="#475569" stroke-width="1.8" rx="7" ry="7"/>
+<rect x="56.0" y="224.0" width="125.0" height="22.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="56.0" y="246.0" width="464.0" height="68.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="56.0" y="246.0" width="464.0" height="26.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="56.0" y="352.0" width="125.0" height="22.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="56.0" y="374.0" width="464.0" height="108.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="56.0" y="374.0" width="464.0" height="26.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="56.0" y="520.0" width="236.0" height="22.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="56.0" y="542.0" width="464.0" height="88.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="56.0" y="542.0" width="464.0" height="26.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="56.0" y="670.0" width="359.0" height="22.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="56.0" y="692.0" width="464.0" height="108.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="56.0" y="692.0" width="464.0" height="26.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="56.0" y="822.0" width="464.0" height="68.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5" rx="5" ry="5"/>
+<line x1="288.0" y1="352.0" x2="288.0" y2="325.1" stroke="#1E293B" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="220.0" y1="482.0" x2="220.0" y2="520.0" stroke="#1E293B" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="430.0" y1="482.0" x2="430.0" y2="670.0" stroke="#1E293B" stroke-width="1.85" stroke-dasharray="6,4"/>
+<rect x="594.0" y="224.0" width="125.0" height="22.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="594.0" y="246.0" width="464.0" height="68.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="594.0" y="246.0" width="464.0" height="26.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="594.0" y="348.0" width="151.0" height="22.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="594.0" y="370.0" width="464.0" height="90.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="594.0" y="370.0" width="464.0" height="26.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="594.0" y="494.0" width="311.0" height="22.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="594.0" y="516.0" width="464.0" height="124.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="594.0" y="516.0" width="464.0" height="26.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="594.0" y="676.0" width="234.0" height="22.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="594.0" y="698.0" width="464.0" height="102.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="594.0" y="698.0" width="464.0" height="26.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="594.0" y="822.0" width="464.0" height="68.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.5" rx="5" ry="5"/>
+<line x1="826.0" y1="348.0" x2="826.0" y2="325.1" stroke="#1E293B" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="826.0" y1="460.0" x2="826.0" y2="494.0" stroke="#1E293B" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="826.0" y1="676.0" x2="826.0" y2="651.1" stroke="#1D4ED8" stroke-width="1.85" stroke-dasharray="6,4"/>
+<rect x="1130.0" y="224.0" width="139.0" height="22.0" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="1130.0" y="246.0" width="242.0" height="96.0" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="1130.0" y="246.0" width="242.0" height="26.0" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="1386.0" y="224.0" width="201.0" height="22.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="1386.0" y="246.0" width="240.0" height="96.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="1386.0" y="246.0" width="240.0" height="26.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="1130.0" y="380.0" width="340.0" height="22.0" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="1130.0" y="402.0" width="496.0" height="130.0" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="1130.0" y="402.0" width="496.0" height="26.0" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="1386.0" y="566.0" width="157.0" height="22.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="1386.0" y="588.0" width="240.0" height="74.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="1386.0" y="588.0" width="240.0" height="26.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="1130.0" y="566.0" width="182.0" height="22.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="1130.0" y="588.0" width="242.0" height="212.0" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="1130.0" y="588.0" width="242.0" height="26.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="1386.0" y="688.0" width="171.0" height="22.0" fill="#FFFBEB" stroke="#D97706" stroke-width="1.7" rx="3" ry="3"/>
+<rect x="1386.0" y="710.0" width="240.0" height="94.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" rx="5" ry="5"/>
+<rect x="1386.0" y="710.0" width="240.0" height="26.0" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6" rx="4" ry="4"/>
+<rect x="1130.0" y="822.0" width="496.0" height="68.0" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.5" rx="5" ry="5"/>
+<line x1="1251.0" y1="342.0" x2="1251.0" y2="380.0" stroke="#1E293B" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="1445.0" y1="342.0" x2="1445.0" y2="380.0" stroke="#1E293B" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="1555.0" y1="342.0" x2="1555.0" y2="566.0" stroke="#1E293B" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="1251.0" y1="566.0" x2="1251.0" y2="543.1" stroke="#7C3AED" stroke-width="1.85" stroke-dasharray="6,4"/>
+<line x1="1506.0" y1="688.0" x2="1506.0" y2="673.1" stroke="#D97706" stroke-width="1.85" stroke-dasharray="6,4"/>
+<text x="28.0" y="30.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="bold" fill="#0F172A" text-anchor="start">RBAC3 三种后端实现（Structured / DDD / FullPower + WebFlux）包依赖并排对比图</text>
+<text x="28.0" y="52.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">共享同一入站纯契约 service.port.* 与纯 JDK 策略核 service.shared.* · 直观对比 JPA 直连、领域仓储依赖倒置（DIP）与满血窄协作端口</text>
+<text x="1147.0" y="26.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="start">统一图例：</text>
+<line x1="1245.6" y1="28.4" x2="1254.0" y2="24.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="1245.6" y1="19.6" x2="1254.0" y2="24.0" stroke="#1E293B" stroke-width="1.9"/>
+<text x="1262.0" y="25.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#1E293B" text-anchor="start">包依赖 (Dependency)</text>
+<polygon points="1465.0,24.0 1454.4,29.5 1454.4,18.5" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.9"/>
+<text x="1473.0" y="25.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#1E293B" text-anchor="start">接口实现 (Realization)</text>
+<text x="1232.0" y="46.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#92400E" text-anchor="start">纯接口契约/端口包</text>
+<text x="1388.0" y="46.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#312E81" text-anchor="start">纯 JDK 领域/策略包</text>
+<text x="1548.0" y="46.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="start">基础设施适配包</text>
+<text x="840.0" y="102.9" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="bold" fill="#0F172A" text-anchor="middle">跨三范式共享协议入口与入站纯契约：com.xmu.rbac3.api.{role, constraint, auth, authz, governance, log}  --依赖--&gt;  com.xmu.rbac3.service.port.* «interface»</text>
+<text x="840.0" y="127.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#334155" text-anchor="middle">由组合根 BackendParadigmCompositionConfig 按 app.backend-strategy=structured|ddd|fullpower 切换装配；管理端治理拆分为 SessionProfile / SystemResource / DeptUser / RoleConstraint 四对高内聚服务+窄端口</text>
+<text x="288.0" y="198.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">① Structured 结构化设计（事务脚本直连 JPA）</text>
+<text x="65.0" y="235.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#D97706" text-anchor="start">«package»</text>
+<text x="66.0" y="261.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">service.port.*</text>
+<text x="68.0" y="289.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• RoleHierarchyGrantUseCase / ConstraintManagementUseCase</text>
+<text x="68.0" y="309.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• IdentitySessionUseCase / ExternalDirectoryUseCase «interface»</text>
+<text x="65.0" y="363.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#1D4ED8" text-anchor="start">«package»</text>
+<text x="66.0" y="389.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">service.structured</text>
+<text x="68.0" y="417.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• StructuredRoleHierarchyGrantService (重事务脚本)</text>
+<text x="68.0" y="437.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• StructuredConstraintManagementService / IdentitySessionService</text>
+<text x="68.0" y="457.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 在同一方法内线性编排快检、L2/L3 锁、JPA 读写与策略调用</text>
+<text x="65.0" y="531.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#4338CA" text-anchor="start">«package»</text>
+<text x="66.0" y="557.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">service.shared.{role, constraint, policy}</text>
+<text x="68.0" y="585.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• RbacDerivationAlgorithms | ConstraintEvaluatorRegistry (OCP)</text>
+<text x="68.0" y="605.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• OperatorPrivilegeCeilingPolicy | StaticConstraintCompliancePolicy</text>
+<text x="65.0" y="681.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#334155" text-anchor="start">«package»</text>
+<text x="66.0" y="707.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">infrastructure.persistence.{repository, entity, adapter.shared}</text>
+<text x="68.0" y="735.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• Spring Data JPA: RoleJpaRepository / UserJpaRepository ...</text>
+<text x="68.0" y="755.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• RbacSnapshotPersistenceLoader | HmacIntegrityPersistenceSupport</text>
+<text x="68.0" y="775.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 特点：业务层直接依赖 JPA 仓储与数据实体（无领域仓储倒置层）</text>
+<text x="288.0" y="844.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#1E3A8A" text-anchor="middle">依赖方向总结：service.structured 同时向下直接依赖</text>
+<text x="288.0" y="867.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="middle">service.shared 纯策略 与 Spring Data JPA 基础设施（无 DIP 隔离）</text>
+<polygon points="288.0,314.0 293.8,325.1 282.2,325.1" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="215.6" y1="511.6" x2="220.0" y2="520.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="224.4" y1="511.6" x2="220.0" y2="520.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="425.6" y1="661.6" x2="430.0" y2="670.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="434.4" y1="661.6" x2="430.0" y2="670.0" stroke="#1E293B" stroke-width="1.9"/>
+<text x="826.0" y="198.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#1D4ED8" text-anchor="middle">② DDD 领域驱动设计（纯内存聚合 + 仓储端口 DIP）</text>
+<text x="603.0" y="235.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#D97706" text-anchor="start">«package»</text>
+<text x="604.0" y="261.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">service.port.*</text>
+<text x="606.0" y="289.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 与范式一 100% 共享同一组入站 UseCase 契约与异常码</text>
+<text x="606.0" y="309.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 满足里氏替换原则（LSP），共享契约测试基类直接复用</text>
+<text x="603.0" y="359.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#1D4ED8" text-anchor="start">«package»</text>
+<text x="604.0" y="385.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">service.ddd.application</text>
+<text x="606.0" y="413.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• DddRoleHierarchyService / DddIdentitySessionService ...</text>
+<text x="606.0" y="433.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 仅管 @Transactional、调仓储装载纯聚合、协调跨聚合共享策略</text>
+<text x="603.0" y="505.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#4338CA" text-anchor="start">«package»</text>
+<text x="604.0" y="531.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">service.ddd.domain [100% 纯 JDK · 零 UseCase DTO]</text>
+<text x="606.0" y="559.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 纯内存聚合根：RoleHierarchyGraph / UserAccountAggregate ...</text>
+<text x="606.0" y="579.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 领域仓储端口：DddRoleHierarchyRepository 等 6 个 «interface»</text>
+<text x="606.0" y="599.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 聚合根不持有任何仓储引用，专注守护图无环与会话不变量</text>
+<text x="606.0" y="619.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 复用 service.shared.* 纯领域策略与多态约束引擎</text>
+<text x="603.0" y="687.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#334155" text-anchor="start">«package»</text>
+<text x="604.0" y="713.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">infrastructure.persistence.adapter.ddd</text>
+<text x="606.0" y="741.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 单一职责适配器：JpaDddRoleConstraintAdapter / Account / Session / Dir</text>
+<text x="606.0" y="761.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 反向实现 service.ddd.domain 中的 Ddd*Repository 接口（DIP！）</text>
+<text x="606.0" y="781.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 内部封装 Spring Data JPA、L2/L3 悲观锁与三表 HMAC 验签</text>
+<text x="826.0" y="844.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#312E81" text-anchor="middle">依赖方向总结：infrastructure.adapter.ddd --实现--&gt; ddd.domain</text>
+<text x="826.0" y="867.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="middle">严格达成依赖倒置（DIP）：ddd.application 与 domain 零基础设施依赖</text>
+<polygon points="826.0,314.0 831.8,325.1 820.2,325.1" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="821.6" y1="485.6" x2="826.0" y2="494.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="830.4" y1="485.6" x2="826.0" y2="494.0" stroke="#1E293B" stroke-width="1.9"/>
+<polygon points="826.0,640.0 831.8,651.1 820.2,651.1" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.9"/>
+<text x="1378.0" y="198.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#6D28D9" text-anchor="middle">③ FullPower 满血模型（窄协作端口 + WebFlux/R2DBC）</text>
+<text x="1139.0" y="235.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#7C3AED" text-anchor="start">«package»</text>
+<text x="1140.0" y="261.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">fullpower.application</text>
+<text x="1142.0" y="289.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 薄 *Service (仅事务+审计)</text>
+<text x="1142.0" y="309.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• *CatalogService (集合加载</text>
+<text x="1142.0" y="329.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  与 reattachCollaborators)</text>
+<text x="1395.0" y="235.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#D97706" text-anchor="start">«package»</text>
+<text x="1396.0" y="261.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">api.reactive &amp; fullpower.reactive</text>
+<text x="1398.0" y="289.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• RouterConfig + QueryHandler</text>
+<text x="1398.0" y="309.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• FullPowerReactiveQueryService</text>
+<text x="1398.0" y="329.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 9 项高频只读 Mono 流 (:8082)</text>
+<text x="1139.0" y="391.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#7C3AED" text-anchor="start">«package»</text>
+<text x="1140.0" y="417.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">service.fullpower.domain [满血对象 + transient 窄协作端口]</text>
+<text x="1142.0" y="445.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• FullPowerRoleHierarchy / FullPowerRole / FullPowerUserSession</text>
+<text x="1142.0" y="465.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 持 transient FullPower*Collaborators (序列化自动剥离窄端口)</text>
+<text x="1142.0" y="485.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 接口隔离窄端口：FullPowerRolePersistencePort «interface»</text>
+<text x="1142.0" y="505.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  FullPowerComplianceGateway / AccountPort / SessionPort «interface»</text>
+<text x="1395.0" y="577.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#D97706" text-anchor="start">«package»</text>
+<text x="1396.0" y="603.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">fullpower.reactive 窄端口</text>
+<text x="1398.0" y="631.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• FullPowerReactiveSessionPort</text>
+<text x="1398.0" y="651.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• FullPowerReactiveReadPort</text>
+<text x="1139.0" y="577.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#334155" text-anchor="start">«package»</text>
+<text x="1140.0" y="603.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">adapter.fullpower (MVC JPA)</text>
+<text x="1142.0" y="631.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• JpaFullPowerRoleConstraint</text>
+<text x="1142.0" y="651.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• JpaFullPowerAccountAdapter</text>
+<text x="1142.0" y="671.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• JpaFullPowerSessionAdapter</text>
+<text x="1142.0" y="691.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• JpaFullPowerDirectoryAdapter</text>
+<text x="1142.0" y="711.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 实现 fullpower.domain</text>
+<text x="1142.0" y="731.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  窄持久化端口 (ISP + DIP)</text>
+<text x="1395.0" y="699.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="10" font-weight="bold" fill="#D97706" text-anchor="start">«package»</text>
+<text x="1396.0" y="725.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">adapter.reactive &amp; security</text>
+<text x="1398.0" y="753.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• R2dbcFullPowerAdapter</text>
+<text x="1398.0" y="773.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• ReactiveSessionAuthzResolver</text>
+<text x="1398.0" y="793.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  (零阻塞 R2DBC 连接池)</text>
+<text x="1378.0" y="844.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#5B21B6" text-anchor="middle">依赖方向总结：满血对象经窄协作者自主完成校验与持久化委派；</text>
+<text x="1378.0" y="867.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="middle">WebFlux 平面零二次 I/O 复用 FullPowerUserSession 纯函数判定权限</text>
+<line x1="1246.6" y1="371.6" x2="1251.0" y2="380.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="1255.4" y1="371.6" x2="1251.0" y2="380.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="1440.6" y1="371.6" x2="1445.0" y2="380.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="1449.4" y1="371.6" x2="1445.0" y2="380.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="1550.6" y1="557.6" x2="1555.0" y2="566.0" stroke="#1E293B" stroke-width="1.9"/>
+<line x1="1559.4" y1="557.6" x2="1555.0" y2="566.0" stroke="#1E293B" stroke-width="1.9"/>
+<polygon points="1251.0,532.0 1256.8,543.1 1245.2,543.1" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.9"/>
+<polygon points="1506.0,662.0 1511.8,673.1 1500.2,673.1" fill="#FFFFFF" stroke="#D97706" stroke-width="1.9"/>
+</svg>

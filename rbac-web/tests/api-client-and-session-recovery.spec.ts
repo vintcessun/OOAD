@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { NSelect } from 'naive-ui'
 import {
   decodeMinimalJwtPayload,
   formatApiError,
@@ -16,7 +17,11 @@ import {
   setRbac3Token,
   utf8ByteLength,
 } from '@/api/rbac3'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory } from 'vue-router'
 import SessionConflictRecoveryModal from '@/components/SessionConflictRecoveryModal.vue'
+import { createAppRouter } from '@/router'
+import AuthorizationView from '@/views/AuthorizationView.vue'
 import {
   FULLPOWER_REACTIVE_BUSINESS_ENDPOINTS,
   isFullPowerReactiveRoute,
@@ -34,6 +39,7 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
   const originalAdapter = rbac3Client.defaults.adapter
 
   beforeEach(() => {
+    setActivePinia(createPinia())
     localStorage.clear()
   })
 
@@ -332,5 +338,252 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
     await wrapper.get('[data-testid="submit-session-recovery"]').trigger('click')
     await flushPromises()
     expect(recoveredStates).toHaveLength(1)
+  })
+
+  it('会话激活角色弹窗：读取 503 失败时禁用保存并展示 TraceId，且三成员 DSD 冲突仅高亮实际参与冲突的角色', async () => {
+    let shouldFailRead = true
+    rbac3Client.defaults.adapter = vi.fn(async config => {
+      const url = config.url ?? ''
+      const method = (config.method ?? 'GET').toUpperCase()
+      if (url === '/auth/session/active-roles' && method === 'GET') {
+        if (shouldFailRead) {
+          return Promise.reject({
+            config,
+            response: {
+              status: 503,
+              headers: { 'x-trace-id': '014312ca62474be8' },
+              data: { code: 'AUTHORIZATION_STATE_UNAVAILABLE', message: '授权状态存储暂时不可用，请稍后重试' },
+            },
+          })
+        }
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: {
+            sessionId: 88,
+            version: 5,
+            conflict: true,
+            conflictReasons: ['CPM_DSD_TRIPLE: 违反动态互斥'],
+            activatableRoles: [
+              { id: 3, code: 'COURSE_AUDITOR', name: '学院课程审核员' },
+              { id: 6, code: 'COURSE_SUBMITTER', name: '课程申报制单员' },
+              { id: 9, code: 'GRADE_APPROVER', name: '成绩终审员' },
+              { id: 12, code: 'OBSERVER_ROLE', name: '教学督导员' },
+            ],
+            activeRoleIds: [3, 6],
+            dynamicConstraints: [
+              {
+                code: 'CPM_DSD_TRIPLE',
+                name: '三岗互斥最多激活1个',
+                scope: 'DSD',
+                minCount: null,
+                maxCount: 1,
+                roleIds: [3, 6, 9],
+              },
+              {
+                code: 'CPM_DSD_OTHER_UNVIOLATED',
+                name: '未触发冲突的另一条互斥规则',
+                scope: 'DSD',
+                minCount: null,
+                maxCount: 1,
+                roleIds: [12, 99],
+              },
+            ],
+            effectivePermissions: [],
+          },
+        }
+      }
+      return { status: 200, statusText: 'OK', headers: {}, config, data: {} }
+    })
+
+    const wrapper = mount(SessionConflictRecoveryModal, {
+      props: { show: true, 'onUpdate:show': () => undefined },
+    })
+    await flushPromises()
+
+    // 1. 首次读取失败（503）时：展示错误信息与追踪号，保存按钮严格禁用
+    expect(wrapper.get('[data-testid="recovery-error"]').text()).toContain('授权状态存储暂时不可用')
+    expect(wrapper.get('[data-testid="recovery-error"]').text()).toContain('014312ca62474be8')
+    expect(
+      (wrapper.get('[data-testid="submit-session-recovery"]').element as HTMLButtonElement).disabled,
+    ).toBe(true)
+
+    // 2. 点击「重新读取」成功后，保存按钮恢复可用
+    shouldFailRead = false
+    await wrapper.get('[data-testid="reload-session-roles"]').trigger('click')
+    await flushPromises()
+    expect(
+      (wrapper.get('[data-testid="submit-session-recovery"]').element as HTMLButtonElement).disabled,
+    ).toBe(false)
+
+    // 3. 仅实际参与冲突的 3(COURSE_AUDITOR) 与 6(COURSE_SUBMITTER) 高亮，未勾选的 9(GRADE_APPROVER) 与未违规规则的 12(OBSERVER_ROLE) 不得误高亮
+    expect(wrapper.get('[data-testid="activatable-role-COURSE_AUDITOR"]').classes()).toContain('is-conflict-highlight')
+    expect(wrapper.get('[data-testid="activatable-role-COURSE_SUBMITTER"]').classes()).toContain('is-conflict-highlight')
+    expect(wrapper.get('[data-testid="activatable-role-GRADE_APPROVER"]').classes()).not.toContain('is-conflict-highlight')
+    expect(wrapper.get('[data-testid="activatable-role-OBSERVER_ROLE"]').classes()).not.toContain('is-conflict-highlight')
+
+    // 4. 取消勾选 COURSE_SUBMITTER 后，COURSE_AUDITOR 也不再处于冲突高亮态
+    await wrapper.get('[data-testid="activatable-role-COURSE_SUBMITTER"] input').trigger('change')
+    expect(wrapper.get('[data-testid="activatable-role-COURSE_AUDITOR"]').classes()).not.toContain('is-conflict-highlight')
+  })
+
+  it('鉴权排查视图：快速判定 503 失败时仍独立保留五步路径解释并展示失败 TraceId，且用户选择器支持远端关键词搜索突破首批 100 人限制', async () => {
+    vi.useFakeTimers()
+    const searchedKeywords: Array<string | undefined> = []
+
+    rbac3Client.defaults.adapter = vi.fn(async config => {
+      const url = config.url ?? ''
+      const method = (config.method ?? 'GET').toUpperCase()
+      if (url === '/api/v1/systems' && method === 'GET') {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: {
+            traceId: 'tr-sys',
+            data: [{ id: 2, code: 'course-project-management', name: '课程项目管理系统', status: 'ENABLED', systemGrantVersion: 1, version: 0 }],
+          },
+        }
+      }
+      if (url === '/api/v1/users' && method === 'GET') {
+        const kw = config.params?.keyword as string | undefined
+        searchedKeywords.push(kw)
+        const items = kw === 'U0150'
+          ? [
+              {
+                id: 150,
+                subject: 'sso-user-150',
+                username: 'U0150',
+                name: '第150号远端教师',
+                no: 'U0150',
+                maskedPhone: '138****0150',
+                departmentId: 1,
+                departmentName: '信息学院',
+                status: 'ACTIVE',
+                mustChangePassword: false,
+                directRoles: [{ id: 3, code: 'COURSE_AUDITOR', name: '学院课程审核员' }],
+                version: 0,
+              },
+            ]
+          : [
+              {
+                id: 2,
+                subject: 'sso-mock-teacher',
+                username: 'T1001',
+                name: '张院长',
+                no: 'T1001',
+                maskedPhone: '138****0001',
+                departmentId: 1,
+                departmentName: '厦门大学',
+                status: 'ACTIVE',
+                mustChangePassword: false,
+                directRoles: [{ id: 3, code: 'COURSE_AUDITOR', name: '学院课程审核员' }],
+                version: 0,
+              },
+            ]
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: { traceId: 'tr-users', data: { total: 200, page: 1, pageSize: 50, items } },
+        }
+      }
+      if (url === '/api/v1/systems/course-project-management/resource-catalog' && method === 'GET') {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: {
+            traceId: 'tr-cat',
+            data: {
+              systemId: 2,
+              systemCode: 'course-project-management',
+              uiNodes: [
+                { id: 1, parentId: null, type: 'MENU', code: 'LOGIN', frontendName: 'LOGIN', labelZh: '登录', frontendPath: '/login', descriptionZh: '', status: 'ENABLED', protectedCore: true, version: 0, boundApiOperationIds: [] },
+                { id: 2, parentId: 1, type: 'BUTTON', code: 'MCOR', frontendName: 'MCOR', labelZh: '课程审核', frontendPath: null, descriptionZh: '', status: 'ENABLED', protectedCore: false, version: 0, boundApiOperationIds: ['CR'] },
+              ],
+              apiOperations: [
+                { id: 10, operationId: 'CR', method: 'POST', pathTemplate: '/courses/{id}/review', accessPolicy: 'PROTECTED', enabled: true, protectedCore: false, version: 0, boundUiResourceIds: [2] },
+              ],
+            },
+          },
+        }
+      }
+      if (url === '/api/v1/authorization/evaluations' && method === 'POST') {
+        return Promise.reject({
+          config,
+          response: {
+            status: 503,
+            headers: { 'x-trace-id': '69e56ab51d364fe2' },
+            data: {
+              traceId: '69e56ab51d364fe2',
+              error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE', message: '授权状态存储暂时不可用，请稍后重试', status: 503 },
+            },
+          },
+        })
+      }
+      if (url === '/api/v1/authorization/explanations' && method === 'POST') {
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: { 'x-trace-id': '71f6223c862f4821' },
+          config,
+          data: {
+            traceId: '71f6223c862f4821',
+            data: {
+              traceId: '71f6223c862f4821',
+              systemCode: 'course-project-management',
+              userId: 150,
+              allowed: true,
+              reason: '目标接口 CR 经有效按钮 MCOR 映射推导放行',
+              loginRootSatisfied: true,
+              effectiveRoleCodes: ['COURSE_AUDITOR', 'teacher'],
+              effectiveUiCodes: ['LOGIN', 'MCOR'],
+              effectiveApiOperationIds: ['CR'],
+              matchedUiToApiMappings: ['MCOR -> CR'],
+              userRoleConstraintViolations: [],
+              decisionSteps: [
+                { stepCode: 'STEP_1', stepTitle: '用户与系统状态核验', passed: true, detail: 'ACTIVE & ENABLED' },
+                { stepCode: 'STEP_5', stepTitle: 'UI 到 API 推导裁决', passed: true, detail: '命中 MCOR -> CR' },
+              ],
+            },
+          },
+        }
+      }
+      return { status: 200, statusText: 'OK', headers: {}, config, data: { traceId: 't', data: {} } }
+    })
+
+    try {
+      const router = createAppRouter(createMemoryHistory())
+      const wrapper = mount(AuthorizationView, { global: { plugins: [router] } })
+      await flushPromises()
+
+      // 1. 触发用户选择器远端搜索首批之外的第 150 号用户
+      const userSelect = wrapper.findAllComponents(NSelect)[0]
+      userSelect.vm.$emit('search', 'U0150')
+      vi.advanceTimersByTime(200)
+      await flushPromises()
+      expect(searchedKeywords).toContain('U0150')
+      userSelect.vm.$emit('update:value', 150)
+      await flushPromises()
+
+      // 2. 点击「执行鉴权诊断与路径解释」：快速判定 503 失败，MVC 五步路径解释 200 成功
+      await wrapper.get('[data-testid="btn-run-authz-diagnosis"]').trigger('click')
+      await flushPromises()
+
+      // 3. 右侧必须同时展示失败的快速判定追踪号 69e56ab51d364fe2 与完整成功的五步路径解释 71f6223c862f4821！
+      expect(wrapper.get('[data-testid="authz-eval-error"]').text()).toContain('授权状态存储暂时不可用')
+      expect(wrapper.get('[data-testid="authz-eval-error"]').text()).toContain('69e56ab51d364fe2')
+      expect(wrapper.get('[data-testid="authz-verdict-banner"]').text()).toContain('允许访问（ALLOW）')
+      expect(wrapper.get('[data-testid="authz-verdict-banner"]').text()).toContain('目标接口 CR 经有效按钮 MCOR 映射推导放行')
+      expect(wrapper.text()).toContain('71f6223c862f4821')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

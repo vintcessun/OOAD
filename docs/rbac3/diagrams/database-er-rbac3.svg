@@ -124,8 +124,8 @@
 <text x="1325.0" y="275.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">19. sys_grant_version</text>
 <text x="1325.0" y="303.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id: SMALLINT (固定 id=1)</text>
 <text x="1325.0" y="321.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">version: BIGINT</text>
-<text x="1325.0" y="339.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">(仅全局继承图加减边、静态约束</text>
-<text x="1325.0" y="357.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">启用与最后超管缩权短事务加锁)</text>
+<text x="1325.0" y="339.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">(仅全局继承图、静态/权限角色数</text>
+<text x="1325.0" y="357.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">约束及最后超管缩权按序加锁)</text>
 <text x="50.0" y="447.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">10. sys_constraint_rule [OCP]</text>
 <text x="50.0" y="475.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">PK id / FK system_id</text>
 <text x="50.0" y="493.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">code / dimension / kind</text>

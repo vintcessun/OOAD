@@ -3,7 +3,7 @@ version: '3.8'
 services:
   mysql:
     image: "${CLOUD_MYSQL_IMAGE:?Set the MySQL image digest}"
-    command: [--innodb-buffer-pool-size=64M, --max-connections=60, --performance-schema=OFF]
+    command: [--innodb-buffer-pool-size=64M, --max-connections=60, --wait-timeout=900, --interactive-timeout=900, --performance-schema=OFF]
     environment:
       MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql-root-password
     volumes:
@@ -44,6 +44,12 @@ services:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
       SPRING_DATASOURCE_USERNAME: rbac_center
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '8'
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '2'
+      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '300000'
+      SPRING_DATASOURCE_HIKARI_MAX_LIFETIME: '600000'
+      SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME: '180000'
+      SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: '5000'
       SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/rbac_logs
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: '6379'
@@ -73,6 +79,14 @@ services:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_R2DBC_URL: r2dbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC
       SPRING_R2DBC_USERNAME: rbac_center
+      SPRING_R2DBC_POOL_INITIAL_SIZE: '2'
+      SPRING_R2DBC_POOL_MAX_SIZE: '8'
+      SPRING_R2DBC_POOL_MAX_IDLE_TIME: 8m
+      SPRING_R2DBC_POOL_MAX_LIFE_TIME: 12m
+      SPRING_R2DBC_POOL_MAX_ACQUIRE_TIME: 5s
+      SPRING_R2DBC_POOL_MAX_CREATE_CONNECTION_TIME: 5s
+      SPRING_R2DBC_POOL_VALIDATION_DEPTH: remote
+      SPRING_R2DBC_POOL_VALIDATION_QUERY: SELECT 1
       SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/rbac_logs
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: '6379'

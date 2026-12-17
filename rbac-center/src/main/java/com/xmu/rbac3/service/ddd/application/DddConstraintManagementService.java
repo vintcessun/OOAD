@@ -10,11 +10,11 @@ import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.Constraint
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
-import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.log.GrantMutation;
 import com.xmu.rbac3.service.port.log.MutationAuditRecorder;
 import com.xmu.rbac3.service.port.log.PreserveOperableSuperAdmin;
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
+import com.xmu.rbac3.service.shared.constraint.ConstraintEnumParsers;
 import com.xmu.rbac3.service.shared.policy.OperatorPrivilegeCeilingPolicy;
 import com.xmu.rbac3.service.shared.policy.StaticConstraintCompliancePolicy;
 import java.util.Map;
@@ -85,8 +85,8 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     @GrantMutation(eventType = "CONSTRAINT_RULE_CREATED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec createConstraint(CreateConstraintCommand cmd) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
-        ConstraintDimension dim = parseDim(cmd.dimension());
-        ConstraintKind kind = parseKind(cmd.kind());
+        ConstraintDimension dim = ConstraintEnumParsers.parseDimension(cmd.dimension());
+        ConstraintKind kind = ConstraintEnumParsers.parseKind(cmd.kind());
         ConstraintRuleSpec draft = new ConstraintRuleSpec(
                 null, 0L, cmd.systemCode(), cmd.code().trim(), cmd.name().trim(), cmd.description(),
                 dim, kind, cmd.scope().trim(), cmd.minCount(), cmd.maxCount(), true, 0L,
@@ -232,23 +232,5 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
                 Map.of(),
                 Map.of("category", command.category(), "enabled", command.enabled()));
         return updated;
-    }
-
-    /** 解析约束维度字符串为强类型枚举。 */
-    private static ConstraintDimension parseDim(String val) {
-        try {
-            return ConstraintDimension.valueOf(val.trim().toUpperCase());
-        } catch (Exception ex) {
-            throw new BusinessException(BusinessErrorCode.INVALID_CONSTRAINT_DEFINITION, "非法约束维度: " + val);
-        }
-    }
-
-    /** 解析约束类别字符串为强类型枚举。 */
-    private static ConstraintKind parseKind(String val) {
-        try {
-            return ConstraintKind.valueOf(val.trim().toUpperCase());
-        } catch (Exception ex) {
-            throw new BusinessException(BusinessErrorCode.INVALID_CONSTRAINT_DEFINITION, "非法约束类别: " + val);
-        }
     }
 }

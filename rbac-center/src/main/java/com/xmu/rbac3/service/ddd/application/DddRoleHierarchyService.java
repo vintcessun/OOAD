@@ -183,9 +183,6 @@ public class DddRoleHierarchyService implements RoleHierarchyGrantUseCase {
         OperatorContext actor = operatorProvider.requireCurrentOperator();
         RoleSystemGrantAggregate aggregate = repository.loadRoleSystemGrantForUpdate(command.roleId(), command.systemCode());
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, aggregate.builtin());
-        if (aggregate.builtin()) {
-            repository.acquireGlobalGraphLock();
-        }
 
         Set<Long> beforeUi = aggregate.directUiIds();
         Set<Long> newlyAdded = aggregate.replaceDirectGrants(command.ifMatchEtag(), command.uiResourceIds());

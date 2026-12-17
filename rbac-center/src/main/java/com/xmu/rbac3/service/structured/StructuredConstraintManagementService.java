@@ -24,6 +24,7 @@ import com.xmu.rbac3.service.port.log.GrantMutation;
 import com.xmu.rbac3.service.port.log.MutationAuditRecorder;
 import com.xmu.rbac3.service.port.log.PreserveOperableSuperAdmin;
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
+import com.xmu.rbac3.service.shared.constraint.ConstraintEnumParsers;
 import com.xmu.rbac3.service.shared.policy.OperatorPrivilegeCeilingPolicy;
 import com.xmu.rbac3.service.shared.policy.StaticConstraintCompliancePolicy;
 import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
@@ -126,8 +127,8 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     public ConstraintRuleSpec createConstraint(CreateConstraintCommand cmd) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
         SystemEntity system = requireSystem(cmd.systemCode());
-        ConstraintDimension dim = parseDimension(cmd.dimension());
-        ConstraintKind kind = parseKind(cmd.kind());
+        ConstraintDimension dim = ConstraintEnumParsers.parseDimension(cmd.dimension());
+        ConstraintKind kind = ConstraintEnumParsers.parseKind(cmd.kind());
 
         ConstraintRuleSpec draft = new ConstraintRuleSpec(
                 null,
@@ -452,23 +453,5 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     private ConstraintRuleEntity requireConstraint(long id) {
         return constraintRepo.findById(id)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.CONSTRAINT_NOT_FOUND, "约束规则不存在: " + id));
-    }
-
-    /** 解析并校验约束维度枚举字符串。 */
-    private static ConstraintDimension parseDimension(String val) {
-        try {
-            return ConstraintDimension.valueOf(val.trim().toUpperCase());
-        } catch (Exception ex) {
-            throw new BusinessException(BusinessErrorCode.INVALID_CONSTRAINT_DEFINITION, "非法约束维度: " + val);
-        }
-    }
-
-    /** 解析并校验约束类别枚举字符串。 */
-    private static ConstraintKind parseKind(String val) {
-        try {
-            return ConstraintKind.valueOf(val.trim().toUpperCase());
-        } catch (Exception ex) {
-            throw new BusinessException(BusinessErrorCode.INVALID_CONSTRAINT_DEFINITION, "非法约束类别: " + val);
-        }
     }
 }

@@ -4,12 +4,17 @@ import com.xmu.rbac3.api.auth.ExternalAuthAndDirectoryController;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -25,6 +30,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(1)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class ExternalAuthExceptionAdvice {
+
+    private static final Logger log = LoggerFactory.getLogger(ExternalAuthExceptionAdvice.class);
 
     /**
      * 构造外部接入端专属 REST 异常转换增强器。
@@ -102,5 +109,26 @@ public class ExternalAuthExceptionAdvice {
     public ResponseEntity<Map<String, String>> handleUnreadableBody(HttpMessageNotReadableException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Map.of("code", BusinessErrorCode.INVALID_ARGUMENT.name(), "message", "请求体 JSON 格式不合法"));
+    }
+
+    /**
+     * 将数据库连接重置、连接池获取超时或底层驱动不可用异常映射为外部接入端 {@code 503 AUTHORIZATION_STATE_UNAVAILABLE} 扁平响应，
+     * 并在服务端记录驱动异常类型与 {@code SQLSTATE}。
+     *
+     * <p>职责：在外部 {@code /auth/*} 扁平协议边界收敛底层数据资源不可用故障。
+     * <p>GRASP：保护变化（Protected Variations）。
+     *
+     * @param ex Spring 数据访问或事务开启异常
+     * @return 503 扁平错误响应
+     */
+    @ExceptionHandler({DataAccessException.class, TransactionException.class})
+    public ResponseEntity<Map<String, String>> handleDataResourceFailure(RuntimeException ex) {
+        if (!DataResourceExceptionDiagnostics.isDataResourceFailure(ex)) {
+            throw ex;
+        }
+        BusinessErrorCode code = DataResourceExceptionDiagnostics.logAndResolveErrorCode(
+                log, "servlet-mvc", MDC.get("traceId"), ex);
+        return ResponseEntity.status(HttpErrorStatusMapper.toHttpStatus(code))
+                .body(Map.of("code", code.name(), "message", DataResourceExceptionDiagnostics.CLIENT_UNAVAILABLE_MESSAGE));
     }
 }

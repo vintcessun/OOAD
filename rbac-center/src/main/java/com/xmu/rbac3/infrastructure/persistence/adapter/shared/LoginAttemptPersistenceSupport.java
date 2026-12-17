@@ -1,10 +1,10 @@
 package com.xmu.rbac3.infrastructure.persistence.adapter.shared;
 
-import com.xmu.rbac3.config.ServletJpaAndSpringCacheConfig;
 import com.xmu.rbac3.infrastructure.persistence.entity.UserEntity;
 import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.UserJpaRepository;
 import com.xmu.rbac3.service.port.log.OperationalLogPort;
 import com.xmu.rbac3.service.port.log.OperationalLogPort.SecurityLogEntry;
+import com.xmu.rbac3.service.shared.cache.RbacCacheNames;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -123,7 +123,7 @@ public class LoginAttemptPersistenceSupport {
             hmacSupport.resignUserRow(lockedUser);
             userRepo.saveAndFlush(lockedUser);
             cacheEvictionSupport.evictCacheEntryAfterCommit(
-                    ServletJpaAndSpringCacheConfig.CACHE_USER_LOOKUP, lockedUser.getSubject());
+                    RbacCacheNames.USER_LOOKUP, lockedUser.getSubject());
         }
         recordSecurityEvent(
                 "LOGIN_SUCCESS",

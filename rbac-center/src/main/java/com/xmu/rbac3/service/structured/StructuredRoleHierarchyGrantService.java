@@ -256,12 +256,12 @@ public class StructuredRoleHierarchyGrantService implements RoleHierarchyGrantUs
         OperatorContext actor = operatorProvider.requireCurrentOperator();
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
         SystemEntity system = requireSystem(command.systemCode());
+        if (snapshotLoader.requiresGlobalLockForRoleSystemGrants(system, command.roleId())) {
+            snapshotLoader.lockAndBumpGlobalGrantVersion();
+        }
         RoleEntity role = roleRepo.findByIdForUpdate(command.roleId())
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "目标角色不存在"));
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, role.isBuiltin());
-        if (role.isBuiltin()) {
-            snapshotLoader.lockAndBumpGlobalGrantVersion();
-        }
 
         Map<Long, Set<Long>> systemDirectGrants = hmacSupport.loadVerifiedDirectGrantsBySystem(system.getId());
         Set<Long> currentDirect = systemDirectGrants.getOrDefault(role.getId(), Set.of());

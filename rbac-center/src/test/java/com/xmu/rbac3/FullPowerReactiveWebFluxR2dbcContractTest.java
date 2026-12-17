@@ -2,6 +2,8 @@ package com.xmu.rbac3;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.xmu.rbac3.api.common.DataResourceExceptionDiagnostics;
+import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveSessionPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.EncryptedField;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.FieldEncryptionPort;
@@ -98,6 +100,9 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
 
     @SpyBean
     private FullPowerReactiveSessionPort reactiveSessionPortSpy;
+
+    @SpyBean
+    private FullPowerReactiveReadPort reactiveReadPortSpy;
 
     @BeforeEach
     void seedSharedH2SchemaOnceOutsideReactiveContext() throws Exception {
@@ -544,6 +549,54 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
 
     @Test
     @Order(4)
+    void reactiveR2dbcPlane_mapsDriverConnectionResetTo503AuthorizationStateUnavailable_andExtractsSqlState() {
+        io.r2dbc.spi.R2dbcNonTransientResourceException driverReset =
+                new io.r2dbc.spi.R2dbcNonTransientResourceException(
+                        "Connection unexpectedly closed [FAIL_NON_SERIALIZED]", "08S01", 1047);
+        org.springframework.dao.DataAccessResourceFailureException wrapped =
+                new org.springframework.dao.DataAccessResourceFailureException(
+                        "Failed to obtain R2DBC Connection", driverReset);
+
+        DataResourceExceptionDiagnostics.DriverFailureInfo info =
+                DataResourceExceptionDiagnostics.inspectDriverFailure(wrapped);
+        assertThat(DataResourceExceptionDiagnostics.isDataResourceFailure(wrapped)).isTrue();
+        assertThat(info.driverExceptionType()).isEqualTo(io.r2dbc.spi.R2dbcNonTransientResourceException.class.getName());
+        assertThat(info.sqlState()).isEqualTo("08S01");
+        assertThat(info.vendorErrorCode()).isEqualTo(1047);
+
+        org.mockito.Mockito.doReturn(reactor.core.publisher.Mono.error(wrapped))
+                .when(reactiveReadPortSpy)
+                .verifyRevocationAndLoadUserReactive(
+                        org.mockito.Mockito.anyString(),
+                        org.mockito.Mockito.anyString(),
+                        org.mockito.Mockito.anyLong());
+        try {
+            webTestClient.get().uri("/auth/session/active-roles")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                    .exchange()
+                    .expectStatus().isEqualTo(503)
+                    .expectHeader().exists("X-Trace-Id")
+                    .expectBody()
+                    .jsonPath("$.code").isEqualTo("AUTHORIZATION_STATE_UNAVAILABLE");
+
+            webTestClient.post().uri("/api/v1/authorization/evaluations")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedCenterAdminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue("{\"systemCode\":\"course-project-management\",\"userId\":" + seededUserId + ",\"apiOperationId\":\"CR\"}")
+                    .exchange()
+                    .expectStatus().isEqualTo(503)
+                    .expectHeader().exists("X-Trace-Id")
+                    .expectBody()
+                    .jsonPath("$.error.code").isEqualTo("AUTHORIZATION_STATE_UNAVAILABLE")
+                    .jsonPath("$.error.status").isEqualTo(503)
+                    .jsonPath("$.traceId").isNotEmpty();
+        } finally {
+            org.mockito.Mockito.reset(reactiveReadPortSpy);
+        }
+    }
+
+    @Test
+    @Order(5)
     void dualPlaneDeploymentConfigs_routeAll9ReactiveEndpointsToWebFluxPlane_andKeepWritesOnMvcPlane() throws Exception {
         Path repoRoot = Path.of("..").toAbsolutePath().normalize();
         String nginxConf = Files.readString(repoRoot.resolve("deploy/rbac3-fullpower-nginx.conf"), StandardCharsets.UTF_8);

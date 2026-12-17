@@ -190,6 +190,9 @@ public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, 
     @Override
     public RoleSystemGrantAggregate loadRoleSystemGrantForUpdate(long roleId, String systemCode) {
         SystemEntity system = requireSystem(systemCode);
+        if (snapshotLoader.requiresGlobalLockForRoleSystemGrants(system, roleId)) {
+            snapshotLoader.lockAndBumpGlobalGrantVersion();
+        }
         RoleEntity role = roleRepo.findByIdForUpdate(roleId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "角色不存在"));
         Map<Long, Set<Long>> direct = hmacSupport.loadVerifiedDirectGrantsBySystem(system.getId());

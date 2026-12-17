@@ -9,6 +9,7 @@ import com.xmu.rbac3.service.fullpower.domain.FullPowerDirectoryQueryPort.FullPo
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
+import com.xmu.rbac3.service.shared.cache.RbacCacheNames;
 import java.util.List;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,10 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
  * 范式三（{@code fullpower} 满血模型，Servlet MVC 平面）：外部组织部门目录与用户身份查询只读服务（零 {@code config} / 基础设施导入，由 {@code BackendParadigmCompositionConfig} 集中装配）。
  */
 public class FullPowerExternalDirectoryService implements ExternalDirectoryUseCase {
-
-    private static final String CACHE_DEPT_PAGE = "rbac:dept-page";
-    private static final String CACHE_DEPT_USERS = "rbac:dept-users";
-    private static final String CACHE_USER_LOOKUP = "rbac:user-lookup";
 
     private final FullPowerDirectoryQueryPort directoryQueryPort;
 
@@ -48,7 +45,7 @@ public class FullPowerExternalDirectoryService implements ExternalDirectoryUseCa
     @Override
     @Transactional(readOnly = true)
     @Cacheable(
-            cacheNames = CACHE_DEPT_PAGE,
+            cacheNames = RbacCacheNames.DEPT_PAGE,
             key = "(#query.parentId() == null ? 'root' : #query.parentId()) + ':' + (#query.keyword() == null ? '' : #query.keyword().trim()) + ':' + #query.page() + ':' + #query.pageSize()")
     public DepartmentPageResult listEnabledDepartments(DepartmentDirectoryQuery query) {
         validatePaging(query.page(), query.pageSize());
@@ -72,7 +69,7 @@ public class FullPowerExternalDirectoryService implements ExternalDirectoryUseCa
     @Override
     @Transactional(readOnly = true)
     @Cacheable(
-            cacheNames = CACHE_DEPT_USERS,
+            cacheNames = RbacCacheNames.DEPT_USERS,
             key = "#query.departmentId() + ':' + (#query.keyword() == null ? '' : #query.keyword().trim()) + ':' + #query.page() + ':' + #query.pageSize()")
     public DepartmentUserPageResult listEnabledDepartmentUsers(DepartmentUserQuery query) {
         validatePaging(query.page(), query.pageSize());
@@ -95,7 +92,7 @@ public class FullPowerExternalDirectoryService implements ExternalDirectoryUseCa
      */
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CACHE_USER_LOOKUP, key = "#subject")
+    @Cacheable(cacheNames = RbacCacheNames.USER_LOOKUP, key = "#subject")
     public LookupUserResult lookupUserBySubject(String subject) {
         if (subject == null || subject.isBlank()) {
             throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "userId(subject) 不能为空");

@@ -8,6 +8,7 @@ import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepos
 import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
+import com.xmu.rbac3.service.shared.cache.RbacCacheNames;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -22,10 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
  * 范式一（{@code structured} 事务脚本风格）：外部组织部门树与用户身份解析服务（由 {@code BackendParadigmCompositionConfig} 集中按范式装配）。
  */
 public class StructuredExternalDirectoryService implements ExternalDirectoryUseCase {
-
-    private static final String CACHE_DEPT_PAGE = "rbac:dept-page";
-    private static final String CACHE_DEPT_USERS = "rbac:dept-users";
-    private static final String CACHE_USER_LOOKUP = "rbac:user-lookup";
 
     private final DepartmentJpaRepository departmentRepo;
     private final UserJpaRepository userRepo;
@@ -56,7 +53,7 @@ public class StructuredExternalDirectoryService implements ExternalDirectoryUseC
     @Override
     @Transactional(readOnly = true)
     @Cacheable(
-            cacheNames = CACHE_DEPT_PAGE,
+            cacheNames = RbacCacheNames.DEPT_PAGE,
             key = "(#query.parentId() == null ? 'root' : #query.parentId()) + ':' + (#query.keyword() == null ? '' : #query.keyword().trim()) + ':' + #query.page() + ':' + #query.pageSize()")
     public DepartmentPageResult listEnabledDepartments(DepartmentDirectoryQuery query) {
         validatePaging(query.page(), query.pageSize());
@@ -98,7 +95,7 @@ public class StructuredExternalDirectoryService implements ExternalDirectoryUseC
     @Override
     @Transactional(readOnly = true)
     @Cacheable(
-            cacheNames = CACHE_DEPT_USERS,
+            cacheNames = RbacCacheNames.DEPT_USERS,
             key = "#query.departmentId() + ':' + (#query.keyword() == null ? '' : #query.keyword().trim()) + ':' + #query.page() + ':' + #query.pageSize()")
     public DepartmentUserPageResult listEnabledDepartmentUsers(DepartmentUserQuery query) {
         validatePaging(query.page(), query.pageSize());
@@ -138,7 +135,7 @@ public class StructuredExternalDirectoryService implements ExternalDirectoryUseC
      */
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CACHE_USER_LOOKUP, key = "#subject")
+    @Cacheable(cacheNames = RbacCacheNames.USER_LOOKUP, key = "#subject")
     public LookupUserResult lookupUserBySubject(String subject) {
         if (subject == null || subject.isBlank()) {
             throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "userId(subject) 不能为空");

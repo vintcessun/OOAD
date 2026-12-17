@@ -194,6 +194,39 @@ public class RbacSnapshotPersistenceLoader {
     }
 
     /**
+     * 判断整组替换指定角色在目标系统的直接 UI 授权时是否需要先申请 L3 全局协调锁：
+     * 当目标角色涉及内置 {@code SUPER_ADMIN}（或其下级继承角色），或目标系统当前开启了跨角色权限基数约束（{@code PERMISSION_ROLE_COUNT}）时返回 {@code true}。
+     *
+     * <p>职责：使不同普通角色在无跨角色权限人数约束的系统上仅申请各自 L2 角色行锁并行执行，
+     * 而在命中 {@code PERMISSION_ROLE_COUNT} 或超管权限保护时严格按 {@code L3 -> L2(role)} 顺序加锁防写偏斜与死锁。
+     * <p>GRASP：信息专家（Information Expert）。
+     *
+     * @param system 目标业务系统实体
+     * @param roleId 待更新直接授权的角色主键 ID
+     * @return 需要前置获取 L3 全局协调锁时返回 {@code true}
+     */
+    public boolean requiresGlobalLockForRoleSystemGrants(SystemEntity system, long roleId) {
+        Optional<RoleEntity> targetOpt = roleRepo.findById(roleId);
+        if (targetOpt.isPresent() && (targetOpt.get().isBuiltin() || "SUPER_ADMIN".equals(targetOpt.get().getCode()))) {
+            return true;
+        }
+        Optional<RoleEntity> superOpt = roleRepo.findByCode("SUPER_ADMIN");
+        if (superOpt.isPresent()) {
+            Set<Long> superClosure = RbacDerivationAlgorithms.computeEnabledClosure(
+                    List.of(superOpt.get().getId()), loadEnabledRoleIds(), loadGlobalAdjacency());
+            if (superClosure.contains(roleId)) {
+                return true;
+            }
+        }
+        Set<String> enabledSwitches = loadEnabledSwitchCategories(system.getId());
+        if (!enabledSwitches.contains("ROLE_PERMISSION_CARDINALITY")) {
+            return false;
+        }
+        return loadSystemConstraintSpecs(system).stream()
+                .anyMatch(spec -> spec.enabled() && "PERMISSION_ROLE_COUNT".equals(spec.scope()));
+    }
+
+    /**
      * 读取全局角色继承有向邻接表（{@code seniorRoleId -> Set<juniorRoleId>}）。
      *
      * @return 全局角色继承邻接映射

@@ -9,7 +9,7 @@
 :icons: font
 :source-highlighter: rouge
 
-版本 2.1（对齐需求规格 v5.0、详细设计 v1.0、course-project-mgt 源码契约与多存储 ER 图集） · 2026-12-15 · 课程设计 3-1 组
+版本 2.2（对齐成绩计算办法 V7（2026-12-12）、需求规格 v5.0、细粒度三级并发锁与连接池防 IPVS 空闲断连配置） · 2026-12-17 · 课程设计 3-1 组
 
 == 1. 文档定位与最终决议
 
@@ -18,8 +18,8 @@
 **最终存储架构由三部分协同组成：**
 
 1. **权威关系数据库（20 张表、26 条逻辑外键关系）**：承载全部身份、组织、全局角色、跨系统继承 DAG、RBAC2 六类约束（11 种 `scope`）、会话、UI—API 映射、令牌撤销、版本协调及本地同事务 ACID 业务审计。`structured`、`ddd`、`fullpower` 的 Spring Data JPA 适配器与 `fullpower` 高频只读链路的 Spring Data R2DBC 适配器访问**同一关系数据库实例**。
-2. **MongoDB 日志数据库（3 个集合，`Spring Data MongoDB`）**：落实成绩办法 V8 第 3、6、7 条硬性要求，在 `structured`、`ddd`、`fullpower` 中同步承载全链路分层运行日志（`rbac_operation_logs`）、安全与 `HMAC` 完整性告警日志（`rbac_security_logs`）及富文档审计检索视图（`rbac_audit_log_views`）。
-3. **Redis 读缓存（`Spring Cache` + 作用域版本化权限快照）**：落实成绩办法 V8 第 4、6、7 条硬性要求，提供高频目录/用户/元数据 `Spring Cache` 读缓存与按角色闭包作用域增量失效的会话权限快照缓存。
+2. **MongoDB 日志数据库（3 个集合，`Spring Data MongoDB`）**：落实成绩计算办法 V7（2026-12-12）硬性要求，在 `structured`、`ddd`、`fullpower` 中同步承载全链路分层运行日志（`rbac_operation_logs`）、安全与 `HMAC` 完整性告警日志（`rbac_security_logs`）及富文档审计检索视图（`rbac_audit_log_views`）。
+3. **Redis 读缓存（`Spring Cache` + 作用域版本化权限快照）**：落实成绩计算办法 V7（2026-12-12）硬性要求，提供高频目录/用户/元数据 `Spring Cache` 读缓存与按角色闭包作用域增量失效的会话权限快照缓存。
 
 相较 v1.0 数据库决议，v2.0 完成以下关键升级与缺陷修复：
 
@@ -489,7 +489,7 @@ CHECK：`expires_at > created_at`。
 
 == 6. MongoDB 日志数据库设计（`Spring Data MongoDB`）
 
-落实成绩办法 V8 第 3、6、7 条要求，在 `structured`、`ddd` 与 `fullpower` 三套实现中统一通过 `Spring Data MongoDB`（Servlet 侧 `MongoRepository` / `MongoTemplate`，`fullpower` WebFlux 侧 `ReactiveMongoRepository` / `ReactiveMongoTemplate`）管理以下 3 个文档集合：
+落实成绩计算办法 V7（2026-12-12）要求，在 `structured`、`ddd` 与 `fullpower` 三套实现中统一通过 `Spring Data MongoDB`（Servlet 侧 `MongoRepository` / `MongoTemplate`，`fullpower` WebFlux 侧 `ReactiveMongoRepository` / `ReactiveMongoTemplate`）管理以下 3 个文档集合：
 
 === 6.1 集合一：`rbac_operation_logs`（全链路分层运行日志）
 

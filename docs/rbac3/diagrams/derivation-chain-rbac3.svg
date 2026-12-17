@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 620" width="1640" height="620">
+<rect x="0" y="0" width="1640" height="620" fill="#FFFFFF"/>
+<rect x="0.0" y="0.0" width="1640.0" height="68.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<line x1="0.0" y1="68.0" x2="1640.0" y2="68.0" stroke="#CBD5E1" stroke-width="1.5"/>
+<rect x="39.0" y="109.0" width="286.0" height="282.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="7" ry="7"/>
+<rect x="359.0" y="109.0" width="286.0" height="282.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="7" ry="7"/>
+<rect x="679.0" y="109.0" width="288.0" height="282.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="7" ry="7"/>
+<rect x="1001.0" y="109.0" width="286.0" height="282.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="7" ry="7"/>
+<rect x="1321.0" y="109.0" width="286.0" height="282.0" fill="#E2E8F0" stroke="none" stroke-width="0" rx="7" ry="7"/>
+<rect x="1140.0" y="10.0" width="472.0" height="48.0" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4" rx="6" ry="6"/>
+<rect x="1154.0" y="19.0" width="14.0" height="12.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.6"/>
+<rect x="1388.0" y="19.0" width="14.0" height="12.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.6"/>
+<rect x="1154.0" y="38.0" width="14.0" height="12.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.6"/>
+<rect x="36.0" y="106.0" width="286.0" height="282.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2.0" rx="7" ry="7"/>
+<rect x="36.0" y="106.0" width="286.0" height="54.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.9" rx="7" ry="7"/>
+<rect x="356.0" y="106.0" width="286.0" height="282.0" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2.0" rx="7" ry="7"/>
+<rect x="356.0" y="106.0" width="286.0" height="54.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.9" rx="7" ry="7"/>
+<rect x="676.0" y="106.0" width="288.0" height="282.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="2.0" rx="7" ry="7"/>
+<rect x="676.0" y="106.0" width="288.0" height="54.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.9" rx="7" ry="7"/>
+<rect x="998.0" y="106.0" width="286.0" height="282.0" fill="#FFFFFF" stroke="#4338CA" stroke-width="2.0" rx="7" ry="7"/>
+<rect x="998.0" y="106.0" width="286.0" height="54.0" fill="#EEF2FF" stroke="#4338CA" stroke-width="1.9" rx="7" ry="7"/>
+<rect x="1318.0" y="106.0" width="286.0" height="282.0" fill="#FFFFFF" stroke="#059669" stroke-width="2.0" rx="7" ry="7"/>
+<rect x="1318.0" y="106.0" width="286.0" height="54.0" fill="#ECFDF5" stroke="#059669" stroke-width="1.9" rx="7" ry="7"/>
+<line x1="324.0" y1="247.0" x2="354.0" y2="247.0" stroke="#0F172A" stroke-width="2.2"/>
+<line x1="644.0" y1="247.0" x2="674.0" y2="247.0" stroke="#0F172A" stroke-width="2.2"/>
+<line x1="966.0" y1="247.0" x2="996.0" y2="247.0" stroke="#0F172A" stroke-width="2.2"/>
+<line x1="1286.0" y1="247.0" x2="1316.0" y2="247.0" stroke="#0F172A" stroke-width="2.2"/>
+<rect x="36.0" y="422.0" width="780.0" height="168.0" fill="#FFFBEB" stroke="#D97706" stroke-width="1.8" rx="7" ry="7"/>
+<rect x="844.0" y="422.0" width="760.0" height="168.0" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.8" rx="7" ry="7"/>
+<text x="28.0" y="30.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="bold" fill="#0F172A" text-anchor="start">RBAC3 会话有效角色与单轨 UI -&gt; API 权限五步实时推导聚焦图</text>
+<text x="28.0" y="52.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">严格区分『可勾选激活的直接指派角色』与『沿启用继承边自动派生的只读继承角色』 · 禁止角色直绑后端 API 的双轨重复赋权</text>
+<text x="1174.0" y="26.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#1E3A8A" text-anchor="start">持久化权威事实 (仅存直接关系)</text>
+<text x="1408.0" y="26.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#312E81" text-anchor="start">运行期纯函数实时派生集</text>
+<text x="1174.0" y="45.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="start">违规/停用断路阻断守卫 (Fail-closed)</text>
+<text x="48.0" y="125.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="start">步骤 1：直接指派启用角色</text>
+<text x="48.0" y="146.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#1D4ED8" text-anchor="start">AssignedRoles(user) [持久化]</text>
+<text x="48.0" y="181.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 来源：sys_user_role (逐行验 HMAC)</text>
+<text x="48.0" y="209.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 前提：用户 ACTIVE 且角色 ENABLED</text>
+<text x="48.0" y="237.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 静态守卫：SSD / STATIC_CO /</text>
+<text x="48.0" y="265.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  USER_ROLE_COUNT / ROLE_HOLDER</text>
+<text x="48.0" y="293.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 仅由管理员在部门准入与委派</text>
+<text x="48.0" y="321.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  权限上界内显式授予或撤销</text>
+<text x="368.0" y="125.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="start">步骤 2：会话激活直接角色</text>
+<text x="368.0" y="146.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#1D4ED8" text-anchor="start">ActiveDirectRoles(session) [持久化]</text>
+<text x="368.0" y="181.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 来源：sys_session_active_role</text>
+<text x="368.0" y="209.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 铁律：必须是步骤 1 直接指派集</text>
+<text x="368.0" y="237.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  的子集（呈现可交互勾选框）</text>
+<text x="368.0" y="265.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 严禁跳过父角色单独勾选激活</text>
+<text x="368.0" y="293.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  未经直接指派的继承子角色！</text>
+<text x="368.0" y="321.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 动态守卫：DSD / DYNAMIC_CO /</text>
+<text x="368.0" y="349.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  SESSION_ROLE_COUNT (冲突返 403)</text>
+<text x="688.0" y="125.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="start">步骤 3：全局启用继承闭包</text>
+<text x="688.0" y="146.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#4338CA" text-anchor="start">EffectiveRoles(session) [实时派生]</text>
+<text x="688.0" y="181.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 沿全局 DAG sys_role_hierarchy</text>
+<text x="688.0" y="209.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  (senior -&gt; junior) 求传递闭包</text>
+<text x="688.0" y="237.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 继承所得角色在界面标为只读</text>
+<text x="688.0" y="265.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  『继承获得』，不落会话激活表</text>
+<text x="688.0" y="293.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 断路语义：任一中间角色 DISABLED</text>
+<text x="688.0" y="321.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  时，经该节点的下游路径立即截断</text>
+<text x="688.0" y="349.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 冲突态会话有效闭包强制置为空集</text>
+<text x="1010.0" y="125.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="start">步骤 4：目标系统有效 UI 权限</text>
+<text x="1010.0" y="146.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#4338CA" text-anchor="start">EffectiveUI(session, sys) [实时派生]</text>
+<text x="1010.0" y="181.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 来源：sys_role_ui_resource [HMAC]</text>
+<text x="1010.0" y="209.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 树根守卫：必须有效拥有目标系统</text>
+<text x="1010.0" y="237.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  唯一顶层入口节点 LOGIN</text>
+<text x="1010.0" y="265.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 祖先链守卫：从 LOGIN 到目标</text>
+<text x="1010.0" y="293.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  MENU/BUTTON 整条祖先链均启用</text>
+<text x="1010.0" y="321.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• DIRECTORY 目录节点仅作树分组，</text>
+<text x="1010.0" y="349.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  禁止直接勾选赋权或绑定接口</text>
+<text x="1330.0" y="125.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="start">步骤 5：自动推导受控 API 操作</text>
+<text x="1330.0" y="146.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#059669" text-anchor="start">EffectiveAPI(session, sys) [实时派生]</text>
+<text x="1330.0" y="181.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 唯一推导源：sys_ui_api_mapping</text>
+<text x="1330.0" y="209.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  (同系统 MENU/BUTTON &lt;-&gt; API)</text>
+<text x="1330.0" y="237.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 得出获准调用的 PROTECTED 接口</text>
+<text x="1330.0" y="265.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  operationId 集合 (含课程 80 路由)</text>
+<text x="1330.0" y="293.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">• 外层 SecurityFilter / 课程同源</text>
+<text x="1330.0" y="321.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="normal" fill="#1E293B" text-anchor="start">  网关按此集合执行默认拒绝守门</text>
+<polygon points="354.0,247.0 344.0,251.7 344.0,242.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<polygon points="674.0,247.0 664.0,251.7 664.0,242.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<polygon points="996.0,247.0 986.0,251.7 986.0,242.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<polygon points="1316.0,247.0 1306.0,251.7 1306.0,242.3" fill="#0F172A" stroke="#0F172A" stroke-width="1.4"/>
+<text x="54.0" y="445.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#92400E" text-anchor="start">核心概念辨析：直接指派角色（Direct Role） vs 继承所得角色（Inherited Role）</text>
+<text x="54.0" y="474.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#1E293B" text-anchor="start">1. 授予与存储位置不同：直接角色保存在 sys_user_role，会话激活表 sys_session_active_role 只记录已勾选的直接角色 ID；</text>
+<text x="54.0" y="500.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#1E293B" text-anchor="start">   继承角色由全局启用 DAG 动态展开，绝不冗余写入用户角色表或会话激活表，避免改图时全库级联重写。</text>
+<text x="54.0" y="528.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#1E293B" text-anchor="start">2. 会话切换可控性不同：用户在右上角或 403 冲突自救弹窗中只能勾选/取消直接角色；取消某父角色即一并卸下其派生子角色。</text>
+<text x="54.0" y="556.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#78350F" text-anchor="start">3. 约束评估口径精细区分：SESSION_ROLE_COUNT 统计步骤 2 直接激活角色数；SSD / DSD / 共现约束统一步骤 3 展开闭包角色集。</text>
+<text x="862.0" y="445.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#991B1B" text-anchor="start">增量缓存与实时断路一致性保障（SessionAuthorizationPolicy + ScopedAuthzSnapshotCache）</text>
+<text x="862.0" y="473.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="start">• 作用域缓存键：rbac:authz:v2:{sys}:{sid}:tv{tokenVer}:sv{sessionVer}:sgv{sysGrantVer}:rc{activeDirectClosureDigest}</text>
+<text x="862.0" y="502.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#1E293B" text-anchor="start">• 精确失效（NFR-03）：修改下级角色 R_junior 的 UI 赋权或上游继承边时，仅递增 R_junior 及其启用祖先角色的 closure_version；</text>
+<text x="862.0" y="528.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#1E293B" text-anchor="start">  激活了祖先角色的会话因 rc 摘要变化自动重算步骤 3~5，未涉及该子图的其他在线会话 Redis 缓存 100% 保持命中！</text>
+<text x="862.0" y="555.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="start">• Fail-closed：HMAC 失配返 503 DATA_INTEGRITY_*；DB 断连返 503 AUTHORIZATION_STATE_UNAVAILABLE。</text>
+</svg>

@@ -7,11 +7,11 @@
 :sectnums:
 :icons: font
 
-版本 1.0 · 2026-12-15 · 厦门大学面向对象分析与设计课程设计（3-1 组）
+版本 1.1 · 2026-12-17 · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
-> 对齐课程项目管理系统 `domain-model` 文档结构与 `uml-class-sequence-diagrams` 绘图规范。
+> 对齐教师示例工程 `course-project-mgt/docs/backend-design.md` **§9.2（共同建模前提与 DDD／FullPower 领域模型）** 文档结构与 `uml-class-sequence-diagrams` 绘图规范。
 > 设计顺序：**需求规格 → 领域模型与生命周期状态机 → 多存储数据模型 → 四范式概要与详细设计**。
-> 本文回答“统一身份与 RBAC3 权限治理业务由哪些领域概念、不变量、动作和状态组成”。
+> 本文回答“统一身份与 RBAC3 权限治理业务由哪些领域概念、不变量、推导链、动作和状态组成”。
 
 ---
 
@@ -80,6 +80,20 @@ image::diagrams/domain-model-rbac3.png[RBAC3 核心领域模型类图]
 |`UserSession` — `Role`（会话激活） |`0..* : 0..*` |必须为当前用户直接指派启用角色的子集，受 `SESSION_ROLE_COUNT`、`DSD`、`DYNAMIC_CO` 约束
 |`BusinessSystem` — `ConstraintRule` |`1 : 0..*` |同系统内规则 `code` 唯一；启用态规则禁止直接删除，停用删除后编码可复用
 |===
+
+=== 2.3 会话激活角色到受控 API 操作的五步实时推导聚焦图
+
+为突出 RBAC3 领域模型中最核心的派生不变量——**直接指派角色与继承所得角色的职责分离**，以及**单轨 UI 赋权自动推导受控 API 操作**，下图单独聚焦一条会话权限从持久化直接关系到实时生效操作集的五步推导链：
+
+image::diagrams/derivation-chain-rbac3.png[RBAC3 会话有效角色与单轨 UI 到 API 权限五步实时推导聚焦图,width=940]
+
+可编辑矢量文件：link:diagrams/derivation-chain-rbac3.svg[derivation-chain-rbac3.svg] · 高清位图：link:diagrams/derivation-chain-rbac3.png[derivation-chain-rbac3.png]
+
+> **图注（直接指派角色 vs 继承所得角色的关键领域边界）**：
+>
+> 1. **持久化与激活资格差异**：管理员显式授予用户的角色仅写入 `sys_user_role`（**直接指派角色**）；用户在当前业务系统会话中主动勾选激活的子集写入 `sys_session_active_role`，**只允许是直接指派启用角色的子集**。由全局有向无环继承图 `sys_role_hierarchy`（`senior -> junior`）传递获得的下级角色属于**继承所得角色**，在运行期动态派生并在前端标为只读「继承获得」，绝不冗余落库，也严禁跳过未激活的父角色单独勾选子角色。
+> 2. **停用断路与约束口径差异**：当继承链上任一中间角色处于 `DISABLED` 状态时，经由该节点的下游继承推导立即自动截断；在 RBAC2 动态约束评估中，`SESSION_ROLE_COUNT` 统计**当前会话直接激活角色数**，而 `DSD`、`DYNAMIC_CO`、`SSD`、`STATIC_CO` 统一作用于**展开后的有效角色闭包**，从而精确覆盖“仅激活 1 个上级角色却同时继承 2 个互斥下级岗位”的隐式冲突场景。
+> 3. **单轨 UI 到 API 派生**：角色在目标系统仅与 `MENU` / `BUTTON` 建立直接授权（`DIRECTORY` 仅作树分组），后端受控接口 `operationId` 100% 由 `sys_ui_api_mapping` 自动推导，从根源上杜绝“给了界面按钮却漏配接口”或“撤了菜单却残留直绑接口”的双轨漂移。
 
 ---
 

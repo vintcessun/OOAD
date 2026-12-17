@@ -14,7 +14,6 @@ import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.Constraint
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintKind;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
-import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.GlobalRoleHierarchyResult;
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.HierarchyEdgeItem;
@@ -23,6 +22,7 @@ import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.RoleSystemGrant
 import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase.UiGrantNodeView;
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
 import com.xmu.rbac3.service.port.security.OperatorContext;
+import com.xmu.rbac3.service.shared.constraint.ConstraintEnumParsers;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,6 +110,21 @@ public class FullPowerRoleCatalogService {
         complianceGateway.assertRootOperatorAndSuperAdminProtection(actor, false);
         persistencePort.lockGlobalGraph();
         return loader.loadHierarchy().reattachCollaborators(collaborators);
+    }
+
+    /**
+     * 按目标系统并发协调需求（命中 {@code PERMISSION_ROLE_COUNT} 或触及内置超管祖先链时先申请 L3 协调锁，再申请 L2 角色行锁）
+     * 加载满血角色对象并挂载协作者。
+     *
+     * <p>职责：严格保证 {@code L3 -> L2(role)} 死锁免疫顺序并消除角色权限持有人数基数并发竞争。
+     * <p>GRASP：创建者（Creator）与保护变化（Protected Variations）。
+     *
+     * @param roleId     角色主键 ID
+     * @param systemCode 目标业务系统编码
+     * @return 已锁定并附加协作者的满血角色对象
+     */
+    public FullPowerRole loadRoleForSystemGrantUpdate(long roleId, String systemCode) {
+        return loader.loadRoleForSystemGrantUpdate(roleId, systemCode).reattachCollaborators(collaborators);
     }
 
     /**
@@ -230,8 +245,8 @@ public class FullPowerRoleCatalogService {
     public ConstraintRuleSpec createNewConstraint(ConstraintManagementUseCase.CreateConstraintCommand cmd) {
         OperatorContext actor = requireCurrentOperator();
         complianceGateway.assertRootOperatorAndSuperAdminProtection(actor, false);
-        ConstraintDimension dim = parseDim(cmd.dimension());
-        ConstraintKind kind = parseKind(cmd.kind());
+        ConstraintDimension dim = ConstraintEnumParsers.parseDimension(cmd.dimension());
+        ConstraintKind kind = ConstraintEnumParsers.parseKind(cmd.kind());
         ConstraintRuleSpec draft = new ConstraintRuleSpec(
                 null, 0L, cmd.systemCode(), cmd.code().trim(), cmd.name().trim(), cmd.description(),
                 dim, kind, cmd.scope().trim(), cmd.minCount(), cmd.maxCount(), true, 0L,
@@ -278,33 +293,5 @@ public class FullPowerRoleCatalogService {
                     persistencePort.loadGlobalAdjacency(), null, null, null, err);
         }
         return switches;
-    }
-
-    /**
-     * 解析约束维度枚举，非法输入快速失败返回 {@code INVALID_CONSTRAINT_DEFINITION}。
-     *
-     * @param val 维度字符串
-     * @return 约束维度枚举
-     */
-    private static ConstraintDimension parseDim(String val) {
-        try {
-            return ConstraintDimension.valueOf(val.trim().toUpperCase());
-        } catch (Exception ex) {
-            throw new BusinessException(BusinessErrorCode.INVALID_CONSTRAINT_DEFINITION, "非法约束维度: " + val);
-        }
-    }
-
-    /**
-     * 解析约束类别枚举，非法输入快速失败返回 {@code INVALID_CONSTRAINT_DEFINITION}。
-     *
-     * @param val 类别字符串
-     * @return 约束类别枚举
-     */
-    private static ConstraintKind parseKind(String val) {
-        try {
-            return ConstraintKind.valueOf(val.trim().toUpperCase());
-        } catch (Exception ex) {
-            throw new BusinessException(BusinessErrorCode.INVALID_CONSTRAINT_DEFINITION, "非法约束类别: " + val);
-        }
     }
 }

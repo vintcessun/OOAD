@@ -137,7 +137,7 @@ public class FullPowerRoleHierarchyService implements RoleHierarchyGrantUseCase 
     @GrantMutation(eventType = "ROLE_UI_GRANTS_REPLACED", objectType = "ROLE_UI_GRANT")
     public RoleSystemGrantViewResult replaceRoleSystemGrants(ReplaceRoleUiGrantsCommand command) {
         OperatorContext actor = catalog.requireCurrentOperator();
-        FullPowerRoleSystemGrantSnapshot snap = catalog.loadRoleForUpdate(command.roleId())
+        FullPowerRoleSystemGrantSnapshot snap = catalog.loadRoleForSystemGrantUpdate(command.roleId(), command.systemCode())
                 .replaceSystemUiGrants(actor, command.systemCode(), command.ifMatchEtag(), command.uiResourceIds());
         RoleSystemGrantViewResult res = catalog.toGrantViewResult(snap);
         auditRecorder.recordMutation(

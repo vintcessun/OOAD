@@ -17,13 +17,9 @@ import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.LookupUserR
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.reactive.ReactiveHighFrequencyQueryUseCase;
-import com.xmu.rbac3.service.port.security.OperatorContext;
 import com.xmu.rbac3.service.shared.policy.AuthorizationSimulationPolicy;
 import com.xmu.rbac3.service.shared.policy.AuthorizationSimulationPolicy.SimulationTargetQuery;
 import java.util.Objects;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
-import org.springframework.security.core.context.SecurityContext;
 import reactor.core.publisher.Mono;
 
 /**
@@ -210,7 +206,7 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
         } catch (BusinessException ex) {
             return Mono.error(ex);
         }
-        return requireCurrentReactiveOperator()
+        return reactiveSessionPort.requireCurrentOperatorReactive()
                 .flatMap(actor -> reactiveReadPort
                         .loadConsistentSimulationSnapshotReactive(query.systemCode(), query.userId(), query.sessionId())
                         .map(snapshot -> {
@@ -223,39 +219,12 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
     }
 
     /**
-     * 优先从当前响应式安全上下文直接复用认证过滤器已校验装载的 {@link FullPowerUserSession}（消除同一次请求内的二次会话读取与二次数据库/Redis 访问）；
-     * 若在脱离 WebFilter 的纯服务层单测中仅注入了 {@link OperatorContext}，则平稳回退至 {@link FullPowerReactiveSessionPort} 加载。
+     * 通过窄会话端口 {@link FullPowerReactiveSessionPort#currentAuthenticatedSessionReactive()} 获取当前请求已认证的满血会话，
+     * 保持响应式服务层对 Spring Security 框架上下文的零直接耦合。
      *
      * @return 当前满血会话对象单元素流
      */
     private Mono<FullPowerUserSession> loadCurrentSessionReactive() {
-        return ReactiveSecurityContextHolder.getContext()
-                .map(SecurityContext::getAuthentication)
-                .filter(auth -> auth != null && auth.getPrincipal() instanceof OperatorContext)
-                .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "未登录或访问令牌缺失")))
-                .flatMap(auth -> {
-                    OperatorContext actor = (OperatorContext) auth.getPrincipal();
-                    if (auth.getDetails() instanceof FullPowerUserSession verifiedSession
-                            && verifiedSession.sessionId() == actor.sessionId()
-                            && Objects.equals(verifiedSession.systemCode(), actor.audienceSystemCode())) {
-                        return Mono.just(verifiedSession);
-                    }
-                    return reactiveSessionPort.loadFullPowerSessionReactive(
-                            actor.sessionId(), actor.audienceSystemCode());
-                });
-    }
-
-    /**
-     * 从 {@link ReactiveSecurityContextHolder} 非阻塞提取当前已认证操作者上下文，未登录时发出 {@code UNAUTHENTICATED}。
-     *
-     * @return 当前操作者上下文单元素流
-     */
-    private static Mono<OperatorContext> requireCurrentReactiveOperator() {
-        return ReactiveSecurityContextHolder.getContext()
-                .map(SecurityContext::getAuthentication)
-                .filter(auth -> auth != null && auth.getPrincipal() instanceof OperatorContext)
-                .map(Authentication::getPrincipal)
-                .cast(OperatorContext.class)
-                .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "未登录或访问令牌缺失")));
+        return reactiveSessionPort.currentAuthenticatedSessionReactive();
     }
 }

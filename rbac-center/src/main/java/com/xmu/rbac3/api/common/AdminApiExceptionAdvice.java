@@ -2,20 +2,27 @@ package com.xmu.rbac3.api.common;
 
 import com.xmu.rbac3.api.authz.AuthorizationSimulationController;
 import com.xmu.rbac3.api.constraint.ConstraintRuleController;
-import com.xmu.rbac3.api.governance.AdminGovernanceController;
+import com.xmu.rbac3.api.governance.DepartmentUserGovernanceController;
+import com.xmu.rbac3.api.governance.RoleConstraintGovernanceController;
+import com.xmu.rbac3.api.governance.SessionProfileController;
+import com.xmu.rbac3.api.governance.SystemResourceGovernanceController;
 import com.xmu.rbac3.api.log.SystemAndAuditLogController;
 import com.xmu.rbac3.api.role.RoleHierarchyGrantController;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -32,11 +39,16 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
     ConstraintRuleController.class,
     SystemAndAuditLogController.class,
     AuthorizationSimulationController.class,
-    AdminGovernanceController.class
+    SessionProfileController.class,
+    SystemResourceGovernanceController.class,
+    DepartmentUserGovernanceController.class,
+    RoleConstraintGovernanceController.class
 })
 @Order(1)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class AdminApiExceptionAdvice {
+
+    private static final Logger log = LoggerFactory.getLogger(AdminApiExceptionAdvice.class);
 
     /**
      * 构造管理端专属 REST 异常转换增强器。
@@ -111,6 +123,30 @@ public class AdminApiExceptionAdvice {
     public ResponseEntity<Map<String, Object>> handleUnreadableBody(HttpMessageNotReadableException ex) {
         return buildAdminError(
                 HttpStatus.BAD_REQUEST, BusinessErrorCode.INVALID_ARGUMENT.name(), "请求体 JSON 格式或枚举取值不合法", Map.of());
+    }
+
+    /**
+     * 将关系数据库连接重置、连接池获取超时或底层驱动不可用异常映射为 {@code 503 AUTHORIZATION_STATE_UNAVAILABLE}，
+     * 并在服务端记录底层驱动异常类型与 {@code SQLSTATE}。
+     *
+     * <p>职责：在管理端协议边界收敛数据库资源瞬态/非瞬态断连故障，防止向客户端直接暴露 {@code 500} 与底层 SQL。
+     * <p>GRASP：保护变化（Protected Variations）。
+     *
+     * @param ex Spring 数据访问或事务开启异常
+     * @return 503 授权状态不可用错误信封
+     */
+    @ExceptionHandler({DataAccessException.class, TransactionException.class})
+    public ResponseEntity<Map<String, Object>> handleDataResourceFailure(RuntimeException ex) {
+        if (!DataResourceExceptionDiagnostics.isDataResourceFailure(ex)) {
+            throw ex;
+        }
+        BusinessErrorCode code = DataResourceExceptionDiagnostics.logAndResolveErrorCode(
+                log, "servlet-mvc", MDC.get("traceId"), ex);
+        return buildAdminError(
+                HttpErrorStatusMapper.toHttpStatus(code),
+                code.name(),
+                DataResourceExceptionDiagnostics.CLIENT_UNAVAILABLE_MESSAGE,
+                Map.of());
     }
 
     /**

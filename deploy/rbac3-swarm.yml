@@ -18,7 +18,7 @@ services:
       resources:
         reservations: {memory: 320M}
         limits: {memory: 768M}
-    command: [--innodb-buffer-pool-size=128M, --max-connections=70, --performance-schema=OFF, --default-time-zone=+00:00]
+    command: [--innodb-buffer-pool-size=128M, --max-connections=70, --wait-timeout=900, --interactive-timeout=900, --performance-schema=OFF, --default-time-zone=+00:00]
     environment:
       MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql-root-password
     volumes: [mysql-data:/var/lib/mysql]
@@ -96,6 +96,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: rbac_center
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '8'
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '2'
+      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '300000'
+      SPRING_DATASOURCE_HIKARI_MAX_LIFETIME: '600000'
+      SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME: '180000'
+      SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: '5000'
     secrets:
       - {source: center-db-password, target: spring.datasource.password}
       - {source: mongo-uri, target: spring.data.mongodb.uri}
@@ -133,6 +138,14 @@ services:
       REACTIVE_SERVER_PORT: '8082'
       SPRING_R2DBC_URL: r2dbc:mysql://mysql:3306/rbac_center?serverTimezone=UTC
       SPRING_R2DBC_USERNAME: rbac_center
+      SPRING_R2DBC_POOL_INITIAL_SIZE: '2'
+      SPRING_R2DBC_POOL_MAX_SIZE: '8'
+      SPRING_R2DBC_POOL_MAX_IDLE_TIME: 8m
+      SPRING_R2DBC_POOL_MAX_LIFE_TIME: 12m
+      SPRING_R2DBC_POOL_MAX_ACQUIRE_TIME: 5s
+      SPRING_R2DBC_POOL_MAX_CREATE_CONNECTION_TIME: 5s
+      SPRING_R2DBC_POOL_VALIDATION_DEPTH: remote
+      SPRING_R2DBC_POOL_VALIDATION_QUERY: SELECT 1
     secrets:
       - {source: center-db-password, target: spring.r2dbc.password}
       - {source: mongo-uri, target: spring.data.mongodb.uri}
@@ -159,6 +172,11 @@ services:
       SPRING_PROFILES_ACTIVE: swarm
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '8'
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '2'
+      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '300000'
+      SPRING_DATASOURCE_HIKARI_MAX_LIFETIME: '600000'
+      SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME: '180000'
+      SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: '5000'
       DB_HOST: mysql
       DB_NAME: rbac_course
       DB_USER: rbac_course

@@ -62,10 +62,11 @@ python3 verify.py
 - 一次性写入验收通过课程网关创建学期、课程、里程碑，在课程审计界面对应接口查询到里程碑记录。随后通过业务接口删除三个临时对象。MySQL 与 MongoDB 均留下创建和删除两条审计。两个 Redis 均有命中记录，课程 Prometheus 抓取为 up。
 - JVM 更新使用 stop-first 和单副本，启动窗口内实测出现短暂 502/503。更新后应等待 verify.py 通过再对外宣布可用。Stack 的 Running 只代表进程在运行。
 
-### 现场检查演示顺序（后端日志 / Redis 缓存命中与 TTL / MongoDB 追踪）
+### 现场检查演示顺序（后端日志 / Redis 缓存命中与 TTL / MongoDB 追踪 / 跨空闲周期连接池验收）
 
 1. **权限后端分层日志与 MongoDB 同 `traceId` 对照**：在管理节点打开 `docker service logs -f --tail 40 rbac3_rbac-backend`，从权限中心网页进入「角色与授权 → 角色继承图（`/hierarchy`）或角色与系统授权（`/roles`）」触发一次查询，随后切至「审计与排查 → 运行与安全日志（`/system-logs`）」，顶部「最近业务请求」栏会自动捕获刚才请求的 `TraceId`，点击「填入此 TraceId 检索全链路」即可同屏对照后端日志与 MongoDB `rbac_operation_logs` 中的 `API`、`SERVICE`、`PERSISTENCE`（或 `REACTIVE_WEBFLUX`）记录。
 2. **高频接口连续两次同页查询的 Redis 命中与 TTL 核验**：在 `/system-logs` 展开「高频目录接口 Redis 读缓存与分层日志现场核验」，点击「连续发起 2 次同一页部门查询」（调用 `GET /auth/departments?page=1&pageSize=10`），可直观对比第 1 次查库回填与第 2 次命中 Redis（`rbac:dept-page::*` 或 `rbac:reactive:dept-page:*`）后的日志差异，并立即在 `rbac3_redis` 中查看缓存键与剩余 TTL。
+3. **Swarm IPVS 900s 空闲超时对齐与深度健康探测**：针对 Swarm overlay 网络 IPVS 15 分钟（`900s`）回收空闲 TCP 映射的特性，`rbac-reactive` R2DBC 连接池已显式配置 `max-idle-time=8m`、`max-life-time=12m`、`validation-depth=remote`（借出前执行远端 `SELECT 1`）及 `5s` 有界获取/建连超时，`rbac-backend` HikariCP 已配置 `max-lifetime=600000`（10 分钟）与 `keepalive-time=180000`（3 分钟），MySQL 配置 `--wait-timeout=900` 防止僵死休眠连接挤占 `max_connections=70` 预算。底层数据资源故障统一映射为 `503 AUTHORIZATION_STATE_UNAVAILABLE` 并在服务端记录驱动异常类名与 `SQLSTATE`。跨 `>= 15` 分钟空闲周期验收时，除网关 `/healthz` 与 `mysqladmin ping` 外，应通过完整授权读取探测（`GET /auth/session/active-roles`、两类 `/authorization` 诊断与 `GET /auth/departments`）同时核对 HTTP 5xx、驱动断连日志、`Threads_connected` 及 `Aborted_connects` / `Connection_errors_max_connections` 零增量。
 
 ## 其他实验
 
