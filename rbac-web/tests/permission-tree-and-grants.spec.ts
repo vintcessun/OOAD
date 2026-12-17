@@ -403,7 +403,7 @@ describe('可折叠权限树算法、角色授权防呆与统一接口清单流�
                 { id: 10, parentId: null, type: 'MENU', code: 'LOGIN', frontendName: 'LOGIN', labelZh: '登录课程系统', frontendPath: '/entry', descriptionZh: '登录', status: 'ENABLED', ancestorDisabled: false, protectedCore: false, version: 0, boundApis: [] },
               ],
               apiOperations: [
-                { id: 99, operationId: 'getJwks', method: 'GET', pathTemplate: '/.well-known/jwks.json', accessPolicy: 'PUBLIC', enabled: true, protectedCore: true, version: 0, mappingApplicable: false, boundUiResourceIds: [], boundUiCodes: [] },
+                { id: 99, operationId: 'courseLogin', method: 'POST', pathTemplate: '/api/login', accessPolicy: 'PUBLIC', enabled: true, protectedCore: true, version: 0, mappingApplicable: false, boundUiResourceIds: [], boundUiCodes: [] },
               ],
             },
           },

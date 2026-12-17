@@ -26,7 +26,6 @@ import com.xmu.rbac3.service.port.log.AuditLogPort.AuditWriteDisposition;
 import com.xmu.rbac3.service.port.log.AuditLogPort.ExternalAuditWriteCommand;
 import com.xmu.rbac3.service.port.log.AuditLogPort.ExternalAuditWriteOutcome;
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
-import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import com.xmu.rbac3.service.port.security.OperatorContext;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -46,12 +45,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 外部业务系统（{@code course-project-management}）统一认证、JWKS、会话角色切换、启用组织目录、幂等审计与可信服务解析共享 MVC 控制器。
+ * 外部业务系统（{@code course-project-management}）统一认证、会话角色切换、启用组织目录、幂等审计与可信服务解析共享 MVC 控制器。
  *
  * <p>严格遵守三范式共享 API 契约与 {@code CloneFactory} 编译期字段复制规范：
  * <ul>
  *   <li>仅依赖 {@code service.port.*} 入站与公共契约，{@code structured} / {@code ddd} / {@code fullpower} 零行修改无缝切换；</li>
- *   <li>所有 {@code /auth/*}、{@code /.well-known/jwks.json}、{@code /identity/*} 与 {@code /integration/*} 直接返回顶层无包裹 JSON，
+ *   <li>所有 {@code /auth/*}、{@code /identity/*} 与 {@code /integration/*} 直接返回顶层无包裹 JSON，
  *       字节级对齐上游 {@code UnifiedIdentityClient}、{@code UnifiedAuditClient} 与 {@code CentralClient}。</li>
  * </ul>
  */
@@ -63,10 +62,9 @@ public class ExternalAuthAndDirectoryController {
     private final ExternalDirectoryUseCase externalDirectoryUseCase;
     private final AuditLogPort auditLogPort;
     private final CurrentOperatorProvider operatorProvider;
-    private final JwtTokenPort jwtTokenPort;
 
     /**
-     * 责任：注入统一认证会话用例、外部组织目录用例、权威审计端口、当前操作者读取端口与 JWKS 公钥读取端口。
+     * 责任：注入统一认证会话用例、外部组织目录用例、权威审计端口与当前操作者读取端口。
      *
      * <p>GRASP：控制器与低耦合（Controller &amp; Low Coupling）。共享入口完全屏蔽底层具体后端范式差异。
      */
@@ -74,13 +72,11 @@ public class ExternalAuthAndDirectoryController {
             IdentitySessionUseCase identitySessionUseCase,
             ExternalDirectoryUseCase externalDirectoryUseCase,
             AuditLogPort auditLogPort,
-            CurrentOperatorProvider operatorProvider,
-            JwtTokenPort jwtTokenPort) {
+            CurrentOperatorProvider operatorProvider) {
         this.identitySessionUseCase = identitySessionUseCase;
         this.externalDirectoryUseCase = externalDirectoryUseCase;
         this.auditLogPort = auditLogPort;
         this.operatorProvider = operatorProvider;
-        this.jwtTokenPort = jwtTokenPort;
     }
 
     /** 编译期由 {@code CloneFactory} 生成 {@code ExternalLoginDto -> LoginCommand} 静态复制。 */
@@ -149,14 +145,6 @@ public class ExternalAuthAndDirectoryController {
         ChangePasswordCommand cmd = CloneFactory.copy(new ChangePasswordCommand(null, null), dto);
         identitySessionUseCase.changeMyPassword(cmd);
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
-    }
-
-    /**
-     * 责任：输出标准 RFC 7517 RS256 验签公钥集（{@code EXT-01}）。
-     */
-    @GetMapping("/.well-known/jwks.json")
-    public Map<String, Object> getJwks() {
-        return jwtTokenPort.publicJwks();
     }
 
     /**

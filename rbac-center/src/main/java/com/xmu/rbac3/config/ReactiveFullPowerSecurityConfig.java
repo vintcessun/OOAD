@@ -86,7 +86,7 @@ public class ReactiveFullPowerSecurityConfig {
     }
 
     /**
-     * 构建无状态 WebFlux 安全过滤链，放行 JWKS 公钥与 OPTIONS，对高频读路由执行响应式 JWT + R2DBC 准入校验。
+     * 构建无状态 WebFlux 安全过滤链，放行 OPTIONS 与健康检查，对全部高频读路由执行响应式 JWT + R2DBC 准入校验。
      *
      * @param http WebFlux 安全构建器
      * @return 响应式安全过滤链
@@ -99,7 +99,6 @@ public class ReactiveFullPowerSecurityConfig {
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .authorizeExchange(ex -> ex
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
                         .pathMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                         .anyExchange().authenticated())
                 .exceptionHandling(eh -> eh
@@ -172,8 +171,7 @@ public class ReactiveFullPowerSecurityConfig {
                 return chain.filter(exchange);
             }
             String path = ServletJwtApiGateFilter.normalizeRequestPath(exchange.getRequest().getURI().getPath());
-            if (("GET".equalsIgnoreCase(method) && "/.well-known/jwks.json".equals(path))
-                    || path.startsWith("/actuator/")) {
+            if (path.startsWith("/actuator/")) {
                 return chain.filter(exchange);
             }
 

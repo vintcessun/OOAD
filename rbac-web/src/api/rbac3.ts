@@ -841,9 +841,6 @@ export const rbac3Chain2Api = {
   changeMyPassword: (oldPassword: string, newPassword: string) =>
     requestExternal<void>({ method: 'PUT', url: '/auth/me/password', data: { oldPassword, newPassword } }),
 
-  getJwks: () =>
-    requestExternal<{ keys: Record<string, unknown>[] }>({ method: 'GET', url: '/.well-known/jwks.json' }),
-
   getCurrentIdentity: () =>
     requestExternal<ExternalCurrentIdentityVO>({ method: 'GET', url: '/auth/me' }),
 

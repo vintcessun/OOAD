@@ -3,7 +3,7 @@
 厦门大学《面向对象分析与设计（OOAD）》第三阶段课程设计仓库（3-1 组）。本仓库已完成历史遗留模块与旧阶段冗余文档清理，统一由单一 Maven 后端工程 **`rbac-center`**、Vue 3 管理与联调前端 **`rbac-web`** 以及课程项目管理系统集成目录 **`course-integration`** 组成：
 
 - **单工程多设计范式等价切换**：共享同一套外部 `/auth/*` 与内部 `/api/v1/*` HTTP 契约、编译期 `CloneFactory` 对象拷贝与多存储底座，通过 `app.backend-strategy` 在 **`structured`（结构化事务脚本）**、**`ddd`（纯净领域驱动设计）**、**`fullpower`（满血领域模型）** 三套实现间一键切换。
-- **满血模型专属 WebFlux + R2DBC 高频读平面**：严格遵循课程规范，仅在 `fullpower` 模式下启用 `Spring WebFlux` 函数式路由（`RouterFunction` / `HandlerFunction`）+ `Spring Data R2DBC` + Reactive Redis + Reactive MongoDB 承载 **9 项高频只读业务接口**与公钥发现端点（物理隔离阻塞 JDBC/JPA）。
+- **满血模型专属 WebFlux + R2DBC 高频读平面**：严格遵循课程规范，仅在 `fullpower` 模式下启用 `Spring WebFlux` 函数式路由（`RouterFunction` / `HandlerFunction`）+ `Spring Data R2DBC` + Reactive Redis + Reactive MongoDB 承载 **9 项高频只读业务接口**（物理隔离阻塞 JDBC/JPA）。
 - **RBAC0/1/2 + 开闭原则（OCP）+ 密码学防篡改 + 双层缓存 + MongoDB 日志**：完整实现全局跨系统无环角色继承 DAG、双维度六类（11 种 `scope`）多态 `ConstraintEvaluatorRegistry`、`BCrypt`（`<= 72` UTF-8 字节守卫）+ `AES-256-GCM`（含盲索引）+ 三表 `HMAC-SHA256` 逐行验签、`Spring Cache` + 角色闭包增量快照缓存以及 `Spring Data MongoDB` 三集合脱敏日志中心。
 - **零侵入对接课程项目管理系统（`course-project-management`）**：原生提供顶层无包裹 `/auth/*` 统一认证、权限回显（`{ operationId, allowed }`）、启用组织选人目录、按 `requestId` 幂等的集中业务审计（含 `termId`/`courseId`/`classId`），以及内置 80 条固定课程路由前置鉴权的同源代理网关（`CourseIntegrationProxyFilter`）。
 

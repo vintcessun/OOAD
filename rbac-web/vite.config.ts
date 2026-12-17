@@ -3,13 +3,13 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 import { resolveBackendTarget } from './src/utils/reactiveProxyRoutes'
 
-// 开发时默认把 /api、/auth、/.well-known 代理到 MVC 权限中心（RBAC_API，默认 8081）；
-// 当启用 FullPower 双平面（同时设置 RBAC_REACTIVE_API=http://localhost:8082）时，按 HTTP 方法+路径将 9 个高频只读业务端点及 JWKS 精确分流至 WebFlux 平面；
+// 开发时默认把 /api、/auth 代理到 MVC 权限中心（RBAC_API，默认 8081）；
+// 当启用 FullPower 双平面（同时设置 RBAC_REACTIVE_API=http://localhost:8082）时，按 HTTP 方法+路径将 9 个高频只读业务端点精确分流至 WebFlux 平面；
 // 生产部署时由 Nginx 做同等方法+路径转发（见 deploy/rbac3-fullpower-nginx.conf）。
 const backend = process.env.RBAC_API ?? 'http://localhost:8081'
 const reactiveBackend = process.env.RBAC_REACTIVE_API ?? backend
 const proxy = Object.fromEntries(
-  ['^/api(/|$)', '^/auth(/|$)', '^/\\.well-known(/|$)'].map(path => [
+  ['^/api(/|$)', '^/auth(/|$)'].map(path => [
     path,
     {
       target: backend,

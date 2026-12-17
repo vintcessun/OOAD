@@ -137,7 +137,6 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
             }
             String normalizedPath = normalizeRequestPath(request.getRequestURI());
             if (("POST".equalsIgnoreCase(request.getMethod()) && "/auth/login".equals(normalizedPath))
-                    || ("GET".equalsIgnoreCase(request.getMethod()) && "/.well-known/jwks.json".equals(normalizedPath))
                     || normalizedPath.startsWith("/actuator/")) {
                 filterChain.doFilter(request, response);
                 return;

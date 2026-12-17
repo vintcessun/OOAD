@@ -217,7 +217,7 @@ image::diagrams/module-component-rbac3.png[RBAC3 七大功能模块划分与模�
 |实时鉴权守门与决策排查模块
 |`AUTHZ-01`、`NFR-02`～`NFR-05`
 |**M6.1 外层路由默认拒绝守门与增量快照解析**：在 MVC 与 WebFlux 安全过滤链统一完成令牌核验、默认拒绝路由匹配及按角色闭包版本摘要的作用域会话快照缓存解析； +
-**M6.2 `FullPower` 函数式响应式高频只读通道**：通过 `RouterFunction` + `R2DBC` 非阻塞承载 9 项高频只读业务查询与 JWKS 公钥发现； +
+**M6.2 `FullPower` 函数式响应式高频只读通道**：通过 `RouterFunction` + `R2DBC` 非阻塞承载 9 项高频只读业务查询； +
 **M6.3 五步无副作用鉴权模拟与路径解释**：对已保存状态叠加假设上下文执行只读决策模拟与精确拒绝原因诊断。
 
 |`M7`
@@ -237,7 +237,7 @@ image::diagrams/module-component-rbac3.png[RBAC3 七大功能模块划分与模�
 |契约面 |路径范围 |响应格式规范 |归属模块与集成职责
 
 |外部统一身份、目录与审计契约
-|`/auth/*`、`/.well-known/jwks.json`、`/identity/users/{userId}`、`/integration/authorities`
+|`/auth/*`、`/identity/users/{userId}`、`/integration/authorities`
 |**顶层无包裹扁平 JSON**（错误响应为 `{ "code", "message" }`），`GET /auth/api-permissions/{operationId}` 强制原样回显 `{ "operationId", "allowed" }`
 |由 `M3`、`M6`、`M7` 联合提供，直接对接 `course-project-mgt` 的 `UnifiedIdentityClient` 与 `UnifiedAuditClient`；内网服务间接口强制校验 `X-Audit-Service-Key`。
 
@@ -360,5 +360,5 @@ image::diagrams/module-component-rbac3.png[RBAC3 七大功能模块划分与模�
 部署层支持单服务切换三套后端策略，并在 `fullpower` 模式下通过反向代理实现读写双平面透明分流（详见 `docker-compose.yml` 与 `deploy/rbac3-fullpower-stack.yml`）：
 
 * **`rbac-mvc`（端口 `8081`）**：以 Servlet 模式运行 `rbac-center`，承载全部写事务、管理后台接口、外部幂等审计写入以及 `CourseIntegrationProxyFilter` 课程业务代理；可通过 `APP_BACKEND_STRATEGY=structured|ddd|fullpower` 切换范式。
-* **`rbac-reactive`（端口 `8082`，`fullpower` 专属）**：以 `SPRING_PROFILES_ACTIVE=reactive` 纯响应式模式运行同一 `rbac-center` 镜像（物理隔离阻塞 JDBC/JPA），承载 9 项高频只读业务接口与 `/.well-known/jwks.json`。
-* **边缘网关（Nginx / Vite Proxy）**：对同一对外域名按精确 `HTTP Method + Path` 将 9 项高频只读接口与 JWKS 路由至 `rbac-reactive:8082`，其余请求路由至 `rbac-mvc:8081`，并与 `course-backend`、`course-web`、MySQL、Redis、MongoDB 组成完整联调栈。
+* **`rbac-reactive`（端口 `8082`，`fullpower` 专属）**：以 `SPRING_PROFILES_ACTIVE=reactive` 纯响应式模式运行同一 `rbac-center` 镜像（物理隔离阻塞 JDBC/JPA），承载 9 项高频只读业务接口。
+* **边缘网关（Nginx / Vite Proxy）**：对同一对外域名按精确 `HTTP Method + Path` 将 9 项高频只读接口路由至 `rbac-reactive:8082`，其余请求路由至 `rbac-mvc:8081`，并与 `course-backend`、`course-web`、MySQL、Redis、MongoDB 组成完整联调栈。

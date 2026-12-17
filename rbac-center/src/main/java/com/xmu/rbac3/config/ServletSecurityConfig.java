@@ -125,7 +125,7 @@ public class ServletSecurityConfig {
     /**
      * 构建无状态 JWT 认证与登记路由默认拒绝守门的 Servlet {@link SecurityFilterChain}。
      *
-     * <p>职责：开放登录、JWKS 与健康检查公开端点，对全部其余请求挂载 {@link ServletJwtApiGateFilter}。
+     * <p>职责：开放登录与健康检查公开端点，对全部其余请求挂载 {@link ServletJwtApiGateFilter}。
      * <p>GRASP：前置守门（Gatekeeper）。
      *
      * @param http Spring Security HTTP 构建器
@@ -139,7 +139,6 @@ public class ServletSecurityConfig {
                 .authorizeHttpRequests(reg -> reg
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(eh -> eh

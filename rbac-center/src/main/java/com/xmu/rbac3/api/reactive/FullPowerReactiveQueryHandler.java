@@ -9,7 +9,6 @@ import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentU
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.reactive.ReactiveHighFrequencyQueryUseCase;
-import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.http.MediaType;
@@ -20,40 +19,23 @@ import reactor.core.publisher.Mono;
 /**
  * {@code fullpower} 范式专属的 {@code Spring WebFlux} 高频只读请求处理器（与路由声明 {@link FullPowerReactiveRouterConfig} 职责分离）。
  *
- * <p>严格遵守包依赖边界：仅依赖 {@code service.port.*} 公共入站契约与令牌公钥端口，零基础设施耦合；
+ * <p>严格遵守包依赖边界：仅依赖 {@code service.port.*} 公共入站契约，零基础设施耦合；
  * 所有响应与 Servlet MVC 平面保持字节级 JSON 契约一致。
  */
 public class FullPowerReactiveQueryHandler {
 
     private final ReactiveHighFrequencyQueryUseCase reactiveQueryUseCase;
-    private final JwtTokenPort jwtTokenPort;
 
     /**
-     * 注入响应式高频查询入站用例与 JWKS 公钥端口。
+     * 注入响应式高频查询入站用例。
      *
-     * <p>职责：持有非阻塞查询契约与公钥输出端口，负责参数提取与 {@link ServerResponse} 序列化封装。
+     * <p>职责：持有非阻塞查询契约，负责参数提取与 {@link ServerResponse} 序列化封装。
      * <p>GRASP：控制器（Controller）与高内聚（High Cohesion）。专职承担 WebFlux 请求参数解析与响应编组，不混杂路由表注册配置。
      *
      * @param reactiveQueryUseCase 响应式高频只读入站用例
-     * @param jwtTokenPort         RS256 JWT 公钥集端口
      */
-    public FullPowerReactiveQueryHandler(
-            ReactiveHighFrequencyQueryUseCase reactiveQueryUseCase,
-            JwtTokenPort jwtTokenPort) {
+    public FullPowerReactiveQueryHandler(ReactiveHighFrequencyQueryUseCase reactiveQueryUseCase) {
         this.reactiveQueryUseCase = reactiveQueryUseCase;
-        this.jwtTokenPort = jwtTokenPort;
-    }
-
-    /**
-     * 非阻塞返回平台当前 RS256 验签公钥 JWKS JSON。
-     *
-     * @param request WebFlux 请求对象
-     * @return 200 JSON 响应流
-     */
-    public Mono<ServerResponse> handleJwks(ServerRequest request) {
-        return ServerResponse.ok()
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(jwtTokenPort.publicJwks());
     }
 
     /**

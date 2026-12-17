@@ -1,7 +1,6 @@
 package com.xmu.rbac3.api.reactive;
 
 import com.xmu.rbac3.service.port.reactive.ReactiveHighFrequencyQueryUseCase;
-import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
@@ -27,22 +26,20 @@ public class FullPowerReactiveRouterConfig {
     /**
      * 装配 {@code fullpower} WebFlux 高频只读请求处理器 Bean。
      *
-     * <p>职责：注入响应式查询契约与公钥集端口以构建独立请求处理器。
+     * <p>职责：注入响应式查询契约以构建独立请求处理器。
      * <p>GRASP：创建者（Creator）与低耦合（Low Coupling）。
      *
      * @param reactiveQueryUseCase 响应式高频只读入站用例
-     * @param jwtTokenPort         RS256 JWT 公钥集端口
      * @return 高频只读请求处理器
      */
     @Bean
     public FullPowerReactiveQueryHandler fullPowerReactiveQueryHandler(
-            ReactiveHighFrequencyQueryUseCase reactiveQueryUseCase,
-            JwtTokenPort jwtTokenPort) {
-        return new FullPowerReactiveQueryHandler(reactiveQueryUseCase, jwtTokenPort);
+            ReactiveHighFrequencyQueryUseCase reactiveQueryUseCase) {
+        return new FullPowerReactiveQueryHandler(reactiveQueryUseCase);
     }
 
     /**
-     * 声明 {@code fullpower} 响应式平面全部 9 项高频只读业务端点（{@code NFR-04}）及公开 JWKS 公钥端点的函数式路由表。
+     * 声明 {@code fullpower} 响应式平面全部 9 项高频只读业务端点（{@code NFR-04}）的函数式路由表。
      *
      * <p>职责：集中声明 URL 路径与 HTTP 动词到 {@link FullPowerReactiveQueryHandler} 处理函数的绑定关系。
      *
@@ -52,7 +49,6 @@ public class FullPowerReactiveRouterConfig {
     @Bean
     public RouterFunction<ServerResponse> fullPowerHighFrequencyReadRouter(FullPowerReactiveQueryHandler handler) {
         return RouterFunctions.route()
-                .GET("/.well-known/jwks.json", handler::handleJwks)
                 .GET("/auth/me", handler::handleCurrentIdentity)
                 .GET("/auth/api-permissions", handler::handleListApiPermissions)
                 .GET("/auth/api-permissions/{operationId}", handler::handleCheckApiPermission)

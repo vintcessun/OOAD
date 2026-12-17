@@ -28,7 +28,6 @@ def call(port, path, data=None, token=None, expect=(200,), method=None):
 
 for port in [8443,9443]:
     call(port, '/healthz')
-    call(port, '/.well-known/jwks.json')
     call(port, '/integration/authorities', expect=(403,))
     call(port, '/actuator/health', expect=(404,))
 password = (root/'admin-password').read_text().strip()

@@ -63,13 +63,7 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
     void chain2_courseProjectMgtLogin_minimalJwt_diamondMe_andEchoApiPermission() throws Exception {
         assertThat(environment.getProperty("app.backend-strategy")).isEqualTo(expectedStrategyName());
 
-        // 1. JWKS 公开端点
-        mockMvc.perform(get("/.well-known/jwks.json"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.keys[0].alg").value("RS256"))
-                .andExpect(jsonPath("$.keys[0].kid").exists());
-
-        // 2. course-project-management 原生登录请求（systems 单元素数组）-> 顶层无包裹 JSON
+        // 1. course-project-management 原生登录请求（systems 单元素数组）-> 顶层无包裹 JSON
         String token = loginForToken("T1001", "Rbac3@2026", List.of("course-project-management"), null);
 
         // 3. 解码 JWT Payload，验证绝不包含 roles / permissions 声明！

@@ -4,7 +4,7 @@ info:
   version: 2.0.0
   summary: 同步对齐课程成绩办法 V8、course-project-management 真实源码与概要设计 v2.0 的冻结版 OpenAPI 3.1 规范
   description: |
-    本规范冻结 `rbac-center` 全部外部统一身份/审计接入接口（`/auth/*`、`/.well-known/jwks.json`、`/identity/*`）与管理后台接口（`/api/v1/*`）：
+    本规范冻结 `rbac-center` 全部外部统一身份/审计接入接口（`/auth/*`、`/identity/*`）与管理后台接口（`/api/v1/*`）：
     1. `/auth/*` 外部契约一律直接返回顶层无包裹 JSON，字节级兼容 `course-project-mgt` 的 `UnifiedIdentityClient`、`UnifiedAuditClient` 与前端 `IdentityDepartmentPicker.vue`；`traceId` 通过响应头 `X-Trace-Id` 回传。
     2. `/api/v1/*` 管理端契约统一返回 `{ "data": ..., "traceId": "..." }` 与 `{ "error": ..., "traceId": "..." }`。
     3. `structured`、`ddd`、`fullpower` 三套后端实现（含 `fullpower` 下 9 个 WebFlux + R2DBC 高频只读端点）共享本唯一 HTTP 契约。
@@ -98,25 +98,6 @@ paths:
           description: 密码已更新（BCrypt，UTF-8 <= 72 字节）并递增 tokenVersion
         '400': { $ref: '#/components/responses/ExternalBadRequest' }
         '401': { $ref: '#/components/responses/ExternalUnauthorized' }
-
-  /.well-known/jwks.json:
-    get:
-      tags: [ExternalAuth]
-      operationId: getJwks
-      summary: 获取 RS256 JWT 验签公钥集（EXT-01）
-      responses:
-        '200':
-          description: 标准 JWK Set
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [keys]
-                properties:
-                  keys:
-                    type: array
-                    items:
-                      type: object
 
   /auth/me:
     get:

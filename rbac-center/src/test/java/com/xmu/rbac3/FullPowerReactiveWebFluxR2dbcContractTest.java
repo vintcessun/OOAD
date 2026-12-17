@@ -354,14 +354,7 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
     @Test
     @Order(2)
     void reactiveRouterAndR2dbc_servesAll9HighFrequencyEndpoints_populatesReactiveRedis_andLogsToReactiveMongo() {
-        // 1. /.well-known/jwks.json
-        webTestClient.get().uri("/.well-known/jwks.json")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody()
-                .jsonPath("$.keys[0].alg").isEqualTo("RS256");
-
-        // 2. /auth/me（菱形继承汇聚 + R2DBC 三表 HMAC 验签 + AES 解密）
+        // 1. /auth/me（菱形继承汇聚 + R2DBC 三表 HMAC 验签 + AES 解密）
         webTestClient.get().uri("/auth/me")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
                 .exchange()

@@ -87,8 +87,8 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
       if (method === 'DELETE') {
         return { status: 204, statusText: 'No Content', headers: { 'x-trace-id': 'tr-204' }, config, data: '' }
       }
-      if (url.startsWith('/auth/') || url === '/.well-known/jwks.json') {
-        return { status: 200, statusText: 'OK', headers: {}, config, data: { ok: true, keys: [] } }
+      if (url.startsWith('/auth/')) {
+        return { status: 200, statusText: 'OK', headers: {}, config, data: { ok: true } }
       }
       return {
         status: 200,
@@ -114,7 +114,6 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
     await rbac3Chain1Api.deleteDisabledConstraintRule(1)
     await rbac3Chain1Api.toggleSystemConstraintSwitch(1, 'USER_ROLE_MUTUAL_EXCLUSION', true, 0)
 
-    await rbac3Chain2Api.getJwks()
     await rbac3Chain2Api.getCurrentIdentity()
     await rbac3Chain2Api.listCurrentApiPermissions()
     await rbac3Chain2Api.checkCurrentApiPermission('CR')
@@ -210,7 +209,7 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
     expect(isFullPowerReactiveRoute(undefined, '/auth/api-permissions')).toBe(true)
     expect(isFullPowerReactiveRoute('GET', '/auth/departments')).toBe(true)
     expect(isFullPowerReactiveRoute('GET', '/auth/unknown-route')).toBe(false)
-    expect(isFullPowerReactiveRoute('GET', '/.well-known/jwks.json')).toBe(true)
+    expect(isFullPowerReactiveRoute('GET', '/.well-known/jwks.json')).toBe(false)
     expect(isFullPowerReactiveRoute('GET', '/auth/me')).toBe(true)
     expect(isFullPowerReactiveRoute('GET', '/auth/api-permissions/CR')).toBe(true)
     expect(isFullPowerReactiveRoute('GET', '/auth/permissions/MCOR')).toBe(true)

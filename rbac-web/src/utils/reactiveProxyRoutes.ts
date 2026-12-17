@@ -2,7 +2,7 @@
  * RBAC3 `fullpower` 双平面（Servlet MVC 8081 + Spring WebFlux/R2DBC 8082）精确路由分流判定器。
  *
  * 对齐 `docs/rbac3/requirements.adoc#NFR-04` 与 `docs/rbac3/overview-design.adoc` 第 8.3.2 / 16 节：
- * 仅将 9 项高频无状态只读/模拟鉴权业务接口（加公开 JWKS 公钥端点）分流至 `fullpower-reactive` 平面，
+ * 仅将 9 项高频无状态只读/模拟鉴权业务接口分流至 `fullpower-reactive` 平面，
  * 登录、登出、改密、`PUT /auth/session/active-roles` 会话切换、`POST /api/v1/authorization/explanations`
  * 及全部管理端写事务一律保留在 Servlet MVC 平面。
  */
@@ -36,8 +36,7 @@ export function isFullPowerReactiveRoute(method: string | undefined, rawUrl: str
 
   if (upperMethod === 'GET') {
     if (
-      path === '/.well-known/jwks.json'
-      || path === '/auth/me'
+      path === '/auth/me'
       || path === '/auth/api-permissions'
       || path === '/auth/session/active-roles'
       || path === '/auth/departments'

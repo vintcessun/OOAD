@@ -90,12 +90,12 @@
 `com.xmu.rbac3.api.authz.AuthorizationSimulationController` +
 `com.xmu.rbac3.api.common.ExternalAuthExceptionAdvice` +
 `com.xmu.rbac3.api.log.SystemAndAuditLogController`
-|`/auth/*`、`/.well-known/jwks.json`、`/identity/users/{userId}` 与 `/integration/authorities` 由独立的 `ExternalAuthExceptionAdvice` 守护顶层无包裹扁平契约，含按 `requestId` 幂等的 `POST/GET /auth/audit-logs`，字节级兼容 `course-project-management`；`AUTHZ-01` 模拟鉴权检查（`/api/v1/authorization/evaluations`）与五步路径解释（`/api/v1/authorization/explanations`）零控制耦合物理拆离；`/api/v1/audit-logs` 与 `/api/v1/system-logs` 包装为 `AdminEnvelope` 分页查询。
+|`/auth/*`、`/identity/users/{userId}` 与 `/integration/authorities` 由独立的 `ExternalAuthExceptionAdvice` 守护顶层无包裹扁平契约，含按 `requestId` 幂等的 `POST/GET /auth/audit-logs`，字节级兼容 `course-project-management`；`AUTHZ-01` 模拟鉴权检查（`/api/v1/authorization/evaluations`）与五步路径解释（`/api/v1/authorization/explanations`）零控制耦合物理拆离；`/api/v1/audit-logs` 与 `/api/v1/system-logs` 包装为 `AdminEnvelope` 分页查询。
 
 |`FullPower` 专属 WebFlux 函数式路由与处理器
 |`com.xmu.rbac3.api.reactive.FullPowerReactiveRouterConfig` +
 `com.xmu.rbac3.api.reactive.FullPowerReactiveQueryHandler`
-|仅在 `spring.profiles.active=reactive` 且 `app.backend-strategy=fullpower` 时激活；路由表配置与 **9 项 `NFR-04` 高频只读业务接口 + JWKS 公钥查询**（共 10 条响应式路由）的 `Handler` 方法物理分离，仅依赖 `ReactiveHighFrequencyQueryUseCase` 与 `JwtTokenPort`，并统一输出 `X-RBAC3-Plane: fullpower-reactive` 可观测响应头。
+|仅在 `spring.profiles.active=reactive` 且 `app.backend-strategy=fullpower` 时激活；路由表配置与 **9 项 `NFR-04` 高频只读业务接口**（共 9 条响应式路由）的 `Handler` 方法物理分离，仅依赖 `ReactiveHighFrequencyQueryUseCase`，并统一输出 `X-RBAC3-Plane: fullpower-reactive` 可观测响应头。
 
 |100% 纯契约入站/出站端口（`service.port`）
 |`com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase` +

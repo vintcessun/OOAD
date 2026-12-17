@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * 外部业务系统接入端（{@code /auth/*} 与 {@code /.well-known/jwks.json} 控制器）专属异常处理器。
+ * 外部业务系统接入端（{@code /auth/*} 控制器）专属异常处理器。
  *
  * <p>通过 {@code assignableTypes = ExternalAuthAndDirectoryController.class} 精确绑定，字节级对齐上游
  * {@code course-project-management} 客户端要求的扁平 {@code {"code": "...", "message": "..."}} 错误报文契约。

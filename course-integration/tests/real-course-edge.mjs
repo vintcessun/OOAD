@@ -38,7 +38,7 @@ export async function startCourseEdge({name, directory, template, centerPort, co
   const until = Date.now()+30000;
   while (Date.now()<until) {
     try {
-      const response = await fetch(origin+'/.well-known/jwks.json', {
+      const response = await fetch(origin+'/healthz', {
         redirect:'error',signal:AbortSignal.timeout(2000),
       });
       await response.body?.cancel();

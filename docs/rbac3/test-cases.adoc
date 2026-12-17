@@ -16,7 +16,7 @@
 本文档对齐 link:requirements.adoc[需求规格说明书 v5.0] 中的 **30 项功能需求 + 6 项非功能需求（共 36 项稳定需求 ID）**，采用**等价类划分法**（正常有效等价类 / 异常无效等价类）与**边界值分析法**设计功能与架构验收用例，并建立到仓库自动化测试套件的精确追踪：
 
 * **三范式统一黑盒契约测试基类**：`AbstractThreeParadigmEquivalenceContractTest`（分别由 `StructuredEquivalenceContractTest`、`DddEquivalenceContractTest`、`FullPowerMvcEquivalenceContractTest` 在真实嵌入式 TCP MongoDB 与真实 RESP Redis 下完整执行三遍，确保三套范式外部可观测行为 100% 等价）。
-* **`FullPower` 专属 WebFlux + R2DBC 契约测试**：`FullPowerReactiveWebFluxR2dbcContractTest`（验证零阻塞 `DataSource`/`EntityManagerFactory`、9 项高频只读业务接口 + JWKS、R2DBC 三表防篡改 `503`、Reactive Redis 缓存与 Reactive MongoDB 日志）。
+* **`FullPower` 专属 WebFlux + R2DBC 契约测试**：`FullPowerReactiveWebFluxR2dbcContractTest`（验证零阻塞 `DataSource`/`EntityManagerFactory`、9 项高频只读业务接口、R2DBC 三表防篡改 `503`、Reactive Redis 缓存与 Reactive MongoDB 日志）。
 * **开闭原则（OCP）与满血重附加白盒测试**：`OcpExtensibilityAndFullPowerReattachTest`。
 * **并发防写偏斜工程测试**：`ConcurrencyWriteSkewTest`。
 * **架构红线、密钥轮换与课程网关代理单测**：`Rbac3ArchitectureRedlineTest` 与 `course-integration/tests/real-environment.test.mjs`。
@@ -208,7 +208,7 @@
 
 |`EXT-01`
 |外部接入身份与权限实时查询契约
-|`/auth/login`、`/auth/me`、`/auth/api-permissions`、`/auth/api-permissions/{operationId}`（原样回显 `operationId`）、`/auth/permissions/{permission}`、`/.well-known/jwks.json` 全部返回顶层无包裹 JSON；`CourseIntegrationProxyFilter` 拦截课程 80 路由校验权限并剥离伪造密钥头
+|`/auth/login`、`/auth/me`、`/auth/api-permissions`、`/auth/api-permissions/{operationId}`（原样回显 `operationId`）、`/auth/permissions/{permission}` 全部返回顶层无包裹 JSON；`CourseIntegrationProxyFilter` 拦截课程 80 路由校验权限并剥离伪造密钥头
 |无效/过期/已撤销 Bearer 令牌返回顶层 `{ code: "UNAUTHORIZED", message }`（`401`）；越权访问课程受控路由返回 `403`；通过代理访问 `POST /api/login` 返回 `404`
 |中心撤销角色权限后，下一笔 `/auth/api-permissions/{operationId}` 与课程代理请求 `0` 秒延迟即刻变为 `allowed: false` / `403`
 |`AbstractThreeParadigmEquivalenceContractTest#order8`、`Rbac3ArchitectureRedlineTest#courseIntegrationProxyFilter_*`、`course-integration/tests/real-environment.test.mjs`
