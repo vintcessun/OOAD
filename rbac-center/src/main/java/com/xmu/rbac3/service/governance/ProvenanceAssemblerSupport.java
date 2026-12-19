@@ -53,69 +53,83 @@ final class ProvenanceAssemblerSupport {
             Map<Long, RoleSummaryRecord> rolesById,
             Set<Long> enabledRoleIds,
             Map<Long, Set<Long>> adj) {
-        Map<Long, List<List<Long>>> allPathsByRole = enumerateAllSimplePaths(seedRoleIds, adj);
         Map<Long, Set<Long>> directByRole = sysSnap.verifiedDirectGrantsByRole();
-        Set<Long> seedSet = new HashSet<>(seedRoleIds);
         boolean systemEnabled = "ENABLED".equals(sysSnap.systemStatus());
-
-        Set<Long> enabledSeeds = seedRoleIds.stream()
-                .filter(enabledRoleIds::contains)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        Set<Long> enabledClosure = (subjectActive && systemEnabled)
-                ? RbacDerivationAlgorithms.computeEnabledClosure(enabledSeeds, enabledRoleIds, adj)
-                : Set.of();
-        Set<Long> rawEnabledUnion = new LinkedHashSet<>();
-        for (Long rid : enabledClosure) {
-            rawEnabledUnion.addAll(directByRole.getOrDefault(rid, Set.of()));
+        Set<Long> directUiIds = new HashSet<>();
+        for (Long seed : seedRoleIds) {
+            directUiIds.addAll(directByRole.getOrDefault(seed, Set.of()));
         }
-        Set<Long> effectiveUiIds = (subjectActive && systemEnabled)
-                ? RbacDerivationAlgorithms.computeEffectiveUiIds(rawEnabledUnion, sysSnap.uiSpecs())
-                : Set.of();
 
+        // 从本系统有授权的角色向上找，跳过不可能产生来源的分支。保留停用角色以解释断路。
+        List<Long> holders = directByRole.entrySet().stream()
+                .filter(e -> !e.getValue().isEmpty())
+                .map(Map.Entry::getKey)
+                .toList();
+        Set<Long> relevant = RbacDerivationAlgorithms.computeAffectedSelfAndAncestors(holders, adj);
+        Map<Long, Set<Long>> relevantAdj = new LinkedHashMap<>();
+        for (Long roleId : relevant) {
+            Set<Long> juniors = adj.get(roleId);
+            if (juniors != null) {
+                relevantAdj.put(roleId, juniors.stream().filter(relevant::contains)
+                        .collect(Collectors.toCollection(LinkedHashSet::new)));
+            }
+        }
+
+        // 同一角色的全部授权共享不可变路径。只要有一条全启用路径，就计入有效授权候选。
+        Map<Long, List<ProvenancePathItem>> pathsByUi = new LinkedHashMap<>();
+        Set<Long> rawEnabledUnion = new LinkedHashSet<>();
+        var allPathsByRole = enumerateAllSimplePaths(seedRoleIds, relevantAdj);
+        for (var entry : allPathsByRole.entrySet()) {
+            Set<Long> grants = directByRole.get(entry.getKey());
+            if (grants == null || grants.isEmpty()) {
+                continue;
+            }
+            boolean reachable = false;
+            List<ProvenancePathItem> paths = new ArrayList<>(entry.getValue().size());
+            for (List<Long> idPath : entry.getValue()) {
+                List<String> codes = new ArrayList<>(idPath.size());
+                String reason = null;
+                boolean enabledPath = subjectActive && systemEnabled && !reachable;
+                for (Long rid : idPath) {
+                    enabledPath = enabledPath && enabledRoleIds.contains(rid);
+                    RoleSummaryRecord r = rolesById.get(rid);
+                    codes.add(r != null ? r.code() : String.valueOf(rid));
+                    if (reason == null && (r == null || !"ENABLED".equals(r.status()))) {
+                        reason = "角色「" + (r != null ? r.name() + " (" + r.code() + ")" : rid) + "」已停用";
+                    }
+                }
+                reachable |= enabledPath;
+                if (reason == null && !subjectActive) {
+                    reason = "用户账号当前未处于活跃态";
+                }
+                if (reason == null && !systemEnabled) {
+                    reason = "业务系统当前已停用";
+                }
+                paths.add(new ProvenancePathItem(List.copyOf(codes), reason == null, reason));
+            }
+            if (reachable) {
+                rawEnabledUnion.addAll(grants);
+            }
+            for (Long uiId : grants) {
+                pathsByUi.computeIfAbsent(uiId, k -> new ArrayList<>()).addAll(paths);
+            }
+        }
+
+        Set<Long> effectiveUiIds = RbacDerivationAlgorithms.computeEffectiveUiIds(rawEnabledUnion, sysSnap.uiSpecs());
         Map<Long, ProvenanceUiMeta> uiById = sysSnap.uiNodesOrdered().stream()
                 .collect(Collectors.toMap(ProvenanceUiMeta::id, u -> u, (a, b) -> a, LinkedHashMap::new));
-
         List<NodeProvenanceDetailItem> result = new ArrayList<>(sysSnap.uiNodesOrdered().size());
         for (ProvenanceUiMeta ui : sysSnap.uiNodesOrdered()) {
             boolean ancestorDis = hasDisabledAncestor(ui, uiById);
-            boolean directlyGranted = seedSet.stream()
-                    .anyMatch(rid -> directByRole.getOrDefault(rid, Set.of()).contains(ui.id()));
+            boolean directlyGranted = directUiIds.contains(ui.id());
             boolean effectivelyGranted = effectiveUiIds.contains(ui.id());
-
-            List<ProvenancePathItem> pathItems = new ArrayList<>();
-            for (Map.Entry<Long, List<List<Long>>> entry : allPathsByRole.entrySet()) {
-                long holderRoleId = entry.getKey();
-                if (!directByRole.getOrDefault(holderRoleId, Set.of()).contains(ui.id())) {
-                    continue;
-                }
-                for (List<Long> idPath : entry.getValue()) {
-                    List<String> codes = new ArrayList<>(idPath.size());
-                    String disabledRoleHint = null;
-                    for (Long rid : idPath) {
-                        RoleSummaryRecord r = rolesById.get(rid);
-                        codes.add(r != null ? r.code() : String.valueOf(rid));
-                        if (disabledRoleHint == null && (r == null || !"ENABLED".equals(r.status()))) {
-                            disabledRoleHint = "角色「" + (r != null ? r.name() + " (" + r.code() + ")" : rid) + "」已停用";
-                        }
-                    }
-                    String brokenReason = disabledRoleHint;
-                    if (brokenReason == null && !subjectActive) {
-                        brokenReason = "用户账号当前未处于活跃态";
-                    }
-                    if (brokenReason == null && !systemEnabled) {
-                        brokenReason = "业务系统当前已停用";
-                    }
-                    if (brokenReason == null && !"ENABLED".equals(ui.status())) {
-                        brokenReason = "该权限节点自身已停用";
-                    }
-                    if (brokenReason == null && ancestorDis) {
-                        brokenReason = "上级目录或父菜单已停用";
-                    }
-                    if (brokenReason == null && !effectivelyGranted) {
-                        brokenReason = "缺少顶层 LOGIN 或上级父菜单有效授权";
-                    }
-                    pathItems.add(new ProvenancePathItem(List.copyOf(codes), brokenReason == null, brokenReason));
-                }
+            List<ProvenancePathItem> pathItems = pathsByUi.getOrDefault(ui.id(), List.of());
+            if (!effectivelyGranted && !pathItems.isEmpty()) {
+                String uiReason = !"ENABLED".equals(ui.status()) ? "该权限节点自身已停用"
+                        : ancestorDis ? "上级目录或父菜单已停用" : "缺少顶层 LOGIN 或上级父菜单有效授权";
+                // 角色、账号和系统的断路原因优先于 UI 原因。
+                pathItems.replaceAll(path -> path.effective()
+                        ? new ProvenancePathItem(path.roleCodes(), false, uiReason) : path);
             }
 
             result.add(new NodeProvenanceDetailItem(

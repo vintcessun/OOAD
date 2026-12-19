@@ -712,11 +712,8 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
                 .toList();
 
         boolean userActive = "ACTIVE".equals(user.status());
-        List<Long> enabledDirectSeeds = directRoleIds.stream()
-                .filter(enabledRoleIds::contains)
-                .toList();
         Set<Long> effectiveClosureIds = (userActive && "ENABLED".equals(sysSnap.systemStatus()))
-                ? RbacDerivationAlgorithms.computeEnabledClosure(enabledDirectSeeds, enabledRoleIds, adj)
+                ? RbacDerivationAlgorithms.computeEnabledClosure(directRoleIds, enabledRoleIds, adj)
                 : Set.of();
         List<SimpleRoleRef> effectiveRefs = effectiveClosureIds.stream()
                 .map(rolesById::get)
