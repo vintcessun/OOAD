@@ -654,10 +654,11 @@ paths:
         '200': { $ref: '#/components/responses/AdminOk' }
         '404': { $ref: '#/components/responses/AdminErrorResp' }
         '503': { $ref: '#/components/responses/AdminErrorResp' }
-    patch:
+    put:
       tags: [AdminUser]
-      operationId: updateUserProfile
-      summary: 局部编辑用户加密资料（ID-04，仅用户行 @Version 乐观锁）
+      operationId: updateUser
+      summary: 编辑用户加密资料（ID-04）
+      description: 只修改姓名、学工号和手机号。保留密码、改密要求和活跃会话。传入密码或改密策略字段会返回 400。
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -669,6 +670,8 @@ paths:
               $ref: '#/components/schemas/UpdateUserRequest'
       responses:
         '200': { $ref: '#/components/responses/AdminOk' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+        '403': { $ref: '#/components/responses/AdminErrorResp' }
         '409': { $ref: '#/components/responses/AdminErrorResp' }
     delete:
       tags: [AdminUser]
@@ -679,6 +682,27 @@ paths:
         - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
       responses:
         '204': { description: 已置为 DELETED }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/users/{userId}/password:
+    put:
+      tags: [AdminUser]
+      operationId: resetUserPassword
+      summary: 管理员重置管辖范围内用户的密码（ID-04）
+      description: 更新密码和下次登录改密要求，撤销该用户的全部活跃会话。保留个人资料。
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetUserPasswordRequest'
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+        '403': { $ref: '#/components/responses/AdminErrorResp' }
         '409': { $ref: '#/components/responses/AdminErrorResp' }
 
   /api/v1/users/{userId}/status:
@@ -1621,11 +1645,21 @@ components:
 
     UpdateUserRequest:
       type: object
-      required: [version]
+      additionalProperties: false
+      required: [name, version]
       properties:
         name: { type: string, minLength: 1, maxLength: 128 }
         'no': { type: [string, 'null'], maxLength: 64 }
         phone: { type: [string, 'null'], maxLength: 32 }
+        version: { type: integer, format: int64, minimum: 0 }
+
+    ResetUserPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [newPassword, version]
+      properties:
+        newPassword: { type: string, format: password, writeOnly: true, minLength: 8, maxLength: 64, description: UTF-8 字节长度不超过 72 }
+        mustChangePassword: { type: boolean, default: true, description: 下次登录时要求修改密码 }
         version: { type: integer, format: int64, minimum: 0 }
 
     ConstraintRuleUpsertRequest:

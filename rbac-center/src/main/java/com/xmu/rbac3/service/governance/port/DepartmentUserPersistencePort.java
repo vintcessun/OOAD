@@ -97,19 +97,15 @@ public interface DepartmentUserPersistencePort {
             long userId,
             String plainName,
             String plainNo,
-            String plainPhoneOrNull,
-            PasswordChangePolicy optionalPasswordPolicy
+            String plainPhoneOrNull
     ) {
     }
 
     /**
-     * 更新用户加密资料并同步重置口令吊销旧会话持久化规格。
+     * 重置口令与撤销旧会话的持久化规格，只接收新密码摘要和策略。
      */
-    record UpdateUserWithPasswordResetSpec(
+    record ResetUserPasswordSpec(
             long userId,
-            String plainName,
-            String plainNo,
-            String plainPhoneOrNull,
             String newPasswordHash,
             PasswordChangePolicy passwordPolicy
     ) {
@@ -230,8 +226,8 @@ public interface DepartmentUserPersistencePort {
     /** 更新用户加密个人资料（不重置密码）、重签用户行并在提交后精确淘汰该用户缓存。 */
     void saveUpdatedUserProfile(UpdateUserProfileSpec spec);
 
-    /** 更新用户加密个人资料并重置密码、递增 {@code tokenVersion}、撤销活跃会话并在提交后精确淘汰缓存。 */
-    void saveUpdatedUserWithPasswordReset(UpdateUserWithPasswordResetSpec spec);
+    /** 保存新密码摘要和策略、递增 {@code tokenVersion}、撤销活跃会话并在提交后精确淘汰缓存。 */
+    void resetUserPasswordAndRevokeSessions(ResetUserPasswordSpec spec);
 
     /** 将用户账号恢复为活跃态、清零锁定计数、重签用户行并在提交后精确淘汰缓存。 */
     void markUserEnabledAndUnlocked(long userId);

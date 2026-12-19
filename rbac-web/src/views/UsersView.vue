@@ -69,6 +69,12 @@ const userForm = reactive({
   mustChangePassword: true,
 })
 
+// 管理员重置密码，保留打开弹窗时的目标账号和版本
+const resetTarget = ref<UserAdminVO | null>(null)
+const resetForm = reactive({ newPassword: '', mustChangePassword: true })
+const resetBusy = ref(false)
+const resetError = ref('')
+
 // 跨部门调动弹窗
 const showMoveModal = ref(false)
 const moveTargetDeptId = ref<number>(0)
@@ -92,6 +98,7 @@ const manageableEnabledDepts = computed(() =>
 )
 
 const pwdBytes = computed(() => utf8ByteLength(userForm.password))
+const resetPwdBytes = computed(() => utf8ByteLength(resetForm.newPassword))
 
 const effTreeRows = computed(() => {
   if (!effData.value) return []
@@ -244,24 +251,23 @@ function openEditUserModal(user: UserAdminVO) {
   userForm.no = user.no
   userForm.phone = ''
   userForm.departmentId = user.departmentId
-  userForm.mustChangePassword = user.mustChangePassword
   userModalError.value = ''
   showUserModal.value = true
 }
 
+function passwordError(password: string): string {
+  const bytes = utf8ByteLength(password)
+  if (bytes > 72) return `密码 UTF-8 字节数为 ${bytes}，不能超过 72 字节`
+  if (password.length > 64 || !meetsPolicy(password)) {
+    return '密码须为 8～64 字符，并同时包含大小写字母、数字与特殊字符'
+  }
+  return ''
+}
+
 async function submitUserModal() {
   if (userBusy.value) return
-  userModalError.value = ''
-  if (!editingUser.value || userForm.password.trim()) {
-    if (pwdBytes.value > 72) {
-      userModalError.value = `密码 UTF-8 字节数为 ${pwdBytes.value}，不能超过 72 字节`
-      return
-    }
-    if (!meetsPolicy(userForm.password)) {
-      userModalError.value = '密码须为 8～64 字符，并同时包含大小写字母、数字与特殊字符'
-      return
-    }
-  }
+  userModalError.value = editingUser.value ? '' : passwordError(userForm.password)
+  if (userModalError.value) return
 
   userBusy.value = true
   try {
@@ -270,8 +276,6 @@ async function submitUserModal() {
         name: userForm.name.trim(),
         no: userForm.no.trim() || undefined,
         phone: userForm.phone.trim() || undefined,
-        resetPassword: userForm.password.trim() || undefined,
-        mustChangePassword: userForm.mustChangePassword,
         version: editingUser.value.version,
       })
       selectedUser.value = updated.data
@@ -295,6 +299,37 @@ async function submitUserModal() {
     userModalError.value = formatApiError(cause)
   } finally {
     userBusy.value = false
+  }
+}
+
+function closeResetPasswordModal() {
+  resetTarget.value = null
+  resetForm.newPassword = ''
+  resetForm.mustChangePassword = true
+  resetError.value = ''
+}
+
+async function submitResetPassword() {
+  const user = resetTarget.value
+  if (!user || resetBusy.value) return
+  resetError.value = passwordError(resetForm.newPassword)
+  if (resetError.value) return
+
+  resetBusy.value = true
+  try {
+    const updated = await rbac3AdminApi.resetUserPassword(user.id, {
+      newPassword: resetForm.newPassword,
+      mustChangePassword: resetForm.mustChangePassword,
+      version: user.version,
+    })
+    selectedUser.value = updated.data
+    feedback.value = `已重置用户「${user.name}」的密码，原有会话已撤销`
+    closeResetPasswordModal()
+    await loadUsers()
+  } catch (cause) {
+    resetError.value = formatApiError(cause, '重置密码失败')
+  } finally {
+    resetBusy.value = false
   }
 }
 
@@ -670,7 +705,10 @@ onMounted(() => {
 
               <div class="row-actions" style="flex-wrap: wrap">
                 <span v-perm="'USER_EDIT'">
-                  <NButton size="small" @click="openEditUserModal(selectedUser)">编辑资料 / 重置密码</NButton>
+                  <NButton size="small" @click="openEditUserModal(selectedUser)">编辑资料</NButton>
+                </span>
+                <span v-perm="'USER_EDIT'">
+                  <NButton size="small" @click="resetTarget = selectedUser">重置密码</NButton>
                 </span>
                 <span v-perm="'USER_EDIT'">
                   <NButton size="small" @click="openMoveDeptModal(selectedUser)">跨部门调动</NButton>
@@ -729,21 +767,22 @@ onMounted(() => {
           </select>
         </div>
 
-        <div class="field">
-          <label for="u-pwd">{{ editingUser ? '重置密码（留空表示不修改密码）' : '初始密码（8～64 字符，<= 72 UTF-8 字节）' }}</label>
+        <div v-if="!editingUser" class="field">
+          <label for="u-pwd">初始密码（8～64 字符，最多 72 UTF-8 字节）</label>
           <input
             id="u-pwd"
             v-model="userForm.password"
             type="password"
             maxlength="64"
-            :required="!editingUser"
+            autocomplete="new-password"
+            required
           />
           <span v-if="userForm.password" class="help-text" :class="{ 'field-error': pwdBytes > 72 }">
             当前 {{ userForm.password.length }} 字符 / {{ pwdBytes }} UTF-8 字节（上限 72 字节）
           </span>
         </div>
 
-        <label class="inline-check">
+        <label v-if="!editingUser" class="inline-check">
           <input v-model="userForm.mustChangePassword" type="checkbox" />
           <span>要求该用户下次登录时先完成密码修改</span>
         </label>
@@ -752,6 +791,37 @@ onMounted(() => {
         <div class="dialog-actions">
           <NButton :disabled="userBusy" @click="showUserModal = false">取消</NButton>
           <NButton type="primary" attr-type="submit" :loading="userBusy" :disabled="userBusy">保存用户</NButton>
+        </div>
+      </form>
+    </NModal>
+
+    <NModal
+      :show="Boolean(resetTarget)"
+      preset="card"
+      :title="`重置密码 · ${resetTarget?.name}（${resetTarget?.username}）`"
+      class="editor-modal"
+      :closable="!resetBusy"
+      :mask-closable="!resetBusy"
+      :close-on-esc="!resetBusy"
+      @update:show="closeResetPasswordModal"
+    >
+      <form class="record-form" @submit.prevent="submitResetPassword">
+        <p class="help-text">重置后，该用户的所有会话将立即失效，需要使用新密码重新登录。</p>
+        <div class="field">
+          <label for="u-reset-pwd">新密码（8～64 字符，须含大小写字母、数字与特殊字符）</label>
+          <input id="u-reset-pwd" v-model="resetForm.newPassword" type="password" autocomplete="new-password" maxlength="64" required />
+          <span class="help-text" :class="{ 'field-error': resetPwdBytes > 72 }">
+            当前 {{ resetForm.newPassword.length }} 字符 / {{ resetPwdBytes }} UTF-8 字节（上限 72 字节）
+          </span>
+        </div>
+        <label class="inline-check">
+          <input v-model="resetForm.mustChangePassword" type="checkbox" />
+          <span>要求该用户下次登录时先完成密码修改</span>
+        </label>
+        <Notice v-if="resetError" type="error" urgent>{{ resetError }}</Notice>
+        <div class="dialog-actions">
+          <NButton :disabled="resetBusy" @click="closeResetPasswordModal">取消</NButton>
+          <NButton type="primary" attr-type="submit" :loading="resetBusy" :disabled="resetBusy">确认重置密码</NButton>
         </div>
       </form>
     </NModal>

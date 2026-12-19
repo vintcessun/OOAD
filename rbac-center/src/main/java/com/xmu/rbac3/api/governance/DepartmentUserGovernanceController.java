@@ -2,6 +2,7 @@ package com.xmu.rbac3.api.governance;
 
 import cn.edu.xmu.clonefactory.CopyTo;
 import cn.edu.xmu.clonefactory.util.CloneFactory;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.xmu.rbac3.api.common.AdminEnvelope;
 import com.xmu.rbac3.api.governance.SystemResourceGovernanceController.ChangeEnableStatusDto;
 import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase;
@@ -11,6 +12,7 @@ import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase.Dep
 import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase.DepartmentScopeMode;
 import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase.DepartmentTreeNodeItem;
 import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase.PasswordChangePolicy;
+import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase.ResetUserPasswordCommand;
 import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase.UpdateDepartmentCommand;
 import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase.UpdateUserCommand;
 import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase.UserAdminItem;
@@ -98,15 +100,30 @@ public class DepartmentUserGovernanceController {
     ) {
     }
 
+    /** 仅对这两种写请求严格校验字段，避免旧客户端把部分写入误认为全部成功。 */
+    private interface UserWriteRequest {
+        /** GRASP 保护变化。绑定时拒绝混传的字段，不向业务层传递无关数据。 */
+        @JsonAnySetter
+        default void rejectUnknownField(String field, Object value) {
+            throw new IllegalArgumentException("用户写请求包含未声明的字段");
+        }
+    }
+
     /** 编辑用户档案请求 DTO。 */
     public record UpdateUserDto(
             @NotBlank String name,
             String no,
             String phone,
-            String resetPassword,
+            @NotNull @PositiveOrZero Long version
+    ) implements UserWriteRequest {
+    }
+
+    /** 管理员重置用户密码请求 DTO。 */
+    public record ResetUserPasswordDto(
+            @NotBlank String newPassword,
             Boolean mustChangePassword,
-            @PositiveOrZero long version
-    ) {
+            @NotNull @PositiveOrZero Long version
+    ) implements UserWriteRequest {
     }
 
     /** 跨部门调动用户请求 DTO。 */
@@ -201,16 +218,25 @@ public class DepartmentUserGovernanceController {
                 dto.username(), dto.initialPassword(), dto.name(), dto.no(), dto.phone(), dto.departmentId(), policy)));
     }
 
-    /** 编辑管辖范围内用户的加密资料及可选重置密码。 */
+    /** GRASP 控制器。将路径与资料字段组装为档案命令，管辖权交由用例校验。 */
     @PutMapping("/users/{userId}")
     public AdminEnvelope<UserAdminItem> updateUser(
             @PathVariable long userId,
             @Valid @RequestBody UpdateUserDto dto) {
-        PasswordChangePolicy policy = dto.mustChangePassword() == null
-                ? null
-                : (dto.mustChangePassword() ? PasswordChangePolicy.MUST_CHANGE_ON_NEXT_LOGIN : PasswordChangePolicy.NO_FORCED_CHANGE);
         return AdminEnvelope.of(departmentUserUseCase.updateUser(new UpdateUserCommand(
-                userId, dto.name(), dto.no(), dto.phone(), dto.resetPassword(), policy, dto.version())));
+                userId, dto.name(), dto.no(), dto.phone(), dto.version())));
+    }
+
+    /** GRASP 控制器。把重置请求转为独立命令，未指定策略时要求下次登录改密。 */
+    @PutMapping("/users/{userId}/password")
+    public AdminEnvelope<UserAdminItem> resetUserPassword(
+            @PathVariable long userId,
+            @Valid @RequestBody ResetUserPasswordDto dto) {
+        PasswordChangePolicy policy = Boolean.FALSE.equals(dto.mustChangePassword())
+                ? PasswordChangePolicy.NO_FORCED_CHANGE
+                : PasswordChangePolicy.MUST_CHANGE_ON_NEXT_LOGIN;
+        return AdminEnvelope.of(departmentUserUseCase.resetUserPassword(new ResetUserPasswordCommand(
+                userId, dto.newPassword(), policy, dto.version())));
     }
 
     /** 切换用户账号的活跃（启用/解锁）或停用状态。 */

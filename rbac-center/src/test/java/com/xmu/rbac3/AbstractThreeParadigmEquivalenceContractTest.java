@@ -16,6 +16,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -1006,6 +1007,68 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
                             .content("{\"status\":\"ENABLED\",\"version\":" + disabledLeaderVer + "}"))
                     .andExpect(status().isOk());
         }
+        verifyUserProfileAndPasswordIsolation(adminToken, deanToken);
+    }
+
+    /** 用刚登录的只读用户验证资料更新保留会话，管理员单独重置口令才会撤销会话。 */
+    private void verifyUserProfileAndPasswordIsolation(String adminToken, String deanToken) throws Exception {
+        long id = jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE username = 'T1001'", Long.class);
+        String path = "/api/v1/users/" + id;
+        String admin = "Bearer " + adminToken;
+        String dean = "Bearer " + deanToken;
+        String password = UUID.randomUUID().toString();
+        Map<String, Object> before = jdbcTemplate.queryForMap(
+                "SELECT version, token_version, password_hash, must_change_password FROM sys_user WHERE id = ?", id);
+        long version = ((Number) before.get("version")).longValue();
+        mockMvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "name", "混合请求", "resetPassword", password, "mustChangePassword", true, "version", version))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("name", "档案更新", "no", "T1001", "version", version))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("档案更新"))
+                .andExpect(jsonPath("$.data.mustChangePassword").value(before.get("must_change_password")))
+                .andExpect(jsonPath("$.data.version").value(version + 1));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT password_hash = ? AND token_version = ? FROM sys_user WHERE id = ?",
+                Boolean.class, before.get("password_hash"), before.get("token_version"), id)).isTrue();
+        mockMvc.perform(get("/api/v1/session/profile").header(HttpHeaders.AUTHORIZATION, dean))
+                .andExpect(status().isOk());
+
+        String resetPath = path + "/password";
+        byte[] reset = objectMapper.writeValueAsBytes(Map.of("newPassword", password, "version", version + 1));
+        mockMvc.perform(put(resetPath).header(HttpHeaders.AUTHORIZATION, dean)
+                        .contentType(MediaType.APPLICATION_JSON).content(reset))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put(resetPath).header(HttpHeaders.AUTHORIZATION, admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("newPassword", " ", "version", version + 1))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put(resetPath).header(HttpHeaders.AUTHORIZATION, admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("newPassword", password, "name", "混合请求", "version", version + 1))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put(resetPath).header(HttpHeaders.AUTHORIZATION, admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("newPassword", password, "version", version))))
+                .andExpect(status().isConflict());
+        String pii = "SELECT name_ciphertext, no_ciphertext, phone_ciphertext FROM sys_user WHERE id = ?";
+        Map<String, Object> profile = jdbcTemplate.queryForMap(pii, id);
+        mockMvc.perform(put(resetPath).header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(reset))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("档案更新"))
+                .andExpect(jsonPath("$.data.mustChangePassword").value(true))
+                .andExpect(jsonPath("$.data.version").value(version + 2));
+        assertThat(profile.equals(jdbcTemplate.queryForMap(pii, id))).isTrue();
+        assertThat(jdbcTemplate.queryForObject("SELECT token_version FROM sys_user WHERE id = ?", Long.class, id))
+                .isEqualTo(((Number) before.get("token_version")).longValue() + 1);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sys_session WHERE user_id = ? AND status = 'ACTIVE'",
+                Integer.class, id)).isZero();
+        mockMvc.perform(get("/api/v1/session/profile").header(HttpHeaders.AUTHORIZATION, dean))
+                .andExpect(status().isUnauthorized());
+        loginForToken("T1001", password, null, "rbac-center");
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT event_type FROM sys_audit_log WHERE object_id = ? AND event_type IN ('USER_UPDATED', 'USER_PASSWORD_RESET') ORDER BY id",
+                String.class, String.valueOf(id))).containsExactly("USER_UPDATED", "USER_PASSWORD_RESET");
     }
 
     protected String loginForToken(

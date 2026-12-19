@@ -555,24 +555,20 @@ public class JpaDepartmentUserGovernanceAdapter implements DepartmentUserPersist
         return user.getId();
     }
 
-    /** 更新用户加密个人资料并重签用户行（不重置口令）。 */
+    /** GRASP 信息专家。适配器统一加密资料、重签用户行并登记提交后的缓存淘汰。 */
     @Override
     public void saveUpdatedUserProfile(UpdateUserProfileSpec spec) {
         UserEntity user = userRepo.findById(spec.userId()).orElseThrow();
         applyEncryptedUserPii(user, spec.plainName(), spec.plainNo(), spec.plainPhoneOrNull());
-        if (spec.optionalPasswordPolicy() != null) {
-            user.setMustChangePassword(spec.optionalPasswordPolicy() == PasswordChangePolicy.MUST_CHANGE_ON_NEXT_LOGIN);
-        }
         hmacSupport.resignUserRow(user);
         userRepo.saveAndFlush(user);
         evictUserCaches(user.getSubject());
     }
 
-    /** 更新用户加密个人资料并重置口令、递增 {@code tokenVersion} 与撤销全部活跃会话。 */
+    /** GRASP 信息专家。持久化层在同一事务内更新凭据、重签用户行并撤销会话，保留原资料密文。 */
     @Override
-    public void saveUpdatedUserWithPasswordReset(UpdateUserWithPasswordResetSpec spec) {
+    public void resetUserPasswordAndRevokeSessions(ResetUserPasswordSpec spec) {
         UserEntity user = userRepo.findById(spec.userId()).orElseThrow();
-        applyEncryptedUserPii(user, spec.plainName(), spec.plainNo(), spec.plainPhoneOrNull());
         user.setPasswordHash(spec.newPasswordHash());
         user.setMustChangePassword(spec.passwordPolicy() != PasswordChangePolicy.NO_FORCED_CHANGE);
         user.setFailedLoginCount(0);

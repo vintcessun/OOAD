@@ -313,6 +313,7 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         ApiOperationEntity opGetUserDetail = createApi(rbacSys.getId(), "getUserDetail", "GET", "/api/v1/users/{userId}", "PROTECTED", false);
         ApiOperationEntity opCreateUser = createApi(rbacSys.getId(), "createUser", "POST", "/api/v1/users", "PROTECTED", false);
         ApiOperationEntity opUpdateUser = createApi(rbacSys.getId(), "updateUser", "PUT", "/api/v1/users/{userId}", "PROTECTED", false);
+        ApiOperationEntity opResetUserPassword = createApi(rbacSys.getId(), "resetUserPassword", "PUT", "/api/v1/users/{userId}/password", "PROTECTED", false);
         ApiOperationEntity opStatusUser = createApi(rbacSys.getId(), "changeUserStatus", "PUT", "/api/v1/users/{userId}/status", "PROTECTED", false);
         ApiOperationEntity opDelUser = createApi(rbacSys.getId(), "deleteUser", "DELETE", "/api/v1/users/{userId}", "PROTECTED", false);
         ApiOperationEntity opMoveUserDept = createApi(rbacSys.getId(), "moveUserDepartment", "PUT", "/api/v1/users/{userId}/department", "PROTECTED", false);
@@ -389,6 +390,7 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         mapUiApi(rbacSys.getId(), rbacMenuSim.getId(), opUserEffPerms.getId());
         mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opCreateUser.getId());
         mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opUpdateUser.getId());
+        mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opResetUserPassword.getId());
         mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opStatusUser.getId());
         mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opDelUser.getId());
         mapUiApi(rbacSys.getId(), rbacBtnUserEdit.getId(), opMoveUserDept.getId());

@@ -4,10 +4,10 @@ import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.DepartmentRecord;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.NewEncryptedUserSpec;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.ProvenanceSystemSnapshot;
+import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.ResetUserPasswordSpec;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.RoleSummaryRecord;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.ScopedUserSearchSpec;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.UpdateUserProfileSpec;
-import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.UpdateUserWithPasswordResetSpec;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.VerifiedUserRecord;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.VerifiedUserRoleGrant;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
@@ -414,9 +414,9 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
     }
 
     /**
-     * 更新管辖范围内用户的加密个人资料及可选重置密码（仅申请目标用户 L2 行锁，零跨用户阻塞）。
+     * 更新管辖范围内用户的加密个人资料，仅申请目标用户 L2 行锁。
      *
-     * <p>GRASP：信息专家（Information Expert）。
+     * <p>GRASP 信息专家。由持有原档案的服务识别空白或脱敏手机号，避免覆盖原值。
      */
     @Override
     @Transactional
@@ -424,35 +424,44 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
     public UserAdminItem updateUser(UpdateUserCommand command) {
         OperatorContext actor = operatorProvider.requireCurrentOperator();
         String name = requireNonBlank(command.name(), "用户真实姓名不能为空");
-        VerifiedUserRecord user = requireLockedNonDeletedUser(command.userId());
-        DepartmentRecord dept = persistencePort.findDepartmentById(user.departmentId())
-                .orElseThrow(() -> new BusinessException(BusinessErrorCode.DEPARTMENT_NOT_FOUND, "归属部门不存在"));
-        assertDepartmentInOperatorSubtree(actor, dept);
+        VerifiedUserRecord user = requireLockedManageableUser(actor, command.userId());
         assertExpectedVersion(user.version(), command.expectedVersion(), "用户档案版本已过期，请刷新重试");
 
         String currentPhone = (command.phone() != null && !command.phone().isBlank() && !command.phone().contains("*"))
                 ? command.phone().trim()
                 : user.decryptedPhoneOrNull();
         String plainNo = blankToDefault(command.no(), user.username());
-        boolean passwordReset = command.resetPassword() != null && !command.resetPassword().isBlank();
-
-        if (passwordReset) {
-            String newHash = passwordCryptoPort.hashNewPassword(command.resetPassword());
-            PasswordChangePolicy policy = command.passwordPolicy() == null
-                    ? PasswordChangePolicy.MUST_CHANGE_ON_NEXT_LOGIN
-                    : command.passwordPolicy();
-            persistencePort.saveUpdatedUserWithPasswordReset(new UpdateUserWithPasswordResetSpec(
-                    user.id(), name, plainNo, currentPhone, newHash, policy));
-        } else {
-            persistencePort.saveUpdatedUserProfile(new UpdateUserProfileSpec(
-                    user.id(), name, plainNo, currentPhone, command.passwordPolicy()));
-        }
-
+        persistencePort.saveUpdatedUserProfile(new UpdateUserProfileSpec(user.id(), name, plainNo, currentPhone));
         auditRecorder.recordMutation(
                 String.valueOf(user.id()),
-                "编辑用户档案 " + user.username() + (passwordReset ? "（含重置口令）" : ""),
+                "编辑用户档案 " + user.username(),
                 Map.of(),
-                Map.of("username", user.username(), "passwordReset", passwordReset));
+                Map.of("username", user.username()));
+        return getUserDetail(user.id());
+    }
+
+    /**
+     * 管理员重置用户口令并撤销原有会话。审计只记录账号及下次登录改密要求。
+     *
+     * <p>GRASP 控制器。在目标用户 L2 行锁内核对管辖范围与版本，再协调摘要生成、持久化和审计。
+     */
+    @Override
+    @Transactional
+    @GrantMutation(eventType = "USER_PASSWORD_RESET", objectType = "USER")
+    public UserAdminItem resetUserPassword(ResetUserPasswordCommand command) {
+        OperatorContext actor = operatorProvider.requireCurrentOperator();
+        VerifiedUserRecord user = requireLockedManageableUser(actor, command.userId());
+        assertExpectedVersion(user.version(), command.expectedVersion(), "用户档案版本已过期，请刷新重试");
+
+        String newHash = passwordCryptoPort.hashNewPassword(command.newPassword());
+        persistencePort.resetUserPasswordAndRevokeSessions(new ResetUserPasswordSpec(
+                user.id(), newHash, command.passwordPolicy()));
+        auditRecorder.recordMutation(
+                String.valueOf(user.id()),
+                "重置用户密码 " + user.username(),
+                Map.of(),
+                Map.of("username", user.username(), "mustChangePassword",
+                        command.passwordPolicy() != PasswordChangePolicy.NO_FORCED_CHANGE));
         return getUserDetail(user.id());
     }
 
@@ -878,7 +887,7 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.USER_NOT_FOUND, "目标用户不存在或已删除"));
     }
 
-    /** 加 L2 悲观写锁读取位于当前操作者管辖子树内的非删除用户（供撤权与清空角色使用）。 */
+    /** GRASP 信息专家。锁定未删除用户后核对所属部门，供档案、密码与角色写入共用。 */
     private VerifiedUserRecord requireLockedManageableUser(OperatorContext actor, long userId) {
         VerifiedUserRecord user = requireLockedNonDeletedUser(userId);
         DepartmentRecord dept = persistencePort.findDepartmentById(user.departmentId())

@@ -20,6 +20,7 @@ import {
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import SessionConflictRecoveryModal from '@/components/SessionConflictRecoveryModal.vue'
+import UsersView from '@/views/UsersView.vue'
 import { createAppRouter } from '@/router'
 import AuthorizationView from '@/views/AuthorizationView.vue'
 import {
@@ -46,6 +47,57 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
   afterEach(() => {
     rbac3Client.defaults.adapter = originalAdapter
     vi.restoreAllMocks()
+  })
+
+  it('编辑资料与重置密码使用独立表单，只提交各自字段和最新版本', async () => {
+    const user = {
+      id: 7, username: 'test-user', name: '测试员', no: 'T7', directRoles: [], status: 'ACTIVE',
+      departmentName: '测试部门', mustChangePassword: false, version: 3,
+    }
+    const writes: { url?: string; body: Record<string, unknown> }[] = []
+    rbac3Client.defaults.adapter = async config => {
+      let data: unknown = []
+      if (config.url === '/api/v1/role-hierarchy') data = { roles: [] }
+      if (config.url === '/api/v1/users') data = { items: [user], total: 1 }
+      if (config.method === 'put') {
+        writes.push({ url: config.url, body: JSON.parse(config.data) })
+        data = { ...user, version: ++user.version }
+      }
+      return { data: { data }, status: 200, statusText: 'OK', headers: {}, config }
+    }
+    const wrapper = mount(UsersView, {
+      global: {
+        directives: { perm: () => {} },
+        stubs: { Modal: { props: ['show'], template: '<div v-if="show"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+    const button = (label: string) => wrapper.findAll('button').find(b => b.text() === label)
+    await button('档案与部门调动')!.trigger('click')
+    expect(button('编辑资料')).toBeDefined()
+    expect(button('重置密码')).toBeDefined()
+    await button('编辑资料')!.trigger('click')
+    expect(wrapper.find('form input[type="password"]').exists()).toBe(false)
+    await wrapper.get('#u-name').setValue('已编辑')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(writes).toEqual([{ url: '/api/v1/users/7', body: { name: '已编辑', no: 'T7', version: 3 } }])
+
+    await button('重置密码')!.trigger('click')
+    expect(wrapper.find('#u-name').exists()).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    expect(writes).toHaveLength(1)
+    const password = crypto.randomUUID() + 'Aa1!'
+    await wrapper.get('form input[type="password"]').setValue(password)
+    await wrapper.get('form input[type="checkbox"]').setValue(false)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(writes).toHaveLength(2)
+    expect(writes[1].url).toBe('/api/v1/users/7/password')
+    expect(writes[1].body.newPassword === password).toBe(true)
+    const { newPassword, ...rest } = writes[1].body
+    expect(rest).toEqual({ version: 4, mustChangePassword: false })
+    wrapper.unmount()
   })
 
   it('校验最小化 JWT 解码、72 UTF-8 字节边界、管理端/外部双协议封装及全量 API 方法', async () => {

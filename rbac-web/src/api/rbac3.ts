@@ -1141,12 +1141,16 @@ export const rbac3AdminApi = {
       name: string
       no?: string
       phone?: string
-      resetPassword?: string
-      mustChangePassword?: boolean
       version: number
     },
   ) =>
     requestAdmin<UserAdminVO>({ method: 'PUT', url: `/api/v1/users/${userId}`, data: payload }),
+
+  resetUserPassword: (
+    userId: number,
+    payload: { newPassword: string; mustChangePassword?: boolean; version: number },
+  ) =>
+    requestAdmin<UserAdminVO>({ method: 'PUT', url: `/api/v1/users/${userId}/password`, data: payload }),
 
   changeUserStatus: (userId: number, status: 'ACTIVE' | 'DISABLED', version: number) =>
     requestAdmin<UserAdminVO>({ method: 'PUT', url: `/api/v1/users/${userId}/status`, data: { status, version } }),

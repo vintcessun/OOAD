@@ -146,14 +146,21 @@ public interface DepartmentUserGovernanceUseCase {
     }
 
     /**
-     * 编辑用户档案与可选重置密码命令。
+     * 编辑用户档案命令。
      */
     record UpdateUserCommand(
             long userId,
             String name,
             String no,
             String phone,
-            String resetPassword,
+            long expectedVersion
+    ) {
+    }
+
+    /** 管理员重置用户密码命令。 */
+    record ResetUserPasswordCommand(
+            long userId,
+            String newPassword,
             PasswordChangePolicy passwordPolicy,
             long expectedVersion
     ) {
@@ -207,8 +214,11 @@ public interface DepartmentUserGovernanceUseCase {
     /** 在管辖范围内启用部门下新建加密签名完备的用户账号。 */
     UserAdminItem createUser(CreateUserCommand command);
 
-    /** 更新管辖范围内用户的加密个人资料及可选重置密码。 */
+    /** 更新管辖范围内用户的加密个人资料，保留密码策略与会话。 */
     UserAdminItem updateUser(UpdateUserCommand command);
+
+    /** 管理员重置管辖范围内用户的密码，设置下次登录改密策略并撤销旧会话。 */
+    UserAdminItem resetUserPassword(ResetUserPasswordCommand command);
 
     /** 恢复已停用或已锁定的用户账号为活跃态并清零连续失败计数。 */
     UserAdminItem enableUser(long userId, long expectedVersion);
