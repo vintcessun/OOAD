@@ -392,6 +392,46 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
     expect(recoveredStates).toHaveLength(1)
   })
 
+  it('UI-04：提交仍然互斥的角色时保留弹窗和勾选，并展示拒绝原因', async () => {
+    const readRoles = vi.spyOn(rbac3Chain2Api, 'getSessionActiveRoles').mockResolvedValue({
+      sessionId: 77,
+      version: 3,
+      conflict: true,
+      conflictReasons: ['申报与终审角色不可同时激活'],
+      activatableRoles: [
+        { id: 3, code: 'COURSE_AUDITOR', name: '学院课程审核员' },
+        { id: 6, code: 'COURSE_SUBMITTER', name: '课程申报制单员' },
+      ],
+      activeRoleIds: [3, 6],
+      dynamicConstraints: [
+        { code: 'CPM_DSD_SUBMIT_AUDIT', name: '申报与终审动态互斥', scope: 'DSD', minCount: null, maxCount: 1, roleIds: [3, 6] },
+      ],
+      effectivePermissions: [],
+    })
+    const saveRoles = vi.spyOn(rbac3Chain2Api, 'replaceSessionActiveRoles').mockRejectedValue(
+      new Rbac3ApiError(409, 'SESSION_CONSTRAINT_VIOLATION', '申报与终审角色不可同时激活', 'ui04-conflict'),
+    )
+    const wrapper = mount(SessionConflictRecoveryModal, { props: { show: true } })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="submit-session-recovery"]').trigger('click')
+      await flushPromises()
+
+      expect(saveRoles).toHaveBeenCalledExactlyOnceWith([3, 6], 3)
+      expect(readRoles).toHaveBeenCalledTimes(1)
+      expect(wrapper.get('[data-testid="recovery-error"]').text()).toContain('申报与终审角色不可同时激活')
+      expect(wrapper.get('[data-testid="recovery-error"]').text()).toContain('ui04-conflict')
+      expect(wrapper.emitted('recovered')).toBeUndefined()
+      expect(wrapper.emitted('update:show')).toBeUndefined()
+      expect((wrapper.get('[data-testid="activatable-role-COURSE_AUDITOR"] input').element as HTMLInputElement).checked)
+        .toBe(true)
+      expect((wrapper.get('[data-testid="activatable-role-COURSE_SUBMITTER"] input').element as HTMLInputElement).checked)
+        .toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('会话激活角色弹窗：读取 503 失败时禁用保存并展示 TraceId，且三成员 DSD 冲突仅高亮实际参与冲突的角色', async () => {
     let shouldFailRead = true
     rbac3Client.defaults.adapter = vi.fn(async config => {

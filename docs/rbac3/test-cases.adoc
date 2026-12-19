@@ -35,7 +35,7 @@
 |注册唯一编码新系统并自动初始化 `LOGIN` 根节点与 6 类开启开关；关闭某类开关跳过该类校验；存量数据合规时重新开启静态开关（`200`）
 |重复系统编码（`409`）；停用核心系统 `rbac-center`（`409`）；存量数据违背已启用静态规则时重开静态开关（`409 CONSTRAINT_VIOLATION`）
 |6 类开关逐一独立启停边界；静态开关从 `false -> true` 时存在 1 条违规存量数据 vs 0 条违规存量数据
-|`AbstractThreeParadigmEquivalenceContractTest#chain1_roleHierarchy_etagGrants_ocpConstraints_switches_and_simulation`
+|`AbstractThreeParadigmEquivalenceContractTest#id01SystemRegistryLifecycle` 验证默认 LOGIN 与开关、重复编码、更新版本和系统启停。`constraintCategorySwitchesRejectStaleVersions` 验证两种约束维度开关的版本保护。
 
 |`ID-02`
 |多系统统一口令认证与失败锁定
@@ -56,7 +56,7 @@
 |管辖子树内创建/编辑用户，姓名、学工号、手机号密文落库并支持完整精确检索与详情授权解密；启停普通用户；逻辑删除清空直接角色并保留历史审计关联
 |重复登录名（`409`）；越出操作者部门子树（`403`）；停用或删除全库最后一位可用 `SUPER_ADMIN`（`409 LAST_SUPER_ADMIN_PROTECTED`）；篡改用户密文或行签名（`503`）
 |逻辑删除后复用原 `username` 重新注册（严格拒绝 `409`）；全库可用 `SUPER_ADMIN` 人数从 `2 -> 1` 允许 vs `1 -> 0` 阻断
-|`AbstractThreeParadigmEquivalenceContractTest`、`Rbac3ArchitectureRedlineTest`
+|`AbstractThreeParadigmEquivalenceContractTest#id04OrdinaryAccountLifecycle` 验证普通账号新增、脱敏、更新版本、启停和删除后查询。其他安全边界见共享契约与架构测试。
 
 |`ID-05`
 |用户跨部门调动
@@ -85,21 +85,21 @@
 |查询完整单根组织树；在启用父部门下新增唯一编码子部门并自动生成 `/1/.../` 物化路径；修改部门名称
 |尝试创建第二个根部门（`parentId = null`，`400`）；部门编码重复（`409`）；父部门处于停用态（`409`/`400`）
 |树深度 `1`（根 `/1/`）至多级子部门路径前缀精确匹配边界（防 `/1/2/` 误匹配 `/1/20/`）
-|`ExternalDirectoryUseCase` 与部门路径前缀测试
+|`AbstractThreeParadigmEquivalenceContractTest#org01To03DepartmentTreeLifecycle` 验证新增、重复编码和名称版本。`ExternalDirectoryUseCase` 覆盖外部目录查询。
 
 |`ORG-02`
 |叶部门停用与启用
 |停用无启用子部门的叶部门（外部选人目录立即隐藏，既有在职人员继续正常访问）；父部门启用时重新启用该叶部门
 |停用根部门（`409`）；停用仍含启用态下级子部门的非叶部门（`409`）；父部门停用时启用子部门（`409`）
 |启用子部门数为 `0`（允许停用） vs `1`（拒绝停用）
-|`ExternalDirectory` 启用部门过滤与组织规则测试
+|`AbstractThreeParadigmEquivalenceContractTest#org01To03DepartmentTreeLifecycle` 验证启用子部门从一个到零的停用边界，以及停用父部门时无法恢复子部门。
 
 |`ORG-03`
 |空叶部门物理删除
 |物理删除既无下级子部门、又无任何状态（含已逻辑删除）关联用户且已清空准入的空叶部门
 |删除根部门（`409`）；删除含子部门或关联历史已删除用户的部门（`409`）
 |关联用户数 `0` 允许删除 vs 仅含 `1` 名 `DELETED` 历史用户仍严格拒绝删除
-|组织约束与外键完整性核验
+|`AbstractThreeParadigmEquivalenceContractTest#org01To03DepartmentTreeLifecycle` 验证根部门、启用态和含子节点时的删除拒绝，以及停用空叶的删除与回读。
 
 |`ORG-04`
 |部门允许指派角色清单配置
@@ -134,7 +134,7 @@
 |添加合法全局有向继承边 `senior -> junior`（跨全部启用系统同步扩展闭包并支持菱形多路径合并）；移除既有继承边
 |添加自环 `A -> A`（`409 ROLE_CYCLE`）；添加形成有向环 `A -> B -> C -> A` 的边（`409 ROLE_CYCLE`）；重复添加已存在边（`409 ROLE_EDGE_EXISTS`）；删除不存在边（`404 ROLE_EDGE_NOT_FOUND`）；加边后引发跨系统 `SSD` / `UI_MUTEX` / 权限上界超限（`403`/`409`）
 |双线程同时并发提交 `A -> B` 与 `B -> A`：严格 `1` 笔 `201 Created`、`1` 笔 `409 ROLE_CYCLE`（零成环）；菱形继承 `A -> B -> D` 与 `A -> C -> D` 停用 `B` 后 `D` 仍经 `C` 生效
-|`ConcurrencyWriteSkewTest`、`AbstractThreeParadigmEquivalenceContractTest#chain1_*`
+|`ConcurrencyWriteSkewTest` 验证并发验环。`AbstractThreeParadigmEquivalenceContractTest#role03InheritanceEdgeLifecycle` 验证加边、重复加边、删除、重复删除及回读。
 
 |`ROLE-04`
 |停用态无引用全局角色物理删除
@@ -162,14 +162,14 @@
 |创建、启停及停用后删除 `ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SESSION_ROLE_COUNT`、`SSD`、`DSD`、`STATIC_CO`、`DYNAMIC_CO` 共 7 种规则；`DSD`/`DYNAMIC_CO` 允许静态并存指派仅在会话激活期拦截
 |互斥集角色数 `< 2`（`400`）；共现规则缺少先决集或依赖集（`400`）；直接删除处于 `ENABLED` 态的规则（`409`）；存量用户角色闭包违背拟启用的静态规则（`409`）
 |互斥集恰好 `2` 个角色下界；基数上限 `maxCount = 1` 边界；停用并物理删除规则后同系统立即复用相同 `code` 创建新规则（`201`）
-|`AbstractThreeParadigmEquivalenceContractTest#chain1_*`、`OcpExtensibilityAndFullPowerReattachTest`
+|`AbstractThreeParadigmEquivalenceContractTest#chain1_*`、`OcpExtensibilityAndFullPowerReattachTest`。白盒 `ConstraintEvaluatorBoundaryTest` 覆盖角色数上下限、仅设单边界、非法基数定义，以及动态共现时缺少必配角色和继承后满足规则的场景。前端 `rbac-web/tests/constraints-view.spec.ts` 核对规则筛选、基数表单校验、停用时的版本冲突与重载。
 
 |`CON-02`
 |角色—权限维度三类（4 种作用域）约束管理
 |创建、启停及停用后删除同系统 UI 资源上的 `ROLE_PERMISSION_COUNT`、`PERMISSION_ROLE_COUNT`、`UI_MUTUAL_EXCLUSION`、`UI_CO_OCCURRENCE` 共 4 种规则，按角色继承展开后的有效 UI 集强制执行
 |引用跨系统 UI 资源或 `DIRECTORY` 目录节点构造约束（`400`）；存量角色有效 UI 闭包违背拟启用规则（`409`）；删除未停用规则（`409`）
 |角色 `R1` 直接持 `UI_A`、下级角色 `R2` 直接持互斥 `UI_B`：单独均合规，添加继承边 `R1 -> R2` 瞬间触发 `UI_MUTUAL_EXCLUSION` 拦截（`409`）
-|`AbstractThreeParadigmEquivalenceContractTest#chain1_*`、`RolePermissionConstraintEvaluators`
+|`AbstractThreeParadigmEquivalenceContractTest#con02RolePermissionCountRuleLifecycle` 验证存量不合规时拒绝创建、成功创建、启停与删除。`ConstraintEvaluatorBoundaryTest` 核验有效权限数的上下限和 UI 共现，确认停用角色不计入评估。两个约束维度的总开关版本保护由 `constraintCategorySwitchesRejectStaleVersions` 覆盖。
 
 |`SES-01`
 |会话激活直接角色切换与动态冲突在线恢复
@@ -190,21 +190,21 @@
 |维护以 `LOGIN` 为根的 `DIRECTORY`、`MENU`、`BUTTON` 树；停用祖先目录或菜单时自动级联截断整棵子树有效授权
 |在 `BUTTON` 下挂载子节点（`400`）；删除或停用根 `LOGIN` 或 `protected_core` 核心节点（`409`）；删除仍含子节点或约束引用的节点（`409`）
 |三级树 `LOGIN -> 目录 D -> 菜单 M -> 按钮 B`：角色同时被授 `M` 与 `B`，仅停用 `D` 时 `M` 与 `B` 及其关联 API 同时失权
-|`RbacDerivationAlgorithms` 祖先启用链推导测试
+|`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 覆盖目录回读、禁止自环和启用态删除。`SystemManifestValidationTest` 补充资源类型和父子关系校验。
 
 |`RES-02`
 |受控接口登记、多对多映射与清单同步
 |登记 `PUBLIC`/`AUTHENTICATED`/`PROTECTED`/`INTERNAL` 接口；普通获权管理员维护同系统 `UI ↔ API` 多对多映射；单系统清单原子同步
 |将 `PROTECTED` 接口映射到 `DIRECTORY` 或跨系统节点（`400`）；清空 `protected_core` 核心管理接口的全部映射（`409`）；清单存在任一条非法引用时整批原子回滚
 |`1` 个接口关联 `N` 个按钮（任一按钮生效即获权） vs `0` 个映射（默认拒绝一切普通会话）
-|`RbacDerivationAlgorithms` 与清单约束验证
+|`SystemManifestValidationTest` 覆盖预演差异、错误清单拒绝、父子写入顺序与直接登记校验。`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 验证受保护接口绑定、标准化路径、阻止清空最后绑定，以及启停与删除回读。
 
 |`AUTHZ-01`
 |无副作用鉴权决策模拟与五步路径解释
 |`POST /api/v1/authorization/evaluations`（含 WebFlux 只读平面）与 `POST /api/v1/authorization/explanations` 对指定用户/角色组合给出与真实网关一致的准入结论及完整继承/映射路径
 |目标系统或操作标识参数缺失（`400`）；被模拟主体不存在（`404`）
 |精确区分四类拒绝边界：① 主体/系统不可用；② 会话动态约束冲突；③ 缺少有效 UI 授权或祖先未启用；④ 接口未启用或无有效 UI 映射
-|`AbstractThreeParadigmEquivalenceContractTest#chain1_*`、`FullPowerReactiveWebFluxR2dbcContractTest`
+|`AuthorizationSimulationPolicyTest` 按鉴权阶段断言未授权角色、停用资源、父级裁剪、接口绑定及路由匹配结果。`AbstractThreeParadigmEquivalenceContractTest#authz01_simulationCheckAndExplanation_coversFourRejectionChains_scope403_andPreservesRealSession` 与响应式契约覆盖接口入口。
 
 |`EXT-01`
 |外部接入身份与权限实时查询契约
@@ -267,7 +267,7 @@
 |只读管理员进入页面时写按钮保持可见且 `disabled`，悬停显示“缺少『…』操作权限”；收到 `403 SESSION_ROLE_CONFLICT` 自动弹出角色重选模态框在线恢复
 |冲突弹窗中未勾选合法直接角色组合提交时展示中文约束违规提示
 |从收到 `403 SESSION_ROLE_CONFLICT` 弹窗到勾选单角色提交恢复后原页面无重登无缝刷新
-|`rbac-web/tests/rbac3-chains.spec.ts`
+|`rbac-web/tests/api-client-and-session-recovery.spec.ts` 验证提交仍冲突的角色后，保留弹窗和勾选并展示拒绝原因。
 |===
 
 === 2.6 非功能与架构质量需求（`NFR-01` ～ `NFR-06`）

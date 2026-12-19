@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * 三套后端设计范式（{@code structured} / {@code ddd} / {@code fullpower}）100% 行为等价契约测试基类。
@@ -1069,6 +1072,365 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
         assertThat(jdbcTemplate.queryForList(
                 "SELECT event_type FROM sys_audit_log WHERE object_id = ? AND event_type IN ('USER_UPDATED', 'USER_PASSWORD_RESET') ORDER BY id",
                 String.class, String.valueOf(id))).containsExactly("USER_UPDATED", "USER_PASSWORD_RESET");
+    }
+
+    @Test
+    @Order(14)
+    @DisplayName("CON-02：角色权限基数规则校验存量，支持停用、重新启用和删除")
+    void con02RolePermissionCountRuleLifecycle() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String rulesPath = "/api/v1/systems/course-project-management/constraints";
+        String code = "CON02_PERMISSION_COUNT_QA";
+
+        // 演示系统已有角色持有多个菜单。失败的创建必须回滚，同一编码随后可用。
+        mockMvc.perform(post(rulesPath)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(permissionCountRuleBody(code, 1)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("ROLE_PERMISSION_EXISTING_VIOLATION"));
+
+        MvcResult created = mockMvc.perform(post(rulesPath)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(permissionCountRuleBody(code, 1000)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.code").value(code))
+                .andExpect(jsonPath("$.data.enabled").value(true))
+                .andReturn();
+        JsonNode current = objectMapper.readTree(created.getResponse().getContentAsString()).path("data");
+        String resourcePath = "/api/v1/constraints/" + current.path("id").asLong();
+
+        mockMvc.perform(delete(resourcePath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("CONSTRAINT_ACTIVE_DELETE_FORBIDDEN"));
+
+        long originalVersion = current.path("version").asLong();
+        long disabledVersion = changeConstraintStatus(resourcePath, token, originalVersion, "DISABLED", false);
+        assertThat(disabledVersion).isGreaterThan(originalVersion);
+        long enabledVersion = changeConstraintStatus(resourcePath, token, disabledVersion, "ENABLED", true);
+        assertThat(enabledVersion).isGreaterThan(disabledVersion);
+        changeConstraintStatus(resourcePath, token, enabledVersion, "DISABLED", false);
+        mockMvc.perform(delete(resourcePath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get(rulesPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .param("dimension", "ROLE_PERMISSION"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rules[?(@.code == '" + code + "')]").isEmpty());
+    }
+
+    private String permissionCountRuleBody(String code, int maxCount) throws Exception {
+        return objectMapper.writeValueAsString(Map.of(
+                "code", code, "name", "测试角色权限数上限",
+                "dimension", "ROLE_PERMISSION", "kind", "CARDINALITY",
+                "scope", "ROLE_PERMISSION_COUNT", "maxCount", maxCount));
+    }
+
+    private long changeConstraintStatus(String path, String token, long version, String target, boolean enabled)
+            throws Exception {
+        MvcResult changed = mockMvc.perform(put(path + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", target, "version", version))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled").value(enabled))
+                .andReturn();
+        return objectMapper.readTree(changed.getResponse().getContentAsString()).path("data").path("version").asLong();
+    }
+
+    @Test
+    @Order(15)
+    @DisplayName("ROLE-03：继承关系可读回、重复加边被拒绝、删除后不能重复删除")
+    void role03InheritanceEdgeLifecycle() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long seniorId = createTestRole(token, "QA_EDGE_SENIOR");
+        long juniorId = createTestRole(token, "QA_EDGE_JUNIOR");
+        String graphPath = "/api/v1/role-hierarchy";
+        String edgesPath = graphPath + "/edges";
+        String edgePath = edgesPath + "/" + seniorId + "/" + juniorId;
+        String edge = objectMapper.writeValueAsString(Map.of("seniorRoleId", seniorId, "juniorRoleId", juniorId));
+
+        mockMvc.perform(delete(edgesPath + "/" + seniorId + "/" + seniorId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("ROLE_EDGE_NOT_FOUND"));
+        MvcResult added = mockMvc.perform(post(edgesPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(edge))
+                .andExpect(status().isCreated())
+                .andReturn();
+        assertThat(inheritanceEdges(added, seniorId, juniorId)).singleElement()
+                .satisfies(item -> assertThat(item.path("effective").asBoolean()).isTrue());
+        mockMvc.perform(post(edgesPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(edge))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("ROLE_EDGE_EXISTS"));
+        MvcResult afterDuplicate = mockMvc.perform(get(graphPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(inheritanceEdges(afterDuplicate, seniorId, juniorId)).singleElement()
+                .satisfies(item -> assertThat(item.path("effective").asBoolean()).isTrue());
+
+        mockMvc.perform(delete(edgePath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete(edgePath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("ROLE_EDGE_NOT_FOUND"));
+        MvcResult afterDelete = mockMvc.perform(get(graphPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(inheritanceEdges(afterDelete, seniorId, juniorId)).isEmpty();
+    }
+
+    private List<JsonNode> inheritanceEdges(MvcResult response, long seniorId, long juniorId) throws Exception {
+        JsonNode edges = objectMapper.readTree(response.getResponse().getContentAsString()).path("data").path("edges");
+        assertThat(edges.isArray()).isTrue();
+        return java.util.stream.StreamSupport.stream(edges.spliterator(), false)
+                .filter(edge -> edge.path("seniorRoleId").asLong() == seniorId
+                        && edge.path("juniorRoleId").asLong() == juniorId)
+                .toList();
+    }
+
+    @Test
+    @Order(16)
+    @DisplayName("CON-01/02：两种约束维度的总开关拒绝旧版本提交，并可恢复启用")
+    void constraintCategorySwitchesRejectStaleVersions() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long systemId = jdbcTemplate.queryForObject(
+                "SELECT id FROM sys_system WHERE code = ?", Long.class, "course-project-management");
+        for (String category : List.of("USER_ROLE_CARDINALITY", "ROLE_PERMISSION_CARDINALITY")) {
+            String path = "/api/v1/systems/" + systemId + "/constraint-switches/" + category;
+            long initial = constraintSwitchVersion(systemId, category);
+            setConstraintSwitch(path, token, initial, false)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data." + category).value(false));
+            setConstraintSwitch(path, token, initial, true)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+            setConstraintSwitch(path, token, constraintSwitchVersion(systemId, category), true)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data." + category).value(true));
+        }
+    }
+
+    private long constraintSwitchVersion(long systemId, String category) {
+        return jdbcTemplate.queryForObject(
+                "SELECT version FROM sys_system_constraint_switch WHERE system_id = ? AND category = ?",
+                Long.class, systemId, category);
+    }
+
+    private ResultActions setConstraintSwitch(String path, String token, long version, boolean enabled) throws Exception {
+        return mockMvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("enabled", enabled, "version", version))));
+    }
+
+    @Test
+    @Order(17)
+    @DisplayName("ID-01：登记系统生成默认开关和 LOGIN，拒绝重复编码与旧版本")
+    void id01SystemRegistryLifecycle() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String code = "qa-registry-lifecycle";
+        String systems = "/api/v1/systems";
+        Map<String, String> registration = Map.of("code", code, "name", "测试业务系统");
+        JsonNode created = adminData(writeAdmin(post(systems), token, registration).andExpect(status().isCreated()));
+        assertThat(created.path("switches").size()).isEqualTo(6);
+        assertThat(created.path("switches")).allSatisfy(value -> assertThat(value.asBoolean()).isTrue());
+        mockMvc.perform(get(systems + "/" + code + "/resource-catalog")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.uiNodes[0].code").value("LOGIN"));
+        writeAdmin(post(systems), token, registration).andExpect(status().isConflict());
+
+        String path = systems + "/" + created.path("id").asLong();
+        long initialVersion = created.path("version").asLong();
+        JsonNode renamed = adminData(writeAdmin(put(path), token, Map.of("name", "已更名", "version", initialVersion))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("已更名")));
+        writeAdmin(put(path), token, Map.of("name", "旧页面提交", "version", initialVersion))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+        JsonNode disabled = adminData(writeAdmin(put(path + "/status"), token,
+                        Map.of("status", "DISABLED", "version", renamed.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DISABLED")));
+        writeAdmin(put(path + "/status"), token, Map.of("status", "ENABLED", "version", disabled.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ENABLED"))
+                .andExpect(jsonPath("$.data.name").value("已更名"));
+    }
+
+    @Test
+    @Order(18)
+    @DisplayName("RES-01/02：校验 UI 层级、受控接口绑定和版本，并验证资源删除后的目录")
+    void res01And02ResourceLifecycleProtectsHierarchyAndMapping() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String systemPath = "/api/v1/systems/qa-resource-lifecycle";
+        writeAdmin(post("/api/v1/systems"), token, Map.of("code", "qa-resource-lifecycle", "name", "资源测试"))
+                .andExpect(status().isCreated());
+        JsonNode catalog = adminData(mockMvc.perform(get(systemPath + "/resource-catalog")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isOk()));
+        long rootId = catalog.path("uiNodes").get(0).path("id").asLong();
+        assertThat(rootId).isPositive();
+
+        Map<String, Object> menu = Map.of("parentId", rootId, "code", "QA_VIEW", "type", "MENU", "labelZh", "查询");
+        JsonNode createdMenu = adminData(writeAdmin(post(systemPath + "/ui-resources"), token, menu)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.code").value("QA_VIEW")));
+        long menuId = createdMenu.path("id").asLong();
+        String uiPath = "/api/v1/ui-resources/" + menuId;
+        writeAdmin(post(systemPath + "/ui-resources"), token, menu).andExpect(status().isConflict());
+        writeAdmin(put(uiPath), token, Map.of("parentId", menuId, "type", "MENU", "labelZh", "查询",
+                        "version", createdMenu.path("version").asLong()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_ARGUMENT"));
+
+        String apis = systemPath + "/api-operations";
+        writeAdmin(post(apis), token, Map.of("operationId", "qaView", "method", "GET", "pathTemplate", "/qa/view",
+                        "accessPolicy", "PROTECTED"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_ARGUMENT"));
+        JsonNode createdApi = adminData(writeAdmin(post(apis), token, Map.of("operationId", "qaView", "method", " get ",
+                        "pathTemplate", "/qa//view/", "accessPolicy", "PROTECTED", "boundUiResourceIds", List.of(menuId)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.pathTemplate").value("/qa/view")));
+        long apiId = createdApi.path("id").asLong();
+        String apiPath = "/api/v1/api-operations/" + apiId;
+        writeAdmin(post(apis), token, Map.of("operationId", "otherView", "method", "GET", "pathTemplate", "/qa/view",
+                        "accessPolicy", "PUBLIC"))
+                .andExpect(status().isConflict());
+        writeAdmin(put(uiPath + "/api-mappings"), token, Map.of("apiOperationIds", List.of()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("CONFLICT"));
+        mockMvc.perform(delete(apiPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict());
+        JsonNode disabledApi = adminData(writeAdmin(put(apiPath + "/status"), token,
+                        Map.of("status", "DISABLED", "version", createdApi.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.enabled").value(false)));
+        JsonNode enabledApi = adminData(writeAdmin(put(apiPath + "/status"), token,
+                        Map.of("status", "ENABLED", "version", disabledApi.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.enabled").value(true)));
+        writeAdmin(put(apiPath + "/status"), token, Map.of("status", "DISABLED", "version", enabledApi.path("version").asLong()))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete(apiPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isNoContent());
+
+        mockMvc.perform(delete(uiPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isConflict());
+        writeAdmin(put(uiPath + "/status"), token, Map.of("status", "DISABLED", "version", createdMenu.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DISABLED"));
+        mockMvc.perform(delete(uiPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isNoContent());
+        JsonNode finalCatalog = adminData(mockMvc.perform(get(systemPath + "/resource-catalog")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isOk()));
+        assertThat(finalCatalog.path("apiOperations")).isEmpty();
+        assertThat(finalCatalog.path("uiNodes")).singleElement()
+                .satisfies(node -> assertThat(node.path("code").asText()).isEqualTo("LOGIN"));
+    }
+
+    @Test
+    @Order(19)
+    @DisplayName("ORG-01/02/03：部门树拒绝非法启停与删除顺序，允许删除已停用的空叶")
+    void org01To03DepartmentTreeLifecycle() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String depts = "/api/v1/departments";
+        long root = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE parent_id IS NULL", Long.class);
+        writeAdmin(put(depts + "/" + root + "/status"), token, Map.of("status", "DISABLED", "version", 0))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete(depts + "/" + root).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict());
+
+        Map<String, Object> parentBody = Map.of("parentId", root, "code", "QA_PARENT", "name", "验收用父部门");
+        JsonNode parent = adminData(writeAdmin(post(depts), token, parentBody).andExpect(status().isCreated()));
+        long parentId = parent.path("id").asLong();
+        String parentPath = depts + "/" + parentId;
+        writeAdmin(post(depts), token, parentBody).andExpect(status().isConflict());
+        JsonNode renamed = adminData(writeAdmin(put(parentPath), token, Map.of("name", "父部门改名",
+                        "version", parent.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("父部门改名")));
+        writeAdmin(put(parentPath), token, Map.of("name", "旧版改名", "version", parent.path("version").asLong()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+
+        JsonNode child = adminData(writeAdmin(post(depts), token,
+                        Map.of("parentId", parentId, "code", "QA_CHILD", "name", "验收用子部门"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.parentId").value(parentId)));
+        String childPath = depts + "/" + child.path("id").asLong();
+        writeAdmin(put(parentPath + "/status"), token, Map.of("status", "DISABLED", "version", renamed.path("version").asLong()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete(childPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict());
+        JsonNode childDisabled = adminData(writeAdmin(put(childPath + "/status"), token,
+                        Map.of("status", "DISABLED", "version", child.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DISABLED")));
+        JsonNode parentDisabled = adminData(writeAdmin(put(parentPath + "/status"), token,
+                        Map.of("status", "DISABLED", "version", renamed.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DISABLED")));
+        writeAdmin(put(childPath + "/status"), token, Map.of("status", "ENABLED", "version", childDisabled.path("version").asLong()))
+                .andExpect(status().isConflict());
+        writeAdmin(post(depts), token, Map.of("parentId", parentId, "code", "BLOCKED", "name", "停用部门的子节点"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete(parentPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isConflict());
+
+        JsonNode parentEnabled = adminData(writeAdmin(put(parentPath + "/status"), token,
+                        Map.of("status", "ENABLED", "version", parentDisabled.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ENABLED")));
+        mockMvc.perform(delete(childPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+        writeAdmin(put(parentPath + "/status"), token, Map.of("status", "DISABLED", "version", parentEnabled.path("version").asLong()))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete(parentPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+        JsonNode tree = adminData(mockMvc.perform(get(depts + "/tree").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()));
+        assertThat(tree).noneSatisfy(node -> assertThat(node.path("code").asText()).isIn("QA_PARENT", "QA_CHILD"));
+    }
+
+    @Test
+    @Order(20)
+    @DisplayName("ID-04：普通账号新建、脱敏、并发档案编辑、状态和逻辑删除")
+    void id04OrdinaryAccountLifecycle() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String users = "/api/v1/users";
+        long root = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE parent_id IS NULL", Long.class);
+        Map<String, Object> body = Map.of("username", "qa-account-lifecycle", "initialPassword", "QaFixture@2026!",
+                "name", "验收用员工", "phone", "13900010001", "departmentId", root, "mustChangePassword", false);
+        JsonNode created = adminData(writeAdmin(post(users), token, body)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("ACTIVE")));
+        assertThat(created.path("maskedPhone").asText()).contains("*").isNotEqualTo(body.get("phone"));
+        writeAdmin(post(users), token, body).andExpect(status().isConflict());
+
+        String userPath = users + "/" + created.path("id").asLong();
+        long initialVersion = created.path("version").asLong();
+        JsonNode renamed = adminData(writeAdmin(put(userPath), token, Map.of("name", "已更名员工",
+                        "phone", created.path("maskedPhone").asText(), "version", initialVersion))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("已更名员工")));
+        assertThat(renamed.path("maskedPhone").asText()).isEqualTo(created.path("maskedPhone").asText());
+        writeAdmin(put(userPath), token, Map.of("name", "旧版提交", "version", initialVersion))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+        JsonNode disabled = adminData(writeAdmin(put(userPath + "/status"), token,
+                        Map.of("status", "DISABLED", "version", renamed.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DISABLED")));
+        writeAdmin(put(userPath + "/status"), token, Map.of("status", "ACTIVE", "version", disabled.path("version").asLong()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ACTIVE"));
+        mockMvc.perform(get(users).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .param("keyword", "qa-account-lifecycle").param("departmentId", String.valueOf(root))
+                        .param("includeSubtree", "false").param("status", "ACTIVE").param("page", "1").param("pageSize", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].name").value("已更名员工"));
+        mockMvc.perform(delete(userPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isNoContent());
+        mockMvc.perform(get(users).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).param("keyword", "qa-account-lifecycle"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+    }
+
+    private ResultActions writeAdmin(MockHttpServletRequestBuilder request, String token, Map<String, ?> body)
+            throws Exception {
+        return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body)));
+    }
+
+    private JsonNode adminData(ResultActions response) throws Exception {
+        return objectMapper.readTree(response.andReturn().getResponse().getContentAsString()).path("data");
+    }
+
+    private long createTestRole(String token, String code) throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/v1/roles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("code", code, "name", code))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long roleId = objectMapper.readTree(created.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+        assertThat(roleId).isPositive();
+        return roleId;
     }
 
     protected String loginForToken(
