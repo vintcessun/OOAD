@@ -35,21 +35,21 @@
 |注册唯一编码新系统并自动初始化 `LOGIN` 根节点与 6 类开启开关；关闭某类开关跳过该类校验；存量数据合规时重新开启静态开关（`200`）
 |重复系统编码（`409`）；停用核心系统 `rbac-center`（`409`）；存量数据违背已启用静态规则时重开静态开关（`409 CONSTRAINT_VIOLATION`）
 |6 类开关逐一独立启停边界；静态开关从 `false -> true` 时存在 1 条违规存量数据 vs 0 条违规存量数据
-|`AbstractThreeParadigmEquivalenceContractTest#id01SystemRegistryLifecycle` 验证默认 LOGIN 与开关、重复编码、更新版本和系统启停。`constraintCategorySwitchesRejectStaleVersions` 验证两种约束维度开关的版本保护。
+|`AbstractThreeParadigmEquivalenceContractTest#id01SystemRegistryLifecycle` 验证默认 LOGIN 与开关、重复编码、更新版本和系统启停。`constraintCategorySwitchesRejectStaleVersions` 验证两种约束维度开关的版本保护。`governance-views.spec.ts` 验证登记失败时保留表单、编辑时锁定编码及启停版本传递。
 
 |`ID-02`
 |多系统统一口令认证与失败锁定
 |活动账号 + 正确口令 + 启用目标系统（支持 `systems: ["course-project-management"]` 或 `systemCode`）签发不含权限列表的最小化令牌（`200`）；第 1～4 次失败后第 5 次输入正确口令清零失败计数
 |密码错误（`401`）；账号停用或已删除（`403`/`401`）；目标系统不存在或已停用（`403`/`404`）；账号处于锁定期内即使输对密码仍拒绝（`423`/`403`）；用户行完整性被篡改（`503`）
 |密码 UTF-8 长度 `8` 字符下界、`72` 字节上界通过 vs `73` 字节（如 25 个汉字 = 75 字节）拒绝（`400`）；连续失败 `4` 次未锁 vs 第 `5` 次触发 `15` 分钟锁定
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_loginLockout_72ByteGuard_dsdSessionRecovery_directory_and_audit`
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_loginLockout_72ByteGuard_dsdSessionRecovery_directory_and_audit`。`StructuredIdentitySessionServiceTest` 覆盖必填目标系统、唯一目标、账号状态与口令长度边界。`identity-views.spec.ts` 核对登录锁定提示和失败后的密码清空。
 
 |`ID-03`
 |当前身份解析、本人改密与登出
 |`GET /auth/me` 返回目标系统有效角色与 `UI + API` 权限并集；本人校验旧密码后修改新密码，撤销该用户全部在途会话；`POST /auth/logout` 仅撤销当前单会话
 |旧密码错误（`401`/`400`）；新密码违背长度或 72 字节上限（`400`）；已登出或改密前的旧令牌再次访问受保护接口（`401`）
 |同一用户同时登录 `rbac-center` 与 `course-project-management`：单系统登出不影响另一系统会话 (`1` 撤 `1` 留)；本人改密使 `2` 个会话全部失效
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/auth-router-guard.spec.ts`
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/auth-router-guard.spec.ts`。`identity-views.spec.ts` 验证个人改密失败保留当前会话，成功后清理登录状态并跳转登录。
 
 |`ID-04`
 |用户生命周期与个人信息保护
@@ -106,7 +106,7 @@
 |在操作者会话上界内更新部门角色准入集，或原子联动回收被移出准入角色在该部门的存量直接指派
 |授出超出操作者当前会话权限上界的角色准入（`403`）；缩减准入导致存量用户违背 `STATIC_CO` 或失去最后一位有效超管（`409`）
 |准入集为空集 `[]`（该部门禁止新增任何直接角色指派） vs 全量角色集
-|`OperatorPrivilegeCeilingPolicy` 与部门准入测试
+|`OperatorPrivilegeCeilingPolicy` 与部门准入测试。`governance-views.spec.ts` 核验移除角色时的成员回收预览、跨部门只读及请求失败时保留预览。
 |===
 
 === 2.3 全局角色、跨系统授权与角色继承（`ROLE-01` ～ `ROLE-05`）
@@ -134,7 +134,7 @@
 |添加合法全局有向继承边 `senior -> junior`（跨全部启用系统同步扩展闭包并支持菱形多路径合并）；移除既有继承边
 |添加自环 `A -> A`（`409 ROLE_CYCLE`）；添加形成有向环 `A -> B -> C -> A` 的边（`409 ROLE_CYCLE`）；重复添加已存在边（`409 ROLE_EDGE_EXISTS`）；删除不存在边（`404 ROLE_EDGE_NOT_FOUND`）；加边后引发跨系统 `SSD` / `UI_MUTEX` / 权限上界超限（`403`/`409`）
 |双线程同时并发提交 `A -> B` 与 `B -> A`：严格 `1` 笔 `201 Created`、`1` 笔 `409 ROLE_CYCLE`（零成环）；菱形继承 `A -> B -> D` 与 `A -> C -> D` 停用 `B` 后 `D` 仍经 `C` 生效
-|`ConcurrencyWriteSkewTest` 验证并发验环。`AbstractThreeParadigmEquivalenceContractTest#role03InheritanceEdgeLifecycle` 验证加边、重复加边、删除、重复删除及回读。
+|`ConcurrencyWriteSkewTest` 验证并发验环。`AbstractThreeParadigmEquivalenceContractTest#role03InheritanceEdgeLifecycle` 验证加边、重复加边、删除、重复删除及回读。`role-hierarchy-view.spec.ts` 验证双路径显示、画布布局失败重试和新增继承边失败反馈。
 
 |`ROLE-04`
 |停用态无引用全局角色物理删除
@@ -176,7 +176,7 @@
 |`GET /auth/session/active-roles` 查看可激活直接角色与动态约束；当新启用 `DSD` 致在途会话进入冲突态时，普通接口返 `403 SESSION_ROLE_CONFLICT`，用户通过 `PUT /auth/session/active-roles` 勾选无冲突子集在线恢复且无需重签发 JWT
 |请求激活未被直接指派的角色或仅靠继承获得的下级子角色（`400`/`403`）；提交违背 `DSD`、`DYNAMIC_CO` 或 `SESSION_ROLE_COUNT` 的角色子集（`409 CONSTRAINT_VIOLATION`）；会话 `version` 过期（`409`）
 |激活直接角色子集为空集 `[]`（允许保存，此时仅放行自助接口，其余受控接口返 `403`） vs 单角色 `[COURSE_AUDITOR]` 在线解除双岗 `DSD` 冲突
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/auth-router-guard.spec.ts`
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/auth-router-guard.spec.ts`。`StructuredIdentitySessionServiceTest` 验证先检查会话状态、版本与系统状态，再读取和变更角色。`FullPowerReactiveWebFluxR2dbcContractTest` 核对有效动态规则及所关联角色的会话提示。
 |===
 
 === 2.5 资源映射、鉴权模拟、外部课程中心集成、审计日志与前端交互（`RES-01` ～ `UI-04`）
@@ -190,14 +190,14 @@
 |维护以 `LOGIN` 为根的 `DIRECTORY`、`MENU`、`BUTTON` 树；停用祖先目录或菜单时自动级联截断整棵子树有效授权
 |在 `BUTTON` 下挂载子节点（`400`）；删除或停用根 `LOGIN` 或 `protected_core` 核心节点（`409`）；删除仍含子节点或约束引用的节点（`409`）
 |三级树 `LOGIN -> 目录 D -> 菜单 M -> 按钮 B`：角色同时被授 `M` 与 `B`，仅停用 `D` 时 `M` 与 `B` 及其关联 API 同时失权
-|`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 覆盖目录回读、禁止自环和启用态删除。`SystemManifestValidationTest` 补充资源类型和父子关系校验。
+|`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 覆盖目录回读、禁止自环和启用态删除。`SystemManifestValidationTest` 补充资源类型和父子关系校验。`governance-views.spec.ts` 核对界面节点登记后重新加载目录。
 
 |`RES-02`
 |受控接口登记、多对多映射与清单同步
 |登记 `PUBLIC`/`AUTHENTICATED`/`PROTECTED`/`INTERNAL` 接口；普通获权管理员维护同系统 `UI ↔ API` 多对多映射；单系统清单原子同步
 |将 `PROTECTED` 接口映射到 `DIRECTORY` 或跨系统节点（`400`）；清空 `protected_core` 核心管理接口的全部映射（`409`）；清单存在任一条非法引用时整批原子回滚
 |`1` 个接口关联 `N` 个按钮（任一按钮生效即获权） vs `0` 个映射（默认拒绝一切普通会话）
-|`SystemManifestValidationTest` 覆盖预演差异、错误清单拒绝、父子写入顺序与直接登记校验。`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 验证受保护接口绑定、标准化路径、阻止清空最后绑定，以及启停与删除回读。
+|`SystemManifestValidationTest` 覆盖预演差异、错误清单拒绝、父子写入顺序与直接登记校验。`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 验证受保护接口绑定、标准化路径、阻止清空最后绑定，以及启停与删除回读。`governance-views.spec.ts` 核对缺少绑定时阻止提交及保存失败后保留草稿。
 
 |`AUTHZ-01`
 |无副作用鉴权决策模拟与五步路径解释
@@ -218,35 +218,35 @@
 |拥有 `UL` 权限的外部令牌查询 `/auth/departments`（懒加载根/子部门与关键字过滤）、`/auth/departments/{id}/users`（解密姓名/学工号检索）、`/auth/users/{subject}`；内网服务凭 `X-Audit-Service-Key` 调用 `/identity/users/{userId}`
 |缺少 `UL` 权限访问外部目录（`403`）；查询停用部门或已停用/已删除用户（不出现在列表中或单查 `404`）；缺失或伪造 `X-Audit-Service-Key` 调用内网接口（`401`/`403`）
 |`parentId` 为空且无 `keyword` 时仅返回根部门 `1` 条且精确标记 `hasChildren = true`；分页 `page = 1, pageSize = 1..100` 边界（`page < 1` 或 `pageSize > 100` 返 `400`）
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`FullPowerReactiveWebFluxR2dbcContractTest`
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`FullPowerReactiveWebFluxR2dbcContractTest`。新增 FullPower 响应式目录用例覆盖关键字字段、末页之后的总数、未知条目及不可读缓存回源重建。
 
 |`EXT-03`
 |外部业务系统幂等集中审计写入与范围查询
 |`POST /auth/audit-logs` 首次 `requestId` 写入返 `201 Created` 并自动提取 `termId`/`courseId`/`classId`；相同 `requestId` 且同载荷幂等重放返 `200 OK`；拥有 `AV` 权限调用 `GET /auth/audit-logs` 按课程上下文精确过滤
 |相同 `requestId` 但篡改审计载荷重复提交（`409 CONFLICT`）；缺少 `requestId` 或 `type`（`400`）；无 `AV` 权限查询外部审计列表（`403`）
 |同一 `requestId` 连续提交 `2` 次：数据库 `sys_audit_log` 严格只增长 `1` 行，第 `1` 次 `201`、第 `2` 次 `200` 且返回相同审计 `id`
-|`AbstractThreeParadigmEquivalenceContractTest#courseProjectMgt_externalAuditIdempotency_contextFilter_and_internalServiceEndpoints`
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_courseCenterIntegration_idempotentExternalAudit_trustedServiceEndpoints_andAdminAuditQuery`。`TransactionalAuditPersistenceSupportTest` 核对请求标识的 64／65 字符边界、学期课程班级标识补齐和重放时只投影一次。
 
 |`AUD-01`
 |中心本地管理操作同事务审计与查询
 |所有管理写操作同事务原子写入 `sys_audit_log` 并在提交后投影至 MongoDB `rbac_audit_log_views`；管理端 `/api/v1/audit-logs` 返回统一信封分页结果
 |业务写事务抛异常回滚时，本地 `SUCCESS` 审计一并原子回滚（绝不产生幽灵成功审计）；无权限查询管理审计（`403`）
 |操作者后续被逻辑删除后回查历史审计：`actor.name` 快照仍正常解密展示且 `actor.deleted = true`
-|`AbstractThreeParadigmEquivalenceContractTest`、`TransactionalAuditPersistenceSupport`
+|`AbstractThreeParadigmEquivalenceContractTest`、`TransactionalAuditPersistenceSupportTest`。后者核对事务提交后投影、回滚不投影、时间与分页边界、筛选交集及同一时间的稳定排序。`governance-views.spec.ts` 覆盖审计筛选、翻页和快照详情。
 
 |`LOG-01`
 |全链路结构化运行日志与安全告警日志中心
 |所有请求按 `traceId` 串联写入 MongoDB `rbac_operation_logs`，登录锁定与三表篡改告警写入 `rbac_security_logs`；管理端 `/api/v1/system-logs` 按类型、`traceId`、结果分页检索
 |请求载荷含 `password`、`oldPassword`、`newPassword`、`accessToken` 等敏感字段时，MongoDB 落盘文档严禁出现明文（自动替换为 `[REDACTED]`）
 |业务写事务因 `409` 回滚或因 `503` 验签失败中断时，外层运行日志与安全日志依然 100% 落入 MongoDB（`0` 丢失）
-|`AbstractThreeParadigmEquivalenceContractTest`、`FullPowerReactiveWebFluxR2dbcContractTest`
+|`AbstractThreeParadigmEquivalenceContractTest`、`FullPowerReactiveWebFluxR2dbcContractTest`。`system-logs-view.spec.ts` 核对按 TraceId 联动检索、切换日志类别、失败后重试和连续请求目录的界面行为。
 
 |`UI-01`
 |管理台登录、首次改密拦截与权限驱动导航
 |正常登录进入工作台展示会话身份与 `TraceId`；无权菜单隐藏且路由深链拦截
 |`mustChangePassword = true` 时除改密与登出外锁定其余管理导航
 |UTF-8 72 字节实时计数器在 `72` 字节与 `73` 字节输入切换时的前端即时拦截状态
-|`rbac-web/tests/rbac3-chains.spec.ts`
+|`rbac-web/tests/auth-router-guard.spec.ts`、`rbac-web/tests/identity-views.spec.ts`。组件层覆盖登录锁定、过期提示、首次改密的 UTF-8 边界、以及成功改密后保留回跳地址。
 
 |`UI-02`
 |界面树—接口映射与六类约束可视化配置台
@@ -267,7 +267,7 @@
 |只读管理员进入页面时写按钮保持可见且 `disabled`，悬停显示“缺少『…』操作权限”；收到 `403 SESSION_ROLE_CONFLICT` 自动弹出角色重选模态框在线恢复
 |冲突弹窗中未勾选合法直接角色组合提交时展示中文约束违规提示
 |从收到 `403 SESSION_ROLE_CONFLICT` 弹窗到勾选单角色提交恢复后原页面无重登无缝刷新
-|`rbac-web/tests/api-client-and-session-recovery.spec.ts` 验证提交仍冲突的角色后，保留弹窗和勾选并展示拒绝原因。
+|`rbac-web/tests/api-client-and-session-recovery.spec.ts` 验证提交仍冲突的角色后，保留弹窗和勾选并展示拒绝原因。`identity-views.spec.ts` 验证控制台收到恢复事件后刷新菜单，原页面失权时切换到可访问首页。
 |===
 
 === 2.6 非功能与架构质量需求（`NFR-01` ～ `NFR-06`）

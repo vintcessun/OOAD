@@ -732,6 +732,181 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
     }
 
     @Test
+    @Order(12)
+    void reactiveDepartmentSearchMatchesDepartmentCodesAndNames() {
+        for (String keyword : List.of(" xmU ", "厦门")) {
+            webTestClient.get().uri(b -> b.path("/auth/departments").queryParam("keyword", keyword).build())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                    .exchange().expectStatus().isOk().expectBody()
+                    .jsonPath("$.items[0].code").isEqualTo("XMU")
+                    .jsonPath("$.total").isEqualTo(1);
+        }
+        webTestClient.get().uri(b -> b.path("/auth/departments")
+                        .queryParam("parentId", seededRootDeptId).queryParam("pageSize", 1).build())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.total").isEqualTo(0)
+                .jsonPath("$.items").isEmpty();
+    }
+
+    @Test
+    @Order(13)
+    void reactiveDepartmentMembersMatchSubjectNumberAndNameAndRetainTotalBeyondLastPage() {
+        String members = "/auth/departments/" + seededRootDeptId + "/users";
+        for (String keyword : List.of("teacher-2", " r2027 ", "陈流式")) {
+            webTestClient.get().uri(b -> b.path(members).queryParam("keyword", keyword).build())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                    .exchange().expectStatus().isOk().expectBody()
+                    .jsonPath("$.total").isEqualTo(1)
+                    .jsonPath("$.items[0].userId").isEqualTo("sso-reactive-teacher-2");
+        }
+        webTestClient.get().uri(members + "?keyword=R202&page=3&pageSize=1")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.total").isEqualTo(2)
+                .jsonPath("$.items").isEmpty();
+        webTestClient.get().uri(members + "?keyword=nonexistent")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.total").isEqualTo(0);
+    }
+
+    @Test
+    @Order(14)
+    void reactiveDirectoryReturnsNotFoundForAnUnknownDepartmentOrSubject() {
+        webTestClient.get().uri("/auth/departments/999999/users")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange().expectStatus().isNotFound().expectBody()
+                .jsonPath("$.code").isEqualTo("DEPARTMENT_NOT_FOUND");
+        webTestClient.get().uri("/auth/users/qa-unknown-subject")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange().expectStatus().isNotFound().expectBody()
+                .jsonPath("$.code").isEqualTo("USER_NOT_FOUND");
+    }
+
+    @Test
+    @Order(15)
+    void reactiveDirectoryRebuildsAnUnreadableLocalCacheEntry() {
+        String key = "rbac:reactive:dept-page:root:XMU:1:9";
+        var values = reactiveRedisTemplate.opsForValue();
+        var ttl = Duration.ofSeconds(30);
+        try {
+            for (String staleEntry : List.of("null", "obsolete-cache-format")) {
+                assertThat(values.set(key, staleEntry, ttl).block(Duration.ofSeconds(3))).isTrue();
+                webTestClient.get().uri("/auth/departments?keyword=XMU&page=1&pageSize=9")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                        .exchange().expectStatus().isOk().expectBody()
+                        .jsonPath("$.items[0].code").isEqualTo("XMU")
+                        .jsonPath("$.total").isEqualTo(1);
+                assertThat(values.get(key).block(Duration.ofSeconds(3))).contains("\"code\":\"XMU\"");
+            }
+        } finally {
+            reactiveRedisTemplate.delete(key).block(Duration.ofSeconds(3));
+        }
+    }
+
+    @Test
+    @Order(16)
+    void reactiveSessionDisplayProjectsEnabledDynamicRulesAndTheirRoleReferences() throws Exception {
+        try (Connection conn = DriverManager.getConnection(SHARED_H2_JDBC_URL, "sa", "");
+                var sql = conn.createStatement()) {
+            long systemId = fixtureId(conn, "SELECT id FROM sys_system WHERE code = 'course-project-management'");
+            long dean = fixtureId(conn, "SELECT id FROM sys_role WHERE code = 'COLLEGE_DEAN'");
+            long auditor = fixtureId(conn, "SELECT id FROM sys_role WHERE code = 'COURSE_AUDITOR'");
+            long teacher = fixtureId(conn, "SELECT id FROM sys_role WHERE code = 'teacher'");
+            long login = fixtureId(conn, "SELECT id FROM sys_ui_resource WHERE code = 'LOGIN' AND system_id = " + systemId);
+            long courses = fixtureId(conn, "SELECT id FROM sys_ui_resource WHERE code = 'MCO' AND system_id = " + systemId);
+            long approve = fixtureId(conn, "SELECT id FROM sys_ui_resource WHERE code = 'MCOR' AND system_id = " + systemId);
+            String switchRow = " WHERE system_id = " + systemId + " AND category = 'ROLE_PERMISSION_CARDINALITY'";
+            try {
+                long dsd = insertRule(conn, systemId, "QA_HINT_MUTUAL", "USER_ROLE", "MUTUAL_EXCLUSION", "DSD",
+                        null, 1, "ENABLED");
+                long co = insertRule(conn, systemId, "QA_HINT_PAIR", "USER_ROLE", "CO_OCCURRENCE", "DYNAMIC_CO",
+                        null, null, "ENABLED");
+                insertRule(conn, systemId, "QA_HINT_COUNT", "USER_ROLE", "CARDINALITY", "SESSION_ROLE_COUNT",
+                        0, 3, "ENABLED");
+                insertRule(conn, systemId, "QA_HINT_DISABLED", "USER_ROLE", "CO_OCCURRENCE", "DYNAMIC_CO",
+                        null, null, "DISABLED");
+                long uiMutex = insertRule(conn, systemId, "QA_HINT_UI_MUTEX", "ROLE_PERMISSION", "MUTUAL_EXCLUSION",
+                        "UI_MUTUAL_EXCLUSION", null, 1, "ENABLED");
+                long uiPair = insertRule(conn, systemId, "QA_HINT_UI_PAIR", "ROLE_PERMISSION", "CO_OCCURRENCE",
+                        "UI_CO_OCCURRENCE", null, null, "ENABLED");
+                long uiCount = insertRule(conn, systemId, "QA_HINT_UI_COUNT", "ROLE_PERMISSION", "CARDINALITY",
+                        "PERMISSION_ROLE_COUNT", 1, 3, "ENABLED");
+                long holderCount = insertRule(conn, systemId, "QA_HINT_HOLDER_COUNT", "USER_ROLE", "CARDINALITY",
+                        "ROLE_HOLDER_COUNT", 0, 3, "ENABLED");
+                sql.executeUpdate("UPDATE sys_system_constraint_switch SET enabled = FALSE" + switchRow);
+                sql.executeUpdate("INSERT INTO sys_constraint_role_member(constraint_id, role_id, member_role) VALUES "
+                        + "(" + dsd + "," + dean + ",'MEMBER'),(" + dsd + "," + auditor + ",'MEMBER'),"
+                        + "(" + co + "," + dean + ",'ANTECEDENT'),(" + co + "," + auditor + ",'CONSEQUENT'),"
+                        + "(" + holderCount + "," + teacher + ",'TARGET')");
+                sql.executeUpdate("INSERT INTO sys_constraint_ui_member(constraint_id, system_id, ui_resource_id, member_role) VALUES "
+                        + "(" + uiMutex + "," + systemId + "," + login + ",'MEMBER'),"
+                        + "(" + uiMutex + "," + systemId + "," + courses + ",'MEMBER'),"
+                        + "(" + uiPair + "," + systemId + "," + courses + ",'ANTECEDENT'),"
+                        + "(" + uiPair + "," + systemId + "," + approve + ",'CONSEQUENT'),"
+                        + "(" + uiCount + "," + systemId + "," + login + ",'TARGET')");
+                var snapshot = reactiveReadPortSpy.buildSessionActiveRolesSnapshotReactive(roleDisplaySession(List.of(dean)))
+                        .block(Duration.ofSeconds(5));
+                assertThat(snapshot).isNotNull();
+                assertThat(snapshot.activatableRoles()).singleElement().satisfies(role -> assertThat(role.code()).isEqualTo("COLLEGE_DEAN"));
+                assertThat(snapshot.dynamicConstraints()).satisfiesExactly(
+                        hint -> {
+                            assertThat(hint.code()).isEqualTo("QA_HINT_MUTUAL");
+                            assertThat(hint.maxCount()).isEqualTo(1);
+                            assertThat(hint.relatedRoleIds()).containsExactlyInAnyOrder(dean, auditor);
+                        },
+                        hint -> {
+                            assertThat(hint.code()).isEqualTo("QA_HINT_PAIR");
+                            assertThat(hint.relatedRoleIds()).containsExactly(dean, auditor);
+                        },
+                        hint -> {
+                            assertThat(hint.code()).isEqualTo("QA_HINT_COUNT");
+                            assertThat(hint.minCount()).isZero();
+                            assertThat(hint.maxCount()).isEqualTo(3);
+                        });
+            } finally {
+                sql.executeUpdate("UPDATE sys_system_constraint_switch SET enabled = TRUE" + switchRow);
+                String ruleFilter = " WHERE system_id = " + systemId + " AND code LIKE 'QA_HINT_%'";
+                String ruleIds = "(SELECT id FROM sys_constraint_rule" + ruleFilter + ")";
+                sql.executeUpdate("DELETE FROM sys_constraint_ui_member WHERE constraint_id IN " + ruleIds);
+                sql.executeUpdate("DELETE FROM sys_constraint_role_member WHERE constraint_id IN " + ruleIds);
+                sql.executeUpdate("DELETE FROM sys_constraint_rule" + ruleFilter);
+            }
+        }
+    }
+
+    private static long fixtureId(Connection conn, String select) throws Exception {
+        try (var stmt = conn.createStatement(); ResultSet rows = stmt.executeQuery(select)) {
+            assertThat(rows.next()).isTrue();
+            return rows.getLong(1);
+        }
+    }
+
+    private static long insertRule(Connection conn, long systemId, String code, String dimension, String kind,
+            String scope, Integer minCount, Integer maxCount, String status) throws Exception {
+        try (PreparedStatement insert = conn.prepareStatement("""
+                INSERT INTO sys_constraint_rule(system_id, code, name, dimension, kind, scope, min_count, max_count, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, Statement.RETURN_GENERATED_KEYS)) {
+            insert.setLong(1, systemId);
+            insert.setString(2, code);
+            insert.setString(3, code);
+            insert.setString(4, dimension);
+            insert.setString(5, kind);
+            insert.setString(6, scope);
+            insert.setObject(7, minCount);
+            insert.setObject(8, maxCount);
+            insert.setString(9, status);
+            insert.executeUpdate();
+            try (ResultSet rows = insert.getGeneratedKeys()) {
+                assertThat(rows.next()).isTrue();
+                return rows.getLong(1);
+            }
+        }
+    }
+
+    @Test
     @Order(4)
     void reactiveR2dbcPlane_mapsDriverConnectionResetTo503AuthorizationStateUnavailable_andExtractsSqlState() {
         io.r2dbc.spi.R2dbcNonTransientResourceException driverReset =
