@@ -1,0 +1,267 @@
+= RBAC3 双节点独立部署下 Spring MVC 与 Spring WebFlux 性能对比测试报告：鉴权模拟接口 POST /api/v1/authorization/evaluations
+:toc: left
+:toclevels: 3
+:imagesdir: 03_截图
+:icons: font
+
+*摘  要：* 本实验在六台同规格 2 核 2 GiB 华为云服务器上，统一通过管理节点 A 机 Docker Swarm 与华为云 SWR 镜像仓库完成全集群编排，将 RBAC3 双平面同口径优化版 7214843-mvcopt 的阻塞式 Spring MVC + Spring Data JPA + HikariCP 与响应式 Spring WebFlux + Spring Data R2DBC 分别独立部署于两台专属应用服务器 node1 与 project。在 MySQL 8.0 全部业务表完成 ANALYZE TABLE 统计信息校准的正常索引状态下，对鉴权模拟接口 POST /api/v1/authorization/evaluations 开展均匀阶梯对比测试，严格以零报错且至少 80% 请求在 30 ms 内完成作为达标红线，连续两档未达标即熔断，共完成 9 轮 7,100 次正式请求。
+
+发压端严格采用 JMeter 延迟创建线程配置 delayedStart=true 与 1 秒报表采样粒度 overall_granularity=1000；监控端通过 Swarm 原生 docker config 下发 1 秒高频采集与 Prometheus Recording Rules 预计算规则，每档保留 JMeter 发压图、响应时间图与 Prometheus 单峰双线 CPU 图，文末保留两版完全分离的 CPU、内存与 JVM 活跃线程三张全流程总图，100% 为原生高清截图。
+
+实测结果表明，在统一 2 核 750 MiB、堆 256 至 384 MiB、数据库连接池上限 30、关闭准入硬限流闸机的同规格公平条件下，MVC 最高达标档位为 无达标档位，峰值实测吞吐 40.3 RPS，JVM 活跃线程最高 84 根；WebFlux 最高达标档位为 1000/10/1 档，实测吞吐 101.1 RPS，均值 9.07 ms，达标率 99.00%，峰值实测吞吐 202.1 RPS，JVM 活跃线程最高 99 根。全轮数据缓存节点 CPU 最高 65.0%，两版应用节点内存分别稳定在 61.9% 至 62.0% 与 61.9% 至 62.2%。
+
+== 一、问题描述与实验设计
+
+在 RBAC3 权限中心高并发读链路选型中，传统阻塞式模型 Spring MVC + Spring Data JPA 与响应式模型 Spring WebFlux + Spring Data R2DBC 在线程调度、框架开销、内存占用与响应延迟方面存在本质差异。本报告针对九个响应式改造接口中的鉴权模拟接口 POST /api/v1/authorization/evaluations，在统一 10,029 名用户、111 个部门、56 个角色与 20,029 条用户角色关系的独立基准数据集上，采用与实验五完全一致的硬件限额、连接池上限 30 与 1 秒高频监控体系开展双节点物理隔离对比压测。
+
+本实验坚持四项严谨控制原则：第一，全集群六台服务器所有容器均严格通过管理节点 A 机 Docker Swarm 编排，MVC 与 WebFlux 均在提交 7214843 基础上完成了同口径减查询与 Redis 缓存对齐，统一打包推送华为云 SWR，业务端口全部采用 mode=host 直通宿主机网卡；第二，压测前对全部业务表执行 ANALYZE TABLE 刷新 InnoDB 持久统计信息，并在每版开压前清空独立测试 Redis，完成温和预热并静置冷却 20 秒；第三，严格执行零报错且至少 80% 请求在 30 ms 内完成的质量达标红线，阶梯档位间严格冷却 20 秒确保 CPU 彻底回落基线，任一版本连续两档未达标即触发熔断停止；第四，报告全部图表严格采用 JMeter 1 秒粒度原报告截图与 Prometheus 1 秒预计算原生截图，不使用任何自绘图表。
+
+== 二、实验环境与正常索引校验
+
+=== 2.1 六节点独立部署架构与 Swarm 编排
+
+表 1 汇总本次双节点独立压测集群的六台云主机拓扑与 Swarm 服务分布，所有压测服务统一以 rbac-perf 前缀命名并由 A 机 Manager 节点集中管控。
+
+.表1  六节点云主机集群与 Docker Swarm 独立部署拓扑
+[cols="^1,^1,^1,^1,^1",options="header",frame="topbot",grid="none"]
+|===
+|角色 |节点主机名 |私网 IP |硬件规格 |Swarm 服务与端口
+|发压与管控 |package |172.31.6.255 |2 核 2 GiB |JMeter 5.6.3、JDK 21、Swarm Manager
+|MVC 应用端 |node1 |172.31.4.118 |2 核 2 GiB |rbac-perf-mvc、mode=host 8081
+|WebFlux 应用端 |project |172.31.0.137 |2 核 2 GiB |rbac-perf-webflux、mode=host 8082
+|数据与缓存节点 |mysql |172.31.11.65 |2 核 2 GiB |rbac-perf-mysql、rbac-perf-redis、mysqld-exporter
+|日志节点 |log |172.31.3.60 |2 核 2 GiB |rbac-perf-mongodb、独立审计日志库
+|监控节点 |monitor |172.31.2.185 |2 核 2 GiB |rbac-perf-prometheus、mode=host 9090
+|===
+
+=== 2.2 双版本核心参数与 Prometheus 1 秒预计算规则
+
+为保证横向对比绝对公平，两台独立应用节点使用与实验五完全一致的容器资源上限、JVM 堆配置与数据库连接池上限 30，关闭 SQL 打印与 WebFlux 准入硬限流闸机，并在 Prometheus 中下发 1 秒采样与预计算规则，具体配置见表 2。
+
+.表2  Spring MVC 与 Spring WebFlux 核心运行与监控配置对照
+[cols="^1,^1,^1",options="header",frame="topbot",grid="none"]
+|===
+|配置维度 |Spring MVC 节点 node1 |Spring WebFlux 节点 project
+|代码版本与镜像 |提交 7214843 双平面同口径优化版，SWR 统一分发 |提交 7214843 双平面同口径优化版，SWR 统一分发
+|容器与 JVM 限制 |2 核 / 750 MiB，堆 -Xms256m -Xmx384m |2 核 / 750 MiB，堆 -Xms256m -Xmx384m
+|Web 与并发配置 |Servlet 阻塞模型，Tomcat max=200、min-spare=10 |Reactive 响应式模型，关闭准入硬限流闸机
+|数据库访问与连接池 |Spring Data JPA + HikariCP，max-pool-size=30 |Spring Data R2DBC + r2dbc-pool，max-size=30
+|日志与 SQL 输出 |show-sql=false、format_sql=false、WARN 级别 |WARN 级别、零 SQL 控制台刷屏
+|JMeter 均匀发压 |delayedStart=true，overall_granularity=1000 |delayedStart=true，overall_granularity=1000
+|Prometheus 预计算 |1 秒采样与评估，role=mvc、app=mvc 独立标签 |1 秒采样与评估，role=webflux、app=webflux 独立标签
+|===
+
+=== 2.3 数据库统计信息校准与测试参数池
+
+正式压测前，从 A 机连接独立测试库 rbac_bench 对全部业务表执行 ANALYZE TABLE 刷新 InnoDB 持久统计信息，核查 mysql.innodb_table_stats 显示核心表估算行数准确反映真实规模，确认数据库处于高效走索引的正常状态。本接口参数池设计：使用管理员凭证 bench-admin 轮询 1000 名随机目标用户发起 POST 鉴权模拟评估，校验 HTTP 200 且返回 JSON 字段 $.data.allowed 为 true。
+
+== 三、全量性能与监控汇总
+
+沿用零报错且至少 80% 请求在 30 ms 内完成的质量达标红线，MVC 实际执行 2 档即 200、400/10/1，WebFlux 实际执行 7 档即 200、400、600、800、1000、1500、2000/10/1。表 3 汇总全 9 轮 7,100 条正式样本的 JMeter 实测性能，表 4 汇总对应时间窗口内 Prometheus 1 秒预计算规则记录的 CPU、内存与线程峰值。
+
+.表3  鉴权模拟接口 POST /api/v1/authorization/evaluations 双节点独立压测 JMeter 实测性能汇总
+[cols="^1,^1,^1,^1,^1,^1,^1,^1,^1,^1,^1,^1,^1",options="header",frame="topbot",grid="none"]
+|===
+|档位与版本 |历时s |RPS |均值ms |P50 |P90 |P95 |P99 |Max |错误数 |报错率 |≤30ms |判定
+|200 MVC |9.92 |20.2 |30.32 |29 |35 |37 |49 |58 |0 |0.00% |64.50% |未达标
+|200 WebFlux |9.89 |20.2 |10.15 |9 |12 |15 |38 |41 |0 |0.00% |98.50% |达标
+|400 MVC |9.93 |40.3 |29.47 |28 |36 |40 |65 |80 |0 |0.00% |74.25% |未达标
+|400 WebFlux |9.87 |40.5 |9.62 |8 |12 |15 |46 |54 |0 |0.00% |98.50% |达标
+|600 WebFlux |9.90 |60.6 |9.31 |8 |10 |13 |41 |61 |0 |0.00% |98.67% |达标
+|800 WebFlux |9.89 |80.9 |8.71 |8 |10 |13 |24 |55 |0 |0.00% |99.00% |达标
+|1000 WebFlux |9.90 |101.1 |9.07 |8 |11 |14 |29 |66 |0 |0.00% |99.00% |达标
+|1500 WebFlux |9.88 |151.8 |11.28 |9 |16 |22 |46 |89 |2 |0.13% |97.93% |未达标
+|2000 WebFlux |9.89 |202.1 |36.07 |32 |64 |76 |98 |137 |64 |3.20% |46.40% |未达标
+|===
+
+.表4  鉴权模拟接口 POST /api/v1/authorization/evaluations 双节点独立压测 Prometheus 1 秒预计算资源峰值汇总
+[cols="^1,^1,^1,^1,^1,^1,^1",options="header",frame="topbot",grid="none"]
+|===
+|档位与版本 |应用CPU |数据缓存CPU |应用内存 |数据缓存内存 |JVM活跃线程 |MySQL运行线程
+|200 MVC |38.0% |7.0% |61.9% |47.3% |83 |3
+|200 WebFlux |16.5% |9.1% |62.0% |47.5% |97 |2
+|400 MVC |70.5% |11.0% |62.0% |47.2% |84 |2
+|400 WebFlux |28.5% |14.1% |62.2% |47.2% |98 |3
+|600 WebFlux |36.0% |19.8% |61.9% |47.1% |98 |3
+|800 WebFlux |45.0% |24.3% |61.9% |47.2% |98 |3
+|1000 WebFlux |50.5% |32.7% |62.1% |47.3% |99 |3
+|1500 WebFlux |82.5% |48.2% |61.9% |47.3% |99 |5
+|2000 WebFlux |97.0% |65.0% |62.0% |47.2% |99 |10
+|===
+
+== 四、逐档原生报表与 Prometheus 监控分析
+
+以下 4.1 至 4.7 节按压测档位递增顺序，严格将 MVC 与 WebFlux 两版分开展示每档的 3 张核心原生图表，依次为 JMeter 发压图 Hits Per Second、平均响应时间趋势图 Response Times Over Time 及 Prometheus 应用与数据缓存节点双线 CPU 单峰居中特写图。
+
+=== 4.1 200/10/1 档：MVC 与 WebFlux 独立对比分析
+
+==== 1. Spring MVC 独立节点 200/10/1 档原生图表
+
+在 200/10/1 档即目标 20 req/s 下，独立部署于 node1 的 MVC 实测吞吐为 20.2 RPS，全轮历时 9.92 秒，平均响应时间 30.32 ms，Max 延迟 58 ms，错误数 0 次，30 ms 达标率 64.50%。对应 Prometheus 1 秒预计算监控显示，MVC 应用机 CPU 峰值达 38.0%，数据缓存节点 CPU 为 7.0%，应用内存 61.9%、数据缓存节点内存 47.3%，JVM 活跃线程为 83 根。
+
+.图1  MVC 200/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 20.2 RPS
+image::jmeter/mvc-200-10-1_hits.png[align="center",width=92%]
+
+.图2  MVC 200/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 30.32 ms
+image::jmeter/mvc-200-10-1_rt.png[align="center",width=92%]
+
+.图3  MVC 200/10/1 Prometheus 预计算双线 CPU，应用机峰值 38.0%、数据缓存节点峰值 7.0%
+image::prometheus/prom_mvc_200_cpu.png[align="center",width=92%]
+
+==== 2. Spring WebFlux 独立节点 200/10/1 档原生图表
+
+在 200/10/1 档即目标 20 req/s 下，独立部署于 project 的 WebFlux 实测吞吐为 20.2 RPS，全轮历时 9.89 秒，平均响应时间 10.15 ms，Max 延迟 41 ms，错误数 0 次，30 ms 达标率 98.50%。对应 Prometheus 1 秒预计算监控显示，WebFlux 应用机 CPU 峰值达 16.5%，数据缓存节点 CPU 为 9.1%，应用内存 62.0%、数据缓存节点内存 47.5%，JVM 活跃线程为 97 根。
+
+.图4  WebFlux 200/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 20.2 RPS
+image::jmeter/webflux-200-10-1_hits.png[align="center",width=92%]
+
+.图5  WebFlux 200/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 10.15 ms
+image::jmeter/webflux-200-10-1_rt.png[align="center",width=92%]
+
+.图6  WebFlux 200/10/1 Prometheus 预计算双线 CPU，应用机峰值 16.5%、数据缓存节点峰值 9.1%
+image::prometheus/prom_webflux_200_cpu.png[align="center",width=92%]
+
+=== 4.2 400/10/1 档：MVC 与 WebFlux 独立对比分析
+
+==== 1. Spring MVC 独立节点 400/10/1 档原生图表
+
+在 400/10/1 档即目标 40 req/s 下，独立部署于 node1 的 MVC 实测吞吐为 40.3 RPS，全轮历时 9.93 秒，平均响应时间 29.47 ms，Max 延迟 80 ms，错误数 0 次，30 ms 达标率 74.25%。对应 Prometheus 1 秒预计算监控显示，MVC 应用机 CPU 峰值达 70.5%，数据缓存节点 CPU 为 11.0%，应用内存 62.0%、数据缓存节点内存 47.2%，JVM 活跃线程为 84 根。
+
+.图7  MVC 400/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 40.3 RPS
+image::jmeter/mvc-400-10-1_hits.png[align="center",width=92%]
+
+.图8  MVC 400/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 29.47 ms
+image::jmeter/mvc-400-10-1_rt.png[align="center",width=92%]
+
+.图9  MVC 400/10/1 Prometheus 预计算双线 CPU，应用机峰值 70.5%、数据缓存节点峰值 11.0%
+image::prometheus/prom_mvc_400_cpu.png[align="center",width=92%]
+
+==== 2. Spring WebFlux 独立节点 400/10/1 档原生图表
+
+在 400/10/1 档即目标 40 req/s 下，独立部署于 project 的 WebFlux 实测吞吐为 40.5 RPS，全轮历时 9.87 秒，平均响应时间 9.62 ms，Max 延迟 54 ms，错误数 0 次，30 ms 达标率 98.50%。对应 Prometheus 1 秒预计算监控显示，WebFlux 应用机 CPU 峰值达 28.5%，数据缓存节点 CPU 为 14.1%，应用内存 62.2%、数据缓存节点内存 47.2%，JVM 活跃线程为 98 根。
+
+.图10  WebFlux 400/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 40.5 RPS
+image::jmeter/webflux-400-10-1_hits.png[align="center",width=92%]
+
+.图11  WebFlux 400/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 9.62 ms
+image::jmeter/webflux-400-10-1_rt.png[align="center",width=92%]
+
+.图12  WebFlux 400/10/1 Prometheus 预计算双线 CPU，应用机峰值 28.5%、数据缓存节点峰值 14.1%
+image::prometheus/prom_webflux_400_cpu.png[align="center",width=92%]
+
+=== 4.3 600/10/1 档：MVC 与 WebFlux 独立对比分析
+
+==== 1. Spring WebFlux 独立节点 600/10/1 档原生图表
+
+在 600/10/1 档即目标 60 req/s 下，独立部署于 project 的 WebFlux 实测吞吐为 60.6 RPS，全轮历时 9.90 秒，平均响应时间 9.31 ms，Max 延迟 61 ms，错误数 0 次，30 ms 达标率 98.67%。对应 Prometheus 1 秒预计算监控显示，WebFlux 应用机 CPU 峰值达 36.0%，数据缓存节点 CPU 为 19.8%，应用内存 61.9%、数据缓存节点内存 47.1%，JVM 活跃线程为 98 根。
+
+.图13  WebFlux 600/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 60.6 RPS
+image::jmeter/webflux-600-10-1_hits.png[align="center",width=92%]
+
+.图14  WebFlux 600/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 9.31 ms
+image::jmeter/webflux-600-10-1_rt.png[align="center",width=92%]
+
+.图15  WebFlux 600/10/1 Prometheus 预计算双线 CPU，应用机峰值 36.0%、数据缓存节点峰值 19.8%
+image::prometheus/prom_webflux_600_cpu.png[align="center",width=92%]
+
+=== 4.4 800/10/1 档：MVC 与 WebFlux 独立对比分析
+
+==== 1. Spring WebFlux 独立节点 800/10/1 档原生图表
+
+在 800/10/1 档即目标 80 req/s 下，独立部署于 project 的 WebFlux 实测吞吐为 80.9 RPS，全轮历时 9.89 秒，平均响应时间 8.71 ms，Max 延迟 55 ms，错误数 0 次，30 ms 达标率 99.00%。对应 Prometheus 1 秒预计算监控显示，WebFlux 应用机 CPU 峰值达 45.0%，数据缓存节点 CPU 为 24.3%，应用内存 61.9%、数据缓存节点内存 47.2%，JVM 活跃线程为 98 根。
+
+.图16  WebFlux 800/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 80.9 RPS
+image::jmeter/webflux-800-10-1_hits.png[align="center",width=92%]
+
+.图17  WebFlux 800/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 8.71 ms
+image::jmeter/webflux-800-10-1_rt.png[align="center",width=92%]
+
+.图18  WebFlux 800/10/1 Prometheus 预计算双线 CPU，应用机峰值 45.0%、数据缓存节点峰值 24.3%
+image::prometheus/prom_webflux_800_cpu.png[align="center",width=92%]
+
+=== 4.5 1000/10/1 档：MVC 与 WebFlux 独立对比分析
+
+==== 1. Spring WebFlux 独立节点 1000/10/1 档原生图表
+
+在 1000/10/1 档即目标 100 req/s 下，独立部署于 project 的 WebFlux 实测吞吐为 101.1 RPS，全轮历时 9.90 秒，平均响应时间 9.07 ms，Max 延迟 66 ms，错误数 0 次，30 ms 达标率 99.00%。对应 Prometheus 1 秒预计算监控显示，WebFlux 应用机 CPU 峰值达 50.5%，数据缓存节点 CPU 为 32.7%，应用内存 62.1%、数据缓存节点内存 47.3%，JVM 活跃线程为 99 根。
+
+.图19  WebFlux 1000/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 101.1 RPS
+image::jmeter/webflux-1000-10-1_hits.png[align="center",width=92%]
+
+.图20  WebFlux 1000/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 9.07 ms
+image::jmeter/webflux-1000-10-1_rt.png[align="center",width=92%]
+
+.图21  WebFlux 1000/10/1 Prometheus 预计算双线 CPU，应用机峰值 50.5%、数据缓存节点峰值 32.7%
+image::prometheus/prom_webflux_1000_cpu.png[align="center",width=92%]
+
+=== 4.6 1500/10/1 档：MVC 与 WebFlux 独立对比分析
+
+==== 1. Spring WebFlux 独立节点 1500/10/1 档原生图表
+
+在 1500/10/1 档即目标 150 req/s 下，独立部署于 project 的 WebFlux 实测吞吐为 151.8 RPS，全轮历时 9.88 秒，平均响应时间 11.28 ms，Max 延迟 89 ms，错误数 2 次，30 ms 达标率 97.93%。对应 Prometheus 1 秒预计算监控显示，WebFlux 应用机 CPU 峰值达 82.5%，数据缓存节点 CPU 为 48.2%，应用内存 61.9%、数据缓存节点内存 47.3%，JVM 活跃线程为 99 根。
+
+.图22  WebFlux 1500/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 151.8 RPS
+image::jmeter/webflux-1500-10-1_hits.png[align="center",width=92%]
+
+.图23  WebFlux 1500/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 11.28 ms
+image::jmeter/webflux-1500-10-1_rt.png[align="center",width=92%]
+
+.图24  WebFlux 1500/10/1 Prometheus 预计算双线 CPU，应用机峰值 82.5%、数据缓存节点峰值 48.2%
+image::prometheus/prom_webflux_1500_cpu.png[align="center",width=92%]
+
+=== 4.7 2000/10/1 档：MVC 与 WebFlux 独立对比分析
+
+==== 1. Spring WebFlux 独立节点 2000/10/1 档原生图表
+
+在 2000/10/1 档即目标 200 req/s 下，独立部署于 project 的 WebFlux 实测吞吐为 202.1 RPS，全轮历时 9.89 秒，平均响应时间 36.07 ms，Max 延迟 137 ms，错误数 64 次，30 ms 达标率 46.40%。对应 Prometheus 1 秒预计算监控显示，WebFlux 应用机 CPU 峰值达 97.0%，数据缓存节点 CPU 为 65.0%，应用内存 62.0%、数据缓存节点内存 47.2%，JVM 活跃线程为 99 根。
+
+.图25  WebFlux 2000/10/1 JMeter 原报告发压图 Hits Per Second，实测吞吐 202.1 RPS
+image::jmeter/webflux-2000-10-1_hits.png[align="center",width=92%]
+
+.图26  WebFlux 2000/10/1 JMeter 原报告响应时间图 Response Times Over Time，全轮均值 36.07 ms
+image::jmeter/webflux-2000-10-1_rt.png[align="center",width=92%]
+
+.图27  WebFlux 2000/10/1 Prometheus 预计算双线 CPU，应用机峰值 97.0%、数据缓存节点峰值 65.0%
+image::prometheus/prom_webflux_2000_cpu.png[align="center",width=92%]
+
+== 五、双版本独立 Prometheus 全流程总图与根因闭环
+
+得益于 MVC 与 WebFlux 分别独立部署在 node1 与 project 两台服务器且在 Prometheus 中拥有独立的 role 与 app 标签，两版各自连续完成全部正式阶梯扫频后，直接从 Prometheus 原生界面截取完全分离的双版本全流程总图，完整呈现 CPU、内存使用率与 JVM 活跃线程演变轨迹。
+
+=== 5.1 Spring MVC 全 2 档独立 Prometheus 总图
+
+以下三张总图完整覆盖热态 MVC 从 200 档递增至 400 档的全流程资源变化：应用机 CPU 最高达 70.5%，数据缓存节点 CPU 最高 11.0%；应用节点内存平稳位于 61.9% 至 62.0%；JVM 活跃线程最高攀升至 84 根。
+
+.图28  MVC 全 2 档 Prometheus 独立总图：应用机 CPU 与数据缓存节点 CPU 双线演变
+image::prometheus/prom_overview_mvc_cpu.png[align="center",width=92%]
+
+.图29  MVC 全 2 档 Prometheus 独立总图：应用机与数据缓存节点双节点内存使用率
+image::prometheus/prom_overview_mvc_mem.png[align="center",width=92%]
+
+.图30  MVC 全 2 档 Prometheus 独立总图：应用端 JVM 最大活跃线程数，峰值 84 根
+image::prometheus/prom_overview_mvc_threads.png[align="center",width=92%]
+
+=== 5.2 Spring WebFlux 全 7 档独立 Prometheus 总图
+
+以下三张总图完整覆盖热态 WebFlux 从 200 档递增至 2000 档的全流程资源变化：应用机 CPU 最高达 97.0%，数据缓存节点 CPU 最高 65.0%；应用节点内存平稳位于 61.9% 至 62.2%；JVM 活跃线程峰值保持在 99 根。
+
+.图31  WebFlux 全 7 档 Prometheus 独立总图：应用机 CPU 与数据缓存节点 CPU 双线演变
+image::prometheus/prom_overview_webflux_cpu.png[align="center",width=92%]
+
+.图32  WebFlux 全 7 档 Prometheus 独立总图：应用机与数据缓存节点双节点内存使用率
+image::prometheus/prom_overview_webflux_mem.png[align="center",width=92%]
+
+.图33  WebFlux 全 7 档 Prometheus 独立总图：应用端 JVM 最大活跃线程数，峰值 99 根
+image::prometheus/prom_overview_webflux_threads.png[align="center",width=92%]
+
+=== 5.3 双节点独立对比根因分析
+
+综合表 3、表 4 与上述六张独立总图，可以清晰定位鉴权模拟接口 POST /api/v1/authorization/evaluations 在双平面同口径优化后的真实性能边界与底层原因：第一，在连接池上限统一为 30 且数据库完成统计信息校准后，数据缓存节点 CPU 峰值最高 65.0%，MySQL 运行线程维持低位，证明数据库与缓存未构成瓶颈，瓶颈完全落在 2 核应用节点本身的框架与调度开销。第二，两版在同等数据库工作量下呈现显著架构差异：MVC 虽已将单次请求数据库连接借用大幅精简并与 WebFlux 对齐了 Redis 缓存策略，但每次请求仍需经历 Spring Data JPA 与 Hibernate 的 Session 事务管理、实体代理水化及 Servlet 同步阻塞等待；而 WebFlux 采用无 ORM 开销的 R2DBC DatabaseClient 直连 SQL 与非阻塞多路复用，在同档位下应用 CPU 占用显著更低，因此能够以更低延迟与零报错稳定承载更高并发。第三，实测 MVC 最高达标档位为 无达标档位、峰值吞吐 40.3 RPS，WebFlux 最高达标档位为 1000/10/1 档，实测吞吐 101.1 RPS，均值 9.07 ms，达标率 99.00%、峰值吞吐 202.1 RPS，两版内存均平稳无溢出风险。
+
+== 六、实验结论
+
+1. 在统一实验五双节点物理隔离标准即 2 核 750 MiB、堆 256 至 384 MiB、连接池上限 30 与 1 秒高频监控条件下，鉴权模拟接口的数据缓存节点 CPU 峰值仅 65.0%，系统瓶颈完全集中在 2 核应用节点的框架与线程调度效率。
+
+2. 在严格零报错且至少 80% 请求不超过 30 ms 的达标红线下，MVC 最高达标档位为 无达标档位，WebFlux 最高达标档位为 1000/10/1 档，实测吞吐 101.1 RPS，均值 9.07 ms，达标率 99.00%，实证了响应式无 ORM 读链路在多跳鉴权与目录查询场景下的显著吞吐与延迟优势。
+
+3. 本实验采用双平面同口径优化源码、A 机 Docker Swarm 统一编排、1 秒粒度 JMeter 报表、连续两档未达标自动熔断与 1 秒预计算 Prometheus Recording Rules，全篇图表 100% 原生截取、数据真实可复现。

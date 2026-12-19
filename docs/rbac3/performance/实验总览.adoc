@@ -1,0 +1,28 @@
+= RBAC3 九个响应式改造接口双节点独立压测总览报告
+:toc: left
+:toclevels: 2
+
+*摘  要：* 本总览汇总 RBAC3 权限中心九个 WebFlux 改造接口在双节点物理隔离部署下、基于提交 7214843 双平面同口径优化版的完整对比压测结果。全集群六台同规格 2 核 2 GiB 华为云服务器统一由管理节点 A 机 Docker Swarm 编排，严格对齐实验五标准即 2 核 750 MiB、堆 256 至 384 MiB、数据库连接池上限 30、关闭准入硬限流闸机、1 秒高频 Prometheus 预计算监控及零报错且 80% 请求不超过 30 ms 的达标红线，连续两档未达标自动熔断。
+
+== 一、九接口双版本最高达标档位总表
+
+.表1  RBAC3 九个响应式改造接口 MVC 与 WebFlux 最高达标档位横向对比
+[cols="^1,^2,^3,^3,^3,^1,^1",options="header",frame="topbot",grid="none"]
+|===
+|序号 |接口名称 |路由 |MVC 最高达标档位 |WebFlux 最高达标档位 |MVC轮数 |WebFlux轮数
+|1 |link:01_auth_me/实验报告.adoc[当前身份] |GET /auth/me |500/10/1，50.5 RPS，25.16 ms，81.00% |4000/10/1，402.6 RPS，8.13 ms，94.58% |3 |9
+|2 |link:02_api_permissions/实验报告.adoc[API权限列表] |GET /auth/api-permissions |1000/10/1，101.1 RPS，20.61 ms，91.40% |4000/10/1，405.6 RPS，5.54 ms，99.17% |4 |9
+|3 |link:03_api_permission_check/实验报告.adoc[单项API权限] |GET /auth/api-permissions/{operationId} |2000/10/1，201.9 RPS，19.15 ms，90.80% |4000/10/1，405.5 RPS，5.82 ms，98.85% |6 |9
+|4 |link:04_ui_permission_check/实验报告.adoc[界面权限] |GET /auth/permissions/{permission} |2000/10/1，201.9 RPS，14.83 ms，97.50% |4000/10/1，405.7 RPS，5.47 ms，99.03% |6 |9
+|5 |link:05_active_roles/实验报告.adoc[会话激活角色] |GET /auth/session/active-roles |1500/10/1，151.6 RPS，21.43 ms，92.33% |2500/10/1，253.1 RPS，7.07 ms，99.28% |5 |7
+|6 |link:06_departments/实验报告.adoc[部门目录] |GET /auth/departments |2500/10/1，253.3 RPS，19.45 ms，87.44% |4000/10/1，404.1 RPS，5.88 ms，99.25% |7 |9
+|7 |link:07_department_users/实验报告.adoc[部门用户] |GET /auth/departments/{departmentId}/users |2000/10/1，202.0 RPS，16.83 ms，92.10% |4000/10/1，404.3 RPS，5.52 ms，99.50% |6 |9
+|8 |link:08_user_lookup/实验报告.adoc[用户查询] |GET /auth/users/{userId} |2500/10/1，252.6 RPS，19.47 ms，88.40% |4000/10/1，405.1 RPS，5.19 ms，99.45% |7 |9
+|9 |link:09_authorization_evaluations/实验报告.adoc[鉴权模拟] |POST /api/v1/authorization/evaluations |未达标 |1000/10/1，101.1 RPS，9.07 ms，99.00% |2 |7
+|===
+
+== 二、总体性能特征与架构选型结论
+
+1. 全部九个接口在双平面同口径减查询与 Redis 缓存对齐、数据库连接池统一设为 30 后，数据库与节点内存全程平稳未出现连接池枯竭或内存溢出异常，系统性能瓶颈集中体现在 2 核应用节点的框架与线程调度开销。
+
+2. 在多跳鉴权、JWT 验签、会话快照与目录查询等高并发读链路中，Spring WebFlux + R2DBC 凭借无 Hibernate ORM 代理开销与非阻塞 I/O 多路复用，在应用 CPU 利用率、响应延迟与零报错达标上限上整体显著优于 Spring MVC + JPA，点击表 1 中各接口名称可查阅对应的完整原生截图与监控分析报告。
