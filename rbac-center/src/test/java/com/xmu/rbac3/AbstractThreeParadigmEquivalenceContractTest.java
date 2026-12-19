@@ -58,6 +58,55 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
 
     protected abstract String expectedStrategyName();
 
+    @Autowired
+    private jakarta.persistence.EntityManagerFactory entityManagerFactory;
+
+    /** 三套 MVC 范式共同验证九条高频读链路的热缓存 SQL 上限，防止过滤器重算委派上界或业务层重复回源。 */
+    @Test
+    @Order(0)
+    void mvcReadBudgets_reuseSessionAndDirectoryCaches_withoutDelegationScans() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        Long adminId = jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE username = 'admin'", Long.class);
+        Long departmentId = jdbcTemplate.queryForObject("SELECT department_id FROM sys_user WHERE id = ?", Long.class, adminId);
+        var statistics = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean previouslyEnabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            long identityBudget = "fullpower".equals(expectedStrategyName()) ? 5L : 4L;
+            for (String path : List.of("/auth/me", "/auth/api-permissions", "/auth/api-permissions/UL", "/auth/permissions/LOGIN")) {
+                mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isOk());
+                statistics.clear();
+                mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isOk());
+                assertThat(statistics.getPrepareStatementCount()).as("warm SQL for %s", path).isEqualTo(identityBudget);
+            }
+            for (String path : List.of("/auth/departments", "/auth/departments/" + departmentId + "/users", "/auth/users/sso-admin")) {
+                // 用户主体以权威库内容构造，避免夹带种子数据命名假设。
+                if (path.startsWith("/auth/users/")) {
+                    path = "/auth/users/" + jdbcTemplate.queryForObject("SELECT subject FROM sys_user WHERE id = ?", String.class, adminId);
+                }
+                mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isOk());
+                statistics.clear();
+                mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isOk());
+                assertThat(statistics.getPrepareStatementCount()).as("directory cache hit for %s", path).isEqualTo(4);
+            }
+            statistics.clear();
+            mockMvc.perform(get("/auth/session/active-roles").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isOk());
+            assertThat(statistics.getPrepareStatementCount()).as("batched active role view").isLessThanOrEqualTo(11);
+
+            statistics.clear();
+            mockMvc.perform(post("/api/v1/authorization/evaluations")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("systemCode", "rbac-center", "userId", adminId, "apiOperationId", "UL"))))
+                    .andExpect(status().isOk());
+            assertThat(statistics.getPrepareStatementCount()).as("single transaction simulation input").isLessThanOrEqualTo(25);
+            assertThat(statistics.getEntityInsertCount() + statistics.getEntityUpdateCount() + statistics.getEntityDeleteCount()).isZero();
+        } finally {
+            statistics.setStatisticsEnabled(previouslyEnabled);
+        }
+    }
+
     @Test
     @Order(1)
     void chain2_courseProjectMgtLogin_minimalJwt_diamondMe_andEchoApiPermission() throws Exception {

@@ -1,6 +1,8 @@
 package com.xmu.rbac3.infrastructure.security;
 
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader;
+import com.xmu.rbac3.infrastructure.persistence.entity.UserEntity;
+import jakarta.servlet.http.HttpServletRequest;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader.SessionCacheKeyHeader;
 import com.xmu.rbac3.service.port.security.AuthzSnapshotCachePort;
 import com.xmu.rbac3.service.port.security.CachedSessionAuthzSnapshot;
@@ -69,7 +71,7 @@ public class ScopedSessionAuthzResolver implements SessionAuthzSnapshotPort {
      */
     @Override
     public CachedSessionAuthzSnapshot loadOrComputeSessionSnapshot(long sessionId, String expectedSystemCode) {
-        ServletRequestAttributes readOnlyReqAttrs = currentIdempotentGetRequestAttributes();
+        ServletRequestAttributes readOnlyReqAttrs = currentReadRequestAttributes();
         String reqAttrKey = REQ_VERIFIED_SNAPSHOT_PREFIX + sessionId + ":" + expectedSystemCode;
         if (readOnlyReqAttrs != null) {
             Object existing = readOnlyReqAttrs.getAttribute(reqAttrKey, RequestAttributes.SCOPE_REQUEST);
@@ -79,6 +81,20 @@ public class ScopedSessionAuthzResolver implements SessionAuthzSnapshotPort {
         }
 
         SessionCacheKeyHeader header = snapshotLoader.validateAndLoadSessionHeader(sessionId, expectedSystemCode);
+        CachedSessionAuthzSnapshot resolved = resolveHeader(header);
+        if (readOnlyReqAttrs != null) {
+            readOnlyReqAttrs.setAttribute(reqAttrKey, resolved, RequestAttributes.SCOPE_REQUEST);
+        }
+        return resolved;
+    }
+
+    /** GRASP 间接：入口复用已验签用户，缓存键仍逐请求读取权威会话及作用域版本。 */
+    public CachedSessionAuthzSnapshot loadForVerifiedUser(UserEntity user, long sessionId, String systemCode) {
+        return resolveHeader(snapshotLoader.loadSessionHeaderForVerifiedUser(user, sessionId, systemCode));
+    }
+
+    /** GRASP 间接：集中执行同一作用域缓存的同步命中、领域推导与回填流程。 */
+    private CachedSessionAuthzSnapshot resolveHeader(SessionCacheKeyHeader header) {
         String scopedKey = AuthzSnapshotCachePort.buildScopedKey(
                 header.systemCode(),
                 header.sessionId(),
@@ -91,23 +107,34 @@ public class ScopedSessionAuthzResolver implements SessionAuthzSnapshotPort {
         if (cached.isPresent()) {
             resolved = cached.get();
         } else {
-            SessionAuthzInputSnapshot inputs = snapshotLoader.loadAuthoritativeSessionAuthzInputs(sessionId, expectedSystemCode);
+            SessionAuthzInputSnapshot inputs = snapshotLoader.loadAuthoritativeSessionAuthzInputs(header);
             resolved = sessionAuthorizationPolicy.deriveSessionSnapshot(inputs);
             snapshotCachePort.putSync(scopedKey, resolved);
-        }
-        if (readOnlyReqAttrs != null) {
-            readOnlyReqAttrs.setAttribute(reqAttrKey, resolved, RequestAttributes.SCOPE_REQUEST);
         }
         return resolved;
     }
 
+    /** GRASP 间接：过滤器显式绑定请求属性，跨越 DispatcherServlet 边界复用已认证快照。 */
+    public void rememberVerifiedSnapshot(HttpServletRequest request, CachedSessionAuthzSnapshot snapshot) {
+        if (isReadRequest(request)) {
+            request.setAttribute(REQ_VERIFIED_SNAPSHOT_PREFIX + snapshot.sessionId() + ":" + snapshot.systemCode(), snapshot);
+        }
+    }
+
+    /** GRASP 信息专家：仅允许 GET 与无写副作用的鉴权模拟复用请求快照，角色切换与撤销仍重新读取。 */
+    private static boolean isReadRequest(HttpServletRequest request) {
+        return "GET".equalsIgnoreCase(request.getMethod())
+                || ("POST".equalsIgnoreCase(request.getMethod())
+                && "/api/v1/authorization/evaluations".equals(ServletJwtApiGateFilter.normalizeRequestPath(request.getRequestURI())));
+    }
+
     /**
-     * 提取当前绑定的只读 {@code GET} HTTP 请求上下文（对 {@code PUT/POST/DELETE} 写操作返回 {@code null} 以确保提交后重算最新会话状态）。
+     * 提取当前绑定的 GET 或鉴权模拟请求上下文；写请求不复用，以确保提交后重算最新会话状态。
      */
-    private static ServletRequestAttributes currentIdempotentGetRequestAttributes() {
+    private static ServletRequestAttributes currentReadRequestAttributes() {
         RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
         if (attrs instanceof ServletRequestAttributes sra
-                && "GET".equalsIgnoreCase(sra.getRequest().getMethod())) {
+                && isReadRequest(sra.getRequest())) {
             return sra;
         }
         return null;

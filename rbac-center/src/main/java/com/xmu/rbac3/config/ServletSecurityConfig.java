@@ -6,16 +6,16 @@ import com.xmu.rbac3.infrastructure.integration.CourseIntegrationProxyFilter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ApiOperationJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.TokenRevocationJpaRepository;
-import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.DepartmentJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.SystemJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.UserJpaRepository;
 import com.xmu.rbac3.infrastructure.security.ServletJwtApiGateFilter;
+import com.xmu.rbac3.infrastructure.security.ScopedSessionAuthzResolver;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.ServletTokenStateReader;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
 import com.xmu.rbac3.service.port.security.OperatorContext;
-import com.xmu.rbac3.service.port.security.SessionAuthzSnapshotPort;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
@@ -49,33 +49,30 @@ public class ServletSecurityConfig {
      * @param jwtTokenPort             RS256 JWT 解析与验签端口
      * @param tokenRevocationRepo      令牌撤销名单仓储
      * @param userRepo                 用户主表仓储
-     * @param departmentRepo           部门表仓储
      * @param systemRepo               业务系统表仓储
      * @param apiOperationRepo         受控 API 路由登记表仓储
      * @param hmacSupport              用户行 HMAC-SHA256 验签组件
      * @param sessionAuthzSnapshotPort 作用域会话快照与委派上界解析端口
+     * @param tokenStateReader         单连接令牌状态读取器
      * @param objectMapper             错误响应 JSON 序列化器
      */
     public ServletSecurityConfig(
             JwtTokenPort jwtTokenPort,
             @Lazy TokenRevocationJpaRepository tokenRevocationRepo,
             @Lazy UserJpaRepository userRepo,
-            @Lazy DepartmentJpaRepository departmentRepo,
             @Lazy SystemJpaRepository systemRepo,
             @Lazy ApiOperationJpaRepository apiOperationRepo,
             @Lazy HmacIntegrityPersistenceSupport hmacSupport,
-            @Lazy SessionAuthzSnapshotPort sessionAuthzSnapshotPort,
+            @Lazy ScopedSessionAuthzResolver sessionAuthzSnapshotPort,
+            @Lazy ServletTokenStateReader tokenStateReader,
             ObjectMapper objectMapper,
             @Value("${app.integration.service-key:}") String integrationServiceKey,
             @Value("${app.course.upstream:}") String courseUpstream) {
         this.jwtApiGateFilter = new ServletJwtApiGateFilter(
                 jwtTokenPort,
-                tokenRevocationRepo,
-                userRepo,
-                departmentRepo,
+                tokenStateReader,
                 systemRepo,
                 apiOperationRepo,
-                hmacSupport,
                 sessionAuthzSnapshotPort,
                 objectMapper,
                 HttpErrorStatusMapper::toHttpStatusCode,

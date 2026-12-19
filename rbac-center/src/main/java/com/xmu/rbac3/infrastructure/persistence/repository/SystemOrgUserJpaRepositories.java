@@ -115,6 +115,10 @@ public final class SystemOrgUserJpaRepositories {
         /** 按永久不可变主体标识 {@code subject} 查询用户实体。 */
         Optional<UserEntity> findBySubject(String subject);
 
+        /** 联表读取完整用户验签行与部门，信息专家集中查询，保留缺失部门供入口按原顺序裁决。 */
+        @Query("select u, d from UserEntity u left join DepartmentEntity d on d.id = u.departmentId where u.subject = :subject")
+        List<Object[]> findTokenUserAndDepartment(@Param("subject") String subject);
+
         /** 加悲观写锁按用户主键查询用户实体，用于串行化口令变更与连续失败锁定计数。 */
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         @Query("select u from UserEntity u where u.id = :id")

@@ -1,5 +1,6 @@
 package com.xmu.rbac3.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xmu.rbac3.infrastructure.persistence.adapter.governance.JpaDepartmentUserGovernanceAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.governance.JpaRoleConstraintGovernanceAdapter;
 import com.xmu.rbac3.infrastructure.persistence.adapter.governance.JpaSessionProfileGovernanceAdapter;
@@ -33,6 +34,9 @@ import com.xmu.rbac3.service.governance.port.RoleConstraintGovernancePersistence
 import com.xmu.rbac3.service.governance.port.SessionProfilePersistencePort;
 import com.xmu.rbac3.service.governance.port.SystemResourcePersistencePort;
 import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
+import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentPageResult;
+import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.DepartmentUserPageResult;
+import com.xmu.rbac3.service.port.directory.ExternalDirectoryUseCase.LookupUserResult;
 import com.xmu.rbac3.service.port.governance.DepartmentUserGovernanceUseCase;
 import com.xmu.rbac3.service.port.governance.RoleConstraintGovernanceUseCase;
 import com.xmu.rbac3.service.port.governance.SessionProfileUseCase;
@@ -62,6 +66,7 @@ import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
@@ -84,7 +89,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         basePackages = "com.xmu.rbac3.infrastructure.persistence.repository",
         considerNestedRepositories = true)
 @EnableTransactionManagement(order = 10)
-@EnableCaching
+@EnableCaching(order = 5)
 public class ServletJpaAndSpringCacheConfig implements CachingConfigurer {
 
     private static final Logger LOG = LoggerFactory.getLogger(ServletJpaAndSpringCacheConfig.class);
@@ -104,7 +109,7 @@ public class ServletJpaAndSpringCacheConfig implements CachingConfigurer {
      * <p>GRASP：纯虚构（Pure Fabrication）。统一收拢 Spring Cache 基础设施策略，复用 {@link RbacCacheNames} 消除重复字符串常量。
      */
     @Bean
-    public RedisCacheManager redisCacheManager(RedisConnectionFactory connectionFactory) {
+    public RedisCacheManager redisCacheManager(RedisConnectionFactory connectionFactory, ObjectMapper objectMapper) {
         RedisCacheConfiguration defaults = RedisCacheConfiguration.defaultCacheConfig()
                 .disableCachingNullValues()
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
@@ -112,9 +117,9 @@ public class ServletJpaAndSpringCacheConfig implements CachingConfigurer {
                 .entryTtl(Duration.ofMinutes(10));
 
         Map<String, RedisCacheConfiguration> perCache = Map.of(
-                RbacCacheNames.USER_LOOKUP, defaults.entryTtl(Duration.ofMinutes(15)),
-                RbacCacheNames.DEPT_PAGE, defaults.entryTtl(Duration.ofMinutes(10)),
-                RbacCacheNames.DEPT_USERS, defaults.entryTtl(Duration.ofMinutes(10)),
+                RbacCacheNames.USER_LOOKUP, directoryCacheConfiguration(defaults, objectMapper, LookupUserResult.class),
+                RbacCacheNames.DEPT_PAGE, directoryCacheConfiguration(defaults, objectMapper, DepartmentPageResult.class),
+                RbacCacheNames.DEPT_USERS, directoryCacheConfiguration(defaults, objectMapper, DepartmentUserPageResult.class),
                 RbacCacheNames.SYSTEM_META, defaults.entryTtl(Duration.ofMinutes(30)));
 
         return RedisCacheManager.builder(connectionFactory)
@@ -122,6 +127,13 @@ public class ServletJpaAndSpringCacheConfig implements CachingConfigurer {
                 .withInitialCacheConfigurations(perCache)
                 .transactionAware()
                 .build();
+    }
+
+    /** GRASP 保护变化：目录缓存以明确结果类型还原不可变 record，TTL 与响应式目录统一为十分钟。 */
+    private static <T> RedisCacheConfiguration directoryCacheConfiguration(
+            RedisCacheConfiguration defaults, ObjectMapper mapper, Class<T> resultType) {
+        return defaults.entryTtl(Duration.ofMinutes(10)).serializeValuesWith(
+                RedisSerializationContext.SerializationPair.fromSerializer(new Jackson2JsonRedisSerializer<>(mapper, resultType)));
     }
 
     /**

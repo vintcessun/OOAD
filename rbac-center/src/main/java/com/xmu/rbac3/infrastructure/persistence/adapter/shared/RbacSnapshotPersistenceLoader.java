@@ -69,6 +69,8 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 权限中心纯粹的关系型数据快照加载器与 L3 事务协调锁组件。
@@ -526,50 +528,65 @@ public class RbacSnapshotPersistenceLoader {
      * @param expectedSystemCode 令牌受众系统编码
      * @return 会话版本指纹头部
      */
+    @Transactional(readOnly = true)
     public SessionCacheKeyHeader validateAndLoadSessionHeader(long sessionId, String expectedSystemCode) {
-        SessionEntity session = sessionRepo.findById(sessionId)
-                .orElseThrow(() -> new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话不存在"));
+        var rows = sessionRepo.findSessionAndSystem(sessionId);
+        if (rows.isEmpty()) {
+            throw new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话不存在");
+        }
+        SessionEntity session = (SessionEntity) rows.getFirst()[0];
+        SystemEntity system = (SystemEntity) rows.getFirst()[1];
+        validateSessionAndSystem(session, system, expectedSystemCode);
+        UserEntity user = userRepo.findById(session.getUserId())
+                .orElseThrow(() -> new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "用户不存在"));
+        hmacSupport.verifyUserIntegrity(user);
+        return assembleSessionHeader(session, system, user);
+    }
+
+    /** GRASP 信息专家：复用入口已验签用户，只读取会话/系统与角色版本，不重复查询用户。 */
+    @Transactional(readOnly = true)
+    public SessionCacheKeyHeader loadSessionHeaderForVerifiedUser(
+            UserEntity verifiedUser, long sessionId, String expectedSystemCode) {
+        var rows = sessionRepo.findSessionAndSystem(sessionId);
+        if (rows.isEmpty()) {
+            throw new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话不存在");
+        }
+        SessionEntity session = (SessionEntity) rows.getFirst()[0];
+        SystemEntity system = (SystemEntity) rows.getFirst()[1];
+        validateSessionAndSystem(session, system, expectedSystemCode);
+        if (!Objects.equals(session.getUserId(), verifiedUser.getId())) {
+            throw new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话归属用户与访问令牌主体不一致");
+        }
+        return assembleSessionHeader(session, system, verifiedUser);
+    }
+
+    /** GRASP 信息专家：先校验会话存活、系统受众与启用状态，保持通用会话读取的原有错误优先级。 */
+    private static void validateSessionAndSystem(SessionEntity session, SystemEntity system, String expectedSystemCode) {
         if (!"ACTIVE".equals(session.getStatus()) || !session.getExpiresAt().isAfter(Instant.now())) {
             throw new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "会话已撤销或已过期");
         }
-        SystemEntity system = systemRepo.findById(session.getSystemId())
-                .orElseThrow(() -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "目标业务系统不存在"));
+        if (system == null) {
+            throw new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "目标业务系统不存在");
+        }
         if (!Objects.equals(system.getCode(), expectedSystemCode)) {
             throw new BusinessException(BusinessErrorCode.CROSS_SYSTEM_AUDIENCE_MISMATCH, "访问令牌目标系统受众不匹配");
         }
         if (!"ENABLED".equals(system.getStatus())) {
             throw new BusinessException(BusinessErrorCode.FORBIDDEN, "目标业务系统已停用");
         }
-        UserEntity user = userRepo.findById(session.getUserId())
-                .orElseThrow(() -> new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "用户不存在"));
-        hmacSupport.verifyUserIntegrity(user);
+    }
+
+    /** GRASP 信息专家：保持账号活动态校验并精准读取激活角色版本，构造作用域缓存键输入。 */
+    private SessionCacheKeyHeader assembleSessionHeader(SessionEntity session, SystemEntity system, UserEntity user) {
         if (!"ACTIVE".equals(user.getStatus())) {
             throw new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "用户账号已停用或已删除");
         }
-
-        List<Long> activeDirectRoleIds = sessionActiveRoleRepo.findByIdSessionId(sessionId).stream()
-                .map(a -> a.getId().getRoleId())
-                .sorted()
-                .toList();
-        Map<Long, RoleEntity> rolesById = activeDirectRoleIds.isEmpty()
-                ? Map.of()
-                : roleRepo.findAllById(activeDirectRoleIds).stream()
-                        .collect(Collectors.toMap(RoleEntity::getId, r -> r, (a, b) -> a, LinkedHashMap::new));
-        Map<Long, Long> activeRoleClosureVersions = new LinkedHashMap<>();
-        for (Long rid : activeDirectRoleIds) {
-            RoleEntity role = rolesById.get(rid);
-            activeRoleClosureVersions.put(rid, role != null ? role.getClosureVersion() : -1L);
+        Map<Long, Long> versions = new LinkedHashMap<>();
+        for (Object[] row : sessionActiveRoleRepo.findActiveRoleClosureVersions(session.getId())) {
+            versions.put(((Number) row[0]).longValue(), row[1] == null ? -1L : ((Number) row[1]).longValue());
         }
-        return new SessionCacheKeyHeader(
-                user.getId(),
-                user.getTokenVersion(),
-                session.getId(),
-                session.getVersion(),
-                system.getId(),
-                system.getCode(),
-                system.getSystemGrantVersion(),
-                activeDirectRoleIds,
-                Map.copyOf(activeRoleClosureVersions));
+        return new SessionCacheKeyHeader(user.getId(), user.getTokenVersion(), session.getId(), session.getVersion(),
+                system.getId(), system.getCode(), system.getSystemGrantVersion(), List.copyOf(versions.keySet()), Map.copyOf(versions));
     }
 
     /**
@@ -579,8 +596,14 @@ public class RbacSnapshotPersistenceLoader {
      * @param expectedSystemCode 令牌受众系统编码
      * @return 经三表 HMAC 验签后的单会话原始输入快照
      */
+    @Transactional(readOnly = true)
     public SessionAuthzInputSnapshot loadAuthoritativeSessionAuthzInputs(long sessionId, String expectedSystemCode) {
-        SessionCacheKeyHeader header = validateAndLoadSessionHeader(sessionId, expectedSystemCode);
+        return loadAuthoritativeSessionAuthzInputs(validateAndLoadSessionHeader(sessionId, expectedSystemCode));
+    }
+
+    /** GRASP 信息专家：缓存回源复用已校验版本头，避免重复读取会话、系统与角色版本。 */
+    @Transactional(readOnly = true)
+    public SessionAuthzInputSnapshot loadAuthoritativeSessionAuthzInputs(SessionCacheKeyHeader header) {
         UserEntity user = userRepo.findById(header.userId()).orElseThrow();
         hmacSupport.verifyUserIntegrity(user);
         SystemEntity system = systemRepo.findById(header.systemId()).orElseThrow();
@@ -702,6 +725,7 @@ public class RbacSnapshotPersistenceLoader {
      * @param effectiveApiOperations 当前有效 API 操作标识列表
      * @return 会话激活角色与动态约束提示读视图
      */
+    @Transactional(readOnly = true)
     public SessionActiveRolesResult assembleSessionActiveRolesView(
             long sessionId,
             long sessionVersion,
@@ -712,7 +736,8 @@ public class RbacSnapshotPersistenceLoader {
             List<Long> activeDirectRoles,
             List<String> effectiveUiCodes,
             List<String> effectiveApiOperations) {
-        Map<Long, RoleEntity> rolesById = roleRepo.findAllByOrderByIdAsc().stream()
+        Map<Long, RoleEntity> rolesById = (activatableDirectRoles.isEmpty() ? List.<RoleEntity>of()
+                : roleRepo.findAllById(activatableDirectRoles)).stream()
                 .collect(Collectors.toMap(RoleEntity::getId, r -> r, (a, b) -> a, LinkedHashMap::new));
         List<ActivatableRoleItem> activatable = activatableDirectRoles.stream()
                 .map(rolesById::get)
@@ -792,6 +817,7 @@ public class RbacSnapshotPersistenceLoader {
      * @param sessionId  可选参考会话主键 ID
      * @return 版本一致且三表验签通过的纯内存模拟输入快照
      */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AuthorizationSimulationInputSnapshot loadConsistentSimulationSnapshot(
             String systemCode,
             long userId,

@@ -161,6 +161,10 @@ public final class RoleConstraintSessionJpaRepositories {
      */
     public interface SessionJpaRepository extends JpaRepository<SessionEntity, Long> {
 
+        /** 一次取得会话与系统版本，信息专家减少独立读取且保留缺失系统的错误语义。 */
+        @Query("select s, y from SessionEntity s left join SystemEntity y on y.id = s.systemId where s.id = :id")
+        List<Object[]> findSessionAndSystem(@Param("id") long id);
+
         /** 加悲观写锁按会话主键查询会话实体。 */
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         @Query("select s from SessionEntity s where s.id = :id")
@@ -180,6 +184,11 @@ public final class RoleConstraintSessionJpaRepositories {
 
         /** 查询指定会话当前已激活的全部直接角色关联记录。 */
         List<SessionActiveRoleEntity> findByIdSessionId(long sessionId);
+
+        /** 精确联表读取激活角色闭包版本，信息专家避免全表扫描并保留已删除角色的负版本指纹。 */
+        @Query("select a.id.roleId, r.closureVersion from SessionActiveRoleEntity a "
+                + "left join RoleEntity r on r.id = a.id.roleId where a.id.sessionId = :sessionId order by a.id.roleId")
+        List<Object[]> findActiveRoleClosureVersions(@Param("sessionId") long sessionId);
 
         /** 清空指定会话原有的激活角色集合并同步刷新一级缓存。 */
         @Modifying(flushAutomatically = true, clearAutomatically = true)

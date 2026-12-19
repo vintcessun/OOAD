@@ -1,23 +1,18 @@
 package com.xmu.rbac3.infrastructure.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.ServletTokenStateReader;
 import com.xmu.rbac3.infrastructure.persistence.entity.ApiOperationEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.DepartmentEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.SystemEntity;
-import com.xmu.rbac3.infrastructure.persistence.entity.UserEntity;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ApiOperationJpaRepository;
-import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.TokenRevocationJpaRepository;
-import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.DepartmentJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.SystemJpaRepository;
-import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.UserJpaRepository;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.security.CachedSessionAuthzSnapshot;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims;
 import com.xmu.rbac3.service.port.security.OperatorContext;
-import com.xmu.rbac3.service.port.security.SessionAuthzSnapshotPort;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,13 +58,10 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(ServletJwtApiGateFilter.class);
 
     private final JwtTokenPort jwtTokenPort;
-    private final TokenRevocationJpaRepository tokenRevocationRepo;
-    private final UserJpaRepository userRepo;
-    private final DepartmentJpaRepository departmentRepo;
     private final SystemJpaRepository systemRepo;
     private final ApiOperationJpaRepository apiOperationRepo;
-    private final HmacIntegrityPersistenceSupport hmacSupport;
-    private final SessionAuthzSnapshotPort sessionAuthzSnapshotPort;
+    private final ScopedSessionAuthzResolver sessionAuthzSnapshotPort;
+    private final ServletTokenStateReader tokenStateReader;
     private final ObjectMapper objectMapper;
     private final ToIntFunction<BusinessErrorCode> errorStatusResolver;
     private final String integrationServiceKey;
@@ -81,12 +73,9 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
      * <p>GRASP：控制器/前置守门（Gatekeeper）与低耦合（Low Coupling）。
      *
      * @param jwtTokenPort             RS256 JWT 验签端口
-     * @param tokenRevocationRepo      令牌撤销表仓储
-     * @param userRepo                 用户主表仓储
-     * @param departmentRepo           部门表仓储
+     * @param tokenStateReader         令牌撤销与用户部门只读事务加载器
      * @param systemRepo               业务系统表仓储
      * @param apiOperationRepo         受控 API 路由登记表仓储
-     * @param hmacSupport              用户行 HMAC 验签组件
      * @param sessionAuthzSnapshotPort 作用域会话快照与委派上界解析端口
      * @param objectMapper             JSON 序列化器
      * @param errorStatusResolver      业务错误码到 HTTP 状态码的解析函数
@@ -94,23 +83,17 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
      */
     public ServletJwtApiGateFilter(
             JwtTokenPort jwtTokenPort,
-            TokenRevocationJpaRepository tokenRevocationRepo,
-            UserJpaRepository userRepo,
-            DepartmentJpaRepository departmentRepo,
+            ServletTokenStateReader tokenStateReader,
             SystemJpaRepository systemRepo,
             ApiOperationJpaRepository apiOperationRepo,
-            HmacIntegrityPersistenceSupport hmacSupport,
-            SessionAuthzSnapshotPort sessionAuthzSnapshotPort,
+            ScopedSessionAuthzResolver sessionAuthzSnapshotPort,
             ObjectMapper objectMapper,
             ToIntFunction<BusinessErrorCode> errorStatusResolver,
             String integrationServiceKey) {
         this.jwtTokenPort = jwtTokenPort;
-        this.tokenRevocationRepo = tokenRevocationRepo;
-        this.userRepo = userRepo;
-        this.departmentRepo = departmentRepo;
+        this.tokenStateReader = tokenStateReader;
         this.systemRepo = systemRepo;
         this.apiOperationRepo = apiOperationRepo;
-        this.hmacSupport = hmacSupport;
         this.sessionAuthzSnapshotPort = sessionAuthzSnapshotPort;
         this.objectMapper = objectMapper;
         this.errorStatusResolver = errorStatusResolver;
@@ -158,17 +141,7 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
             }
             String rawJwt = authHeader.substring("Bearer ".length()).trim();
             VerifiedJwtClaims claims = jwtTokenPort.parseAndVerify(rawJwt);
-            if (tokenRevocationRepo.existsByJti(claims.jti())) {
-                writeFilterErrorJson(request, response, 401, "TOKEN_REVOKED", "访问令牌已退出撤销");
-                return;
-            }
-            UserEntity userEntity = userRepo.findBySubject(claims.subject())
-                    .orElseThrow(() -> new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "令牌主体不存在"));
-            hmacSupport.verifyUserIntegrity(userEntity);
-            if (userEntity.getTokenVersion() != claims.tokenVersion()) {
-                writeFilterErrorJson(request, response, 401, "TOKEN_REVOKED", "账号状态或口令已变更，旧令牌已失效");
-                return;
-            }
+            var verified = tokenStateReader.readVerifiedTokenState(claims.jti(), claims.subject(), claims.tokenVersion());
 
             if (normalizedPath.startsWith("/api/v1/") && !"rbac-center".equals(claims.audienceSystemCode())) {
                 writeFilterErrorJson(request, response, 403, "CROSS_SYSTEM_AUDIENCE_MISMATCH",
@@ -176,15 +149,16 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
                 return;
             }
 
-            CachedSessionAuthzSnapshot snapshot = sessionAuthzSnapshotPort.loadOrComputeSessionSnapshot(
-                    claims.sessionId(), claims.audienceSystemCode());
+            CachedSessionAuthzSnapshot snapshot = sessionAuthzSnapshotPort.loadForVerifiedUser(
+                    verified.user(), claims.sessionId(), claims.audienceSystemCode());
 
             enforceRegisteredRouteAccess(request, request.getMethod(), normalizedPath, claims.audienceSystemCode(), snapshot);
 
-            DepartmentEntity dept = departmentRepo.findById(userEntity.getDepartmentId())
-                    .orElseThrow(() -> new BusinessException(BusinessErrorCode.DEPARTMENT_NOT_FOUND, "归属部门不存在"));
+            sessionAuthzSnapshotPort.rememberVerifiedSnapshot(request, snapshot);
+            DepartmentEntity dept = verified.department();
             Set<Long> effectiveRoleIds = new LinkedHashSet<>(snapshot.effectiveRoleIds());
             Map<String, Set<Long>> ceilings = "rbac-center".equals(claims.audienceSystemCode())
+                    && requiresDelegationCeiling(request.getMethod(), normalizedPath)
                     ? sessionAuthzSnapshotPort.computeCeilingUiIdsAcrossSystems(effectiveRoleIds)
                     : Map.of();
 
@@ -230,6 +204,14 @@ public final class ServletJwtApiGateFilter extends OncePerRequestFilter {
             SecurityContextHolder.clearContext();
             MDC.remove("traceId");
         }
+    }
+
+    /** GRASP 前置守门：仅读取管理写请求的委派上界；GET 与无副作用鉴权模拟无需扫描跨系统授权。 */
+    private static boolean requiresDelegationCeiling(String method, String path) {
+        return !"GET".equalsIgnoreCase(method)
+                && !"HEAD".equalsIgnoreCase(method)
+                && !"/api/v1/authorization/evaluations".equals(path)
+                && !"/api/v1/authorization/explanations".equals(path);
     }
 
     /**
