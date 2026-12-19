@@ -15,6 +15,7 @@ import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionException;
+import reactor.pool.PoolAcquirePendingLimitException;
 
 /**
  * 关系数据库（JDBC / R2DBC）与连接池底层资源故障诊断与 {@code 503 AUTHORIZATION_STATE_UNAVAILABLE} 协议映射工具。
@@ -191,7 +192,7 @@ public final class DataResourceExceptionDiagnostics {
         Set<Throwable> visited = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         Throwable cursor = root;
         while (cursor != null && visited.add(cursor)) {
-            if (cursor instanceof R2dbcException) {
+            if (cursor instanceof R2dbcException || cursor instanceof PoolAcquirePendingLimitException) {
                 return true;
             }
             String name = cursor.getClass().getName();

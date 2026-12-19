@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xmu.rbac3.api.common.DataResourceExceptionDiagnostics;
 import com.xmu.rbac3.api.common.HttpErrorStatusMapper;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.Stage;
 import com.xmu.rbac3.infrastructure.mongo.MongoOperationalLogAdapter;
 import com.xmu.rbac3.infrastructure.security.ReactiveSessionAuthzResolver;
 import com.xmu.rbac3.infrastructure.security.ServletJwtApiGateFilter;
@@ -13,16 +15,18 @@ import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.log.OperationalLogPort.OperationLogEntry;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
@@ -66,6 +70,9 @@ public class ReactiveFullPowerSecurityConfig {
     private final ReactiveSessionAuthzResolver sessionAuthzResolver;
     private final MongoOperationalLogAdapter mongoLogAdapter;
     private final ObjectMapper objectMapper;
+    private final ReactiveReadMetrics metrics;
+    private final Duration requestTimeout;
+    private final Duration operationLogTimeout;
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
     /**
@@ -83,11 +90,21 @@ public class ReactiveFullPowerSecurityConfig {
             JwtTokenPort jwtTokenPort,
             ReactiveSessionAuthzResolver sessionAuthzResolver,
             MongoOperationalLogAdapter mongoLogAdapter,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ReactiveReadMetrics metrics,
+            @Value("${app.reactive.request-timeout:10s}") Duration requestTimeout,
+            @Value("${app.reactive.operation-log-timeout:5s}") Duration operationLogTimeout) {
         this.jwtTokenPort = jwtTokenPort;
         this.sessionAuthzResolver = sessionAuthzResolver;
         this.mongoLogAdapter = mongoLogAdapter;
         this.objectMapper = objectMapper;
+        this.metrics = metrics;
+        if (requestTimeout.isNegative() || requestTimeout.isZero()
+                || operationLogTimeout.isNegative() || operationLogTimeout.isZero()) {
+            throw new IllegalArgumentException("Reactive request and operation-log timeouts must be positive");
+        }
+        this.requestTimeout = requestTimeout;
+        this.operationLogTimeout = operationLogTimeout;
     }
 
     /**
@@ -115,6 +132,19 @@ public class ReactiveFullPowerSecurityConfig {
                 .build();
     }
 
+    /** 在鉴权和 MongoDB 日志之前拒绝溢出，请求失败格式与现有协议一致。 */
+    @Bean
+    @Order(-300)
+    @ConditionalOnProperty(name = "app.reactive.admission.enabled", havingValue = "true")
+    public WebFilter reactiveAdmissionFilter(
+            @Value("${app.reactive.admission.max-inflight:30}") int limit, MeterRegistry meters) {
+        return new ReactiveAdmissionFilter(limit, meters, exchange -> {
+            exchange.getResponse().getHeaders().set(HttpHeaders.RETRY_AFTER, "1");
+            exchange.getResponse().getHeaders().set("X-RBAC3-Plane", "fullpower-reactive");
+            return writeReactiveErrorJson(exchange, 503, "OVERLOADED", "服务繁忙，请稍后重试");
+        });
+    }
+
     /**
      * 最外层非阻塞运行日志 {@link WebFilter}，生成 {@code traceId} 回写 {@code X-Trace-Id} 响应头，并在流结束后非阻塞落盘 MongoDB。
      *
@@ -123,7 +153,7 @@ public class ReactiveFullPowerSecurityConfig {
     @Bean
     @Order(-200)
     public WebFilter reactiveMongoOperationLoggingFilter() {
-        return (exchange, chain) -> {
+        return (exchange, chain) -> metrics.observe(Stage.REQUEST, Mono.defer(() -> {
             String headerTrace = exchange.getRequest().getHeaders().getFirst("X-Trace-Id");
             String traceId = (headerTrace == null || headerTrace.isBlank())
                     ? UUID.randomUUID().toString().replace("-", "").substring(0, 16)
@@ -133,14 +163,25 @@ public class ReactiveFullPowerSecurityConfig {
             exchange.getResponse().getHeaders().set("X-RBAC3-Plane", "fullpower-reactive");
 
             long startNs = System.nanoTime();
-            AtomicReference<Throwable> capturedError = new AtomicReference<>();
+            Mono<Void> response = Mono.defer(() -> chain.filter(exchange))
+                    .timeout(requestTimeout, Mono.defer(() -> Mono.error(new RequestDeadlineExceeded())));
+            return metrics.observe(Stage.RESPONSE, response).materialize().flatMap(signal -> {
+                Throwable error = signal.getThrowable();
+                Mono<Void> operationLog = recordReactiveRequestSpan(exchange, traceId, startNs, error);
+                if (error instanceof RequestDeadlineExceeded && !exchange.getResponse().isCommitted()) {
+                    return writeReactiveErrorJson(exchange, 503, BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE.name(),
+                            DataResourceExceptionDiagnostics.CLIENT_UNAVAILABLE_MESSAGE)
+                            .timeout(requestTimeout)
+                            .onErrorResume(writeError -> operationLog.then(Mono.error(writeError)))
+                            .then(operationLog);
+                }
+                return error == null ? operationLog : operationLog.then(Mono.error(error));
+            });
+        }));
+    }
 
-            return chain.filter(exchange)
-                    .doOnError(capturedError::set)
-                    .then(Mono.defer(() -> recordReactiveRequestSpan(exchange, traceId, startNs, null)))
-                    .onErrorResume(err -> recordReactiveRequestSpan(exchange, traceId, startNs, err)
-                            .then(Mono.error(err)));
-        };
+    /** 区分整个响应处理时限与数据驱动的连接获取超时。 */
+    private static final class RequestDeadlineExceeded extends RuntimeException {
     }
 
     /**
@@ -152,6 +193,13 @@ public class ReactiveFullPowerSecurityConfig {
     @Order(-2)
     public ErrorWebExceptionHandler reactiveBusinessErrorWebExceptionHandler() {
         return (exchange, ex) -> {
+            if (exchange.getResponse().isCommitted()) {
+                return Mono.error(ex);
+            }
+            if (ex instanceof RequestDeadlineExceeded) {
+                return writeReactiveErrorJson(exchange, 503, BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE.name(),
+                        DataResourceExceptionDiagnostics.CLIENT_UNAVAILABLE_MESSAGE);
+            }
             if (ex instanceof BusinessException bex) {
                 int status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
                 return writeReactiveErrorJson(exchange, status, bex.errorCode().name(), bex.getMessage());
@@ -198,7 +246,7 @@ public class ReactiveFullPowerSecurityConfig {
             String rawJwt = authHeader.substring("Bearer ".length()).trim();
             VerifiedJwtClaims claims;
             try {
-                claims = jwtTokenPort.parseAndVerify(rawJwt);
+                claims = metrics.measure(Stage.JWT, () -> jwtTokenPort.parseAndVerify(rawJwt));
             } catch (BusinessException bex) {
                 int status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
                 return writeReactiveErrorJson(exchange, status, bex.errorCode().name(), bex.getMessage());
@@ -309,6 +357,12 @@ public class ReactiveFullPowerSecurityConfig {
             status = HttpErrorStatusMapper.toHttpStatusCode(bex.errorCode());
             errorCode = bex.errorCode().name();
             exName = bex.getClass().getSimpleName();
+        } else if (err instanceof RequestDeadlineExceeded) {
+            if (!exchange.getResponse().isCommitted()) {
+                status = 503;
+            }
+            errorCode = BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE.name();
+            exName = err.getClass().getSimpleName();
         } else if (DataResourceExceptionDiagnostics.isDataResourceFailure(err)) {
             status = HttpErrorStatusMapper.toHttpStatusCode(BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
             errorCode = BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE.name();
@@ -318,7 +372,8 @@ public class ReactiveFullPowerSecurityConfig {
             errorCode = "INTERNAL_ERROR";
             exName = err.getClass().getSimpleName();
         }
-        String outcome = status >= 500 ? "SERVER_ERROR" : (status >= 400 ? "CLIENT_ERROR" : "OK");
+        String outcome = status >= 500 || err instanceof RequestDeadlineExceeded
+                ? "SERVER_ERROR" : (status >= 400 ? "CLIENT_ERROR" : "OK");
         HttpMethod m = exchange.getRequest().getMethod();
         return mongoLogAdapter.recordOperationLogReactive(new OperationLogEntry(
                 null,
@@ -336,7 +391,7 @@ public class ReactiveFullPowerSecurityConfig {
                 status,
                 errorCode,
                 exName,
-                Instant.now()));
+                Instant.now()), operationLogTimeout, metrics);
     }
 
     /**

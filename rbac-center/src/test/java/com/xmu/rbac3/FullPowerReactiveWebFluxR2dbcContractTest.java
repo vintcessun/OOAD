@@ -3,15 +3,20 @@ package com.xmu.rbac3;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.xmu.rbac3.api.common.DataResourceExceptionDiagnostics;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort.FullPowerActivatableRole;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerUserSession;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveSessionPort;
+import com.xmu.rbac3.service.port.security.AuthzSnapshotCachePort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.EncryptedField;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.FieldEncryptionPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.IssuedAccessToken;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.JwtTokenPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.PasswordCryptoPort;
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.RowIntegrityMacPort;
+import com.xmu.rbac3.service.shared.model.SessionStatus;
 import jakarta.persistence.EntityManagerFactory;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,8 +26,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
@@ -56,7 +63,11 @@ import reactor.test.StepVerifier;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "spring.r2dbc.url=r2dbc:h2:mem:///rbac3_reactive_shared;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-            "app.backend-strategy=fullpower"
+            "app.backend-strategy=fullpower",
+            "server.address=127.0.0.1",
+            "app.reactive.admission.enabled=true",
+            "app.reactive.diagnostics.enabled=true",
+            "app.reactive.request-timeout=3s"
         })
 @ActiveProfiles("reactive")
 @AutoConfigureWebTestClient
@@ -97,6 +108,9 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
 
     @Autowired
     private ReactiveMongoTemplate reactiveMongoTemplate;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @SpyBean
     private FullPowerReactiveSessionPort reactiveSessionPortSpy;
@@ -545,6 +559,176 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
                 ps.executeUpdate();
             }
         }
+    }
+
+    /** 真实 DB 执行计数覆盖撤销点读与用户部门联表，确认返回的操作者管辖路径。 */
+    @Test
+    @Order(6)
+    void authenticationReadsRevocationAndVerifiedUserDepartmentInTwoStatements() {
+        var claims = jwtTokenPort.parseAndVerify(issuedBearerToken);
+        var sql = meters.get("rbac.reactive.sql.executed").counter();
+        double before = sql.count();
+        var user = reactiveReadPortSpy.verifyRevocationAndLoadUserReactive(claims.jti(), claims.subject(), claims.tokenVersion())
+                .block(Duration.ofSeconds(3));
+        assertThat(user.userId()).isEqualTo(seededUserId);
+        assertThat(user.departmentId()).isEqualTo(seededRootDeptId);
+        assertThat(user.departmentPath()).isNotBlank();
+        assertThat(sql.count() - before).isEqualTo(2);
+    }
+
+    /** 认证时限取消源订阅，向客户端返回可识别的错误，并容许后续正常认证。 */
+    @Test
+    @Order(7)
+    void requestTimeoutCancelsAuthentication_andInvalidTokenRemainsUnauthorized() {
+        String invalid = issuedBearerToken.substring(0, issuedBearerToken.lastIndexOf('.') + 1) + "AAAA";
+        webTestClient.get().uri("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + invalid)
+                .exchange().expectStatus().isUnauthorized();
+        AtomicBoolean cancelled = new AtomicBoolean();
+        org.mockito.Mockito.doReturn(reactor.core.publisher.Mono.never().doOnCancel(() -> cancelled.set(true)))
+                .when(reactiveReadPortSpy).verifyRevocationAndLoadUserReactive(
+                        org.mockito.Mockito.anyString(), org.mockito.Mockito.anyString(), org.mockito.Mockito.anyLong());
+        try {
+            webTestClient.get().uri("/auth/api-permissions").header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                    .exchange().expectStatus().isEqualTo(503).expectBody()
+                    .jsonPath("$.code").isEqualTo("AUTHORIZATION_STATE_UNAVAILABLE");
+            assertThat(cancelled).isTrue();
+        } finally {
+            org.mockito.Mockito.reset(reactiveReadPortSpy);
+        }
+        webTestClient.get().uri("/auth/api-permissions").header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange().expectStatus().isOk();
+    }
+
+    /** 热缓存命中也必须重新检查已撤销的令牌。 */
+    @Test
+    @Order(8)
+    void revokedTokenFailsEvenWhenSnapshotIsWarm() throws Exception {
+        var claims = jwtTokenPort.parseAndVerify(issuedBearerToken);
+        webTestClient.get().uri("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                .exchange().expectStatus().isOk();
+        try (Connection conn = DriverManager.getConnection(SHARED_H2_JDBC_URL, "sa", "");
+                PreparedStatement insert = conn.prepareStatement(
+                        "INSERT INTO sys_token_revocation(jti, subject, expires_at, created_at) VALUES (?, ?, ?, ?)")) {
+            insert.setString(1, claims.jti());
+            insert.setString(2, claims.subject());
+            insert.setTimestamp(3, Timestamp.from(claims.expiresAt()));
+            insert.setTimestamp(4, Timestamp.from(Instant.now()));
+            insert.executeUpdate();
+            try {
+                webTestClient.get().uri("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                        .exchange().expectStatus().isUnauthorized().expectBody()
+                        .jsonPath("$.code").isEqualTo("TOKEN_REVOKED");
+            } finally {
+                try (PreparedStatement delete = conn.prepareStatement("DELETE FROM sys_token_revocation WHERE jti = ?")) {
+                    delete.setString(1, claims.jti());
+                    delete.executeUpdate();
+                }
+            }
+        }
+    }
+
+    /** 部门分页在响应前继续验签页外候选行。 */
+    @Test
+    @Order(9)
+    void departmentPageFailsClosedForTamperedRowOutsideRequestedPage() throws Exception {
+        String cacheKey = "rbac:reactive:dept-users:" + seededRootDeptId + "::1:1";
+        reactiveRedisTemplate.delete(cacheKey).block(Duration.ofSeconds(3));
+        try (Connection conn = DriverManager.getConnection(SHARED_H2_JDBC_URL, "sa", "");
+                PreparedStatement read = conn.prepareStatement("SELECT integrity_mac FROM sys_user WHERE id = ?");
+                PreparedStatement update = conn.prepareStatement("UPDATE sys_user SET integrity_mac = ? WHERE id = ?")) {
+            read.setLong(1, seededSecondUserId);
+            String originalMac;
+            try (ResultSet rows = read.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                originalMac = rows.getString(1);
+            }
+            update.setLong(2, seededSecondUserId);
+            update.setString(1, "f".repeat(64));
+            update.executeUpdate();
+            try {
+                webTestClient.get().uri("/auth/departments/" + seededRootDeptId + "/users?page=1&pageSize=1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                        .exchange().expectStatus().isEqualTo(503).expectBody()
+                        .jsonPath("$.code").isEqualTo("DATA_INTEGRITY_UNAVAILABLE");
+            } finally {
+                update.setString(1, originalMac);
+                update.executeUpdate();
+            }
+        }
+    }
+
+    /** 已缓存的快照只能用于仍然有效且版本相符的会话。 */
+    @Test
+    @Order(10)
+    void changedSessionVersionUsesNewSnapshotAndRevokedSessionIsRejected() throws Exception {
+        var claims = jwtTokenPort.parseAndVerify(issuedBearerToken);
+        var user = reactiveReadPortSpy.verifyRevocationAndLoadUserReactive(claims.jti(), claims.subject(), claims.tokenVersion())
+                .block(Duration.ofSeconds(3));
+        var previous = reactiveReadPortSpy.loadSessionHeaderForVerifiedUserReactive(user, claims.sessionId(), claims.audienceSystemCode())
+                .block(Duration.ofSeconds(3));
+        var wrongVersionToken = jwtTokenPort.issueToken(claims.subject(), claims.sessionId(), claims.audienceSystemCode(),
+                claims.tokenVersion() + 1);
+        webTestClient.get().uri("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + wrongVersionToken.accessToken())
+                .exchange().expectStatus().isUnauthorized().expectBody().jsonPath("$.code").isEqualTo("TOKEN_REVOKED");
+
+        try (Connection conn = DriverManager.getConnection(SHARED_H2_JDBC_URL, "sa", "");
+                PreparedStatement update = conn.prepareStatement("UPDATE sys_session SET status = ?, version = ? WHERE id = ?")) {
+            update.setLong(3, claims.sessionId());
+            update.setString(1, "ACTIVE");
+            update.setLong(2, previous.sessionVersion() + 1);
+            update.executeUpdate();
+            try {
+                webTestClient.get().uri("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                        .exchange().expectStatus().isOk();
+                String newKey = AuthzSnapshotCachePort.buildScopedKey(previous.systemCode(), previous.sessionId(),
+                        previous.tokenVersion(), previous.sessionVersion() + 1, previous.systemGrantVersion(),
+                        previous.activeRoleClosureVersions());
+                assertThat(reactiveRedisTemplate.hasKey(newKey).block(Duration.ofSeconds(3))).isTrue();
+                update.setString(1, "REVOKED");
+                update.executeUpdate();
+                webTestClient.get().uri("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + issuedBearerToken)
+                        .exchange().expectStatus().isUnauthorized().expectBody()
+                        .jsonPath("$.code").isEqualTo("UNAUTHENTICATED");
+            } finally {
+                update.setString(1, "ACTIVE");
+                update.setLong(2, previous.sessionVersion());
+                update.executeUpdate();
+            }
+        }
+    }
+
+    /** 可激活角色按会话顺序展示，空集合只跳过角色字典查询。 */
+    @Test
+    @Order(11)
+    void activeRoleDisplayPreservesOrderAndSkipsTheEmptyLookup() throws Exception {
+        try (Connection conn = DriverManager.getConnection(SHARED_H2_JDBC_URL, "sa", "");
+                Statement query = conn.createStatement();
+                ResultSet rows = query.executeQuery("SELECT id FROM sys_role WHERE code IN ('COLLEGE_DEAN', 'teacher') ORDER BY id")) {
+            assertThat(rows.next()).isTrue();
+            long dean = rows.getLong(1);
+            assertThat(rows.next()).isTrue();
+            long teacher = rows.getLong(1);
+            var sql = meters.get("rbac.reactive.sql.executed").counter();
+            double start = sql.count();
+            var snapshot = reactiveReadPortSpy.buildSessionActiveRolesSnapshotReactive(
+                            roleDisplaySession(List.of(teacher, Long.MAX_VALUE, dean)))
+                    .block(Duration.ofSeconds(3));
+            double afterDisplay = sql.count();
+            assertThat(snapshot.activatableRoles()).extracting(FullPowerActivatableRole::id).containsExactly(teacher, dean);
+            var emptySnapshot = reactiveReadPortSpy.buildSessionActiveRolesSnapshotReactive(roleDisplaySession(List.of()))
+                    .block(Duration.ofSeconds(3));
+            assertThat(emptySnapshot.activatableRoles()).isEmpty();
+            assertThat(emptySnapshot.dynamicConstraints()).isEqualTo(snapshot.dynamicConstraints());
+            assertThat(afterDisplay - start).isEqualTo(sql.count() - afterDisplay + 1);
+        }
+    }
+
+    /** 为 API5 的展示投影提供会话输入，其他授权字段复用空集合。 */
+    private FullPowerUserSession roleDisplaySession(List<Long> activatableIds) {
+        var claims = jwtTokenPort.parseAndVerify(issuedBearerToken);
+        return new FullPowerUserSession(claims.sessionId(), seededUserId, claims.subject(), claims.audienceSystemCode(),
+                SessionStatus.ACTIVE, claims.expiresAt(), 0L, false, List.of(), activatableIds,
+                List.of(), List.of(), List.of(), List.of(), null);
     }
 
     @Test

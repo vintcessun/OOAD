@@ -1,8 +1,11 @@
 package com.xmu.rbac3.infrastructure.mongo;
 
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.Stage;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.log.OperationalLogPort;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -177,7 +180,7 @@ public class MongoOperationalLogAdapter implements OperationalLogPort {
      *
      * <p>GRASP：纯虚构与保护变化（Pure Fabrication &amp; Protected Variations）。遵循 {@code reactor-webflux} 规范，不在请求链中调用 {@code block()} 或手工 {@code subscribe()}。
      */
-    public Mono<Void> recordOperationLogReactive(OperationLogEntry entry) {
+    public Mono<Void> recordOperationLogReactive(OperationLogEntry entry, Duration timeout, ReactiveReadMetrics metrics) {
         ReactiveMongoTemplate reactive = reactiveMongoProvider.getIfAvailable();
         if (reactive == null) {
             return Mono.empty();
@@ -199,7 +202,7 @@ public class MongoOperationalLogAdapter implements OperationalLogPort {
                 entry.errorCode(),
                 entry.exceptionSimpleName(),
                 entry.occurredAt() == null ? Instant.now() : entry.occurredAt());
-        return reactive.insert(doc)
+        return metrics.observe(Stage.MONGO_OPERATION, Mono.defer(() -> reactive.insert(doc)).timeout(timeout))
                 .onErrorResume(ex -> {
                     FALLBACK_LOG.warn("Reactive MongoDB operation log fallback traceId={}: {}", doc.traceId(), ex.getMessage());
                     return Mono.empty();

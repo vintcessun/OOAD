@@ -1,6 +1,10 @@
 package com.xmu.rbac3.infrastructure.persistence.r2dbc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.Cache;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.CacheResult;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.Stage;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort.FullPowerActivatableRole;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort.FullPowerDynamicConstraintHint;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort.FullPowerSessionActiveRolesSnapshot;
@@ -66,12 +70,14 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
 
     private static final Logger LOG = LoggerFactory.getLogger(R2dbcFullPowerSnapshotAndDirectoryAdapter.class);
     private static final Duration DIRECTORY_CACHE_TTL = Duration.ofMinutes(10);
+    private static final int MAX_ROLE_DISPLAY_BINDINGS = 512;
 
     private final DatabaseClient db;
     private final FieldEncryptionPort fieldEncryptionPort;
     private final RowIntegrityMacPort rowIntegrityMacPort;
     private final ObjectProvider<ReactiveStringRedisTemplate> reactiveRedisProvider;
     private final ObjectMapper objectMapper;
+    private final ReactiveReadMetrics metrics;
 
     /**
      * 注入 R2DBC {@link DatabaseClient}、密码学/验签端口与响应式目录缓存模板（零约束引擎、零会话策略耦合）。
@@ -90,12 +96,14 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
             FieldEncryptionPort fieldEncryptionPort,
             RowIntegrityMacPort rowIntegrityMacPort,
             ObjectProvider<ReactiveStringRedisTemplate> reactiveRedisProvider,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ReactiveReadMetrics metrics) {
         this.db = db;
         this.fieldEncryptionPort = fieldEncryptionPort;
         this.rowIntegrityMacPort = rowIntegrityMacPort;
         this.reactiveRedisProvider = reactiveRedisProvider;
         this.objectMapper = objectMapper;
+        this.metrics = metrics;
     }
 
     private record R2dbcUserRow(
@@ -135,6 +143,9 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     private record R2dbcDeptRow(long id, Long parentId, String code, String name, String path, String status) {
     }
 
+    private record TokenUserAndDepartment(R2dbcUserRow user, Long departmentId, String departmentPath) {
+    }
+
     private record R2dbcConstraintRow(
             long id,
             long systemId,
@@ -167,19 +178,40 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                     if (cnt > 0) {
                         return Mono.error(new BusinessException(BusinessErrorCode.TOKEN_REVOKED, "访问令牌已退出撤销"));
                     }
-                    return findVerifiedUserBySubjectReactive(subject);
+                    return findTokenUserAndDepartmentReactive(subject);
                 })
-                .flatMap(user -> {
+                .flatMap(found -> {
+                    R2dbcUserRow user = found.user();
+                    verifyUserMac(user);
                     if (!"ACTIVE".equals(user.status())) {
                         return Mono.error(new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "用户账号已停用或已注销"));
                     }
                     if (user.tokenVersion() != tokenVersion) {
                         return Mono.error(new BusinessException(BusinessErrorCode.TOKEN_REVOKED, "账号口令或状态已变更，旧令牌已失效"));
                     }
-                    return findDepartmentByIdReactive(user.departmentId())
-                            .map(dept -> new ReactiveVerifiedTokenUser(
-                                    user.id(), user.tokenVersion(), dept.id(), dept.path()));
+                    if (found.departmentId() == null) {
+                        return Mono.error(new BusinessException(BusinessErrorCode.DEPARTMENT_NOT_FOUND, "部门不存在"));
+                    }
+                    return Mono.just(new ReactiveVerifiedTokenUser(
+                            user.id(), user.tokenVersion(), found.departmentId(), found.departmentPath()));
                 });
+    }
+
+    /** 在同一次读取中取得完整验签用户行和管辖路径，调用方按原顺序裁决身份与部门错误。 */
+    private Mono<TokenUserAndDepartment> findTokenUserAndDepartmentReactive(String subject) {
+        return db.sql("""
+                SELECT u.*, d.id AS authz_department_id, d.path AS authz_department_path
+                FROM sys_user u LEFT JOIN sys_department d ON d.id = u.department_id
+                WHERE u.subject = :subject
+                """)
+                .bind("subject", subject)
+                .map((row, metadata) -> {
+                    Number departmentId = row.get("authz_department_id", Number.class);
+                    return new TokenUserAndDepartment(mapUserRow(row), departmentId == null ? null : departmentId.longValue(),
+                            row.get("authz_department_path", String.class));
+                })
+                .one()
+                .switchIfEmpty(Mono.error(new BusinessException(BusinessErrorCode.USER_NOT_FOUND, "用户不存在: " + subject)));
     }
 
     /**
@@ -344,23 +376,19 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
      */
     @Override
     public Mono<FullPowerSessionActiveRolesSnapshot> buildSessionActiveRolesSnapshotReactive(FullPowerUserSession session) {
-        Mono<Map<Long, R2dbcRoleRow>> rolesMono = loadAllRolesMapReactive();
+        Mono<List<FullPowerActivatableRole>> rolesMono = metrics.observe(Stage.ACTIVE_ROLE_DISPLAY,
+                loadRoleDisplayReactive(session.activatableDirectRoleIds()));
         Mono<R2dbcSystemRow> sysMono = findSystemByCodeReactive(session.systemCode());
         return Mono.zip(rolesMono, sysMono)
                 .flatMap(tuple -> {
-                    Map<Long, R2dbcRoleRow> rolesById = tuple.getT1();
+                    List<FullPowerActivatableRole> activatable = tuple.getT1();
                     R2dbcSystemRow system = tuple.getT2();
-                    return Mono.zip(
+                    return metrics.observe(Stage.ACTIVE_ROLE_HINTS, Mono.zip(
                                     loadEnabledSwitchesReactive(system.id()),
                                     loadSystemConstraintSpecsReactive(system.id(), system.code()))
                             .map(swAndRules -> {
                                 Set<String> enabledSwitches = swAndRules.getT1();
                                 List<ConstraintRuleSpec> specs = swAndRules.getT2();
-                                List<FullPowerActivatableRole> activatable = session.activatableDirectRoleIds().stream()
-                                        .map(rolesById::get)
-                                        .filter(Objects::nonNull)
-                                        .map(r -> new FullPowerActivatableRole(r.id(), r.code(), r.name()))
-                                        .toList();
                                 List<FullPowerDynamicConstraintHint> hints = new ArrayList<>();
                                 for (ConstraintRuleSpec spec : specs) {
                                     if (!spec.enabled() || !enabledSwitches.contains(spec.key().switchCategory())) {
@@ -388,8 +416,27 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                                         session.activeDirectRoleIds(),
                                         List.copyOf(hints),
                                         session.mergedEffectivePermissions());
-                            });
+                            }));
                 });
+    }
+
+    /** 仅加载会话可激活角色的展示字段，并按会话原顺序返回；大量 ID 沿用字典读取。 */
+    private Mono<List<FullPowerActivatableRole>> loadRoleDisplayReactive(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return Mono.just(List.of());
+        }
+        if (ids.size() > MAX_ROLE_DISPLAY_BINDINGS) {
+            return loadAllRolesMapReactive().map(roles -> ids.stream().map(roles::get)
+                    .filter(Objects::nonNull)
+                    .map(role -> new FullPowerActivatableRole(role.id(), role.code(), role.name())).toList());
+        }
+        return db.sql("SELECT id, code, name FROM sys_role WHERE id IN (:ids)")
+                .bind("ids", ids)
+                .map((row, metadata) -> new FullPowerActivatableRole(readLong(row, "id"),
+                        row.get("code", String.class), row.get("name", String.class)))
+                .all()
+                .collectMap(FullPowerActivatableRole::id)
+                .map(roles -> ids.stream().map(roles::get).filter(Objects::nonNull).toList());
     }
 
     /**
@@ -401,7 +448,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
         String cacheKey = "rbac:reactive:dept-page:"
                 + (query.parentId() == null ? "root" : query.parentId())
                 + ":" + kw + ":" + query.page() + ":" + query.pageSize();
-        return getOrComputeReactiveCache(cacheKey, DepartmentPageResult.class, () ->
+        return getOrComputeReactiveCache(Cache.DEPARTMENT_PAGE, cacheKey, DepartmentPageResult.class, () ->
                 db.sql("SELECT id, parent_id, code, name, path, status FROM sys_department WHERE status = 'ENABLED' ORDER BY id ASC")
                         .map((row, meta) -> mapDeptRow(row))
                         .all()
@@ -443,7 +490,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
         String kw = query.keyword() == null ? "" : query.keyword().trim();
         String lowerKw = kw.toLowerCase(Locale.ROOT);
         String cacheKey = "rbac:reactive:dept-users:" + query.departmentId() + ":" + kw + ":" + query.page() + ":" + query.pageSize();
-        return getOrComputeReactiveCache(cacheKey, DepartmentUserPageResult.class, () ->
+        return getOrComputeReactiveCache(Cache.DEPARTMENT_USERS, cacheKey, DepartmentUserPageResult.class, () ->
                 findDepartmentByIdReactive(query.departmentId())
                         .filter(d -> "ENABLED".equals(d.status()))
                         .switchIfEmpty(Mono.error(new BusinessException(
@@ -554,7 +601,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     @Override
     public Mono<LookupUserResult> lookupActiveUserBySubjectReactive(String subject) {
         String cacheKey = "rbac:reactive:user-lookup:" + subject;
-        return getOrComputeReactiveCache(cacheKey, LookupUserResult.class, () ->
+        return getOrComputeReactiveCache(Cache.USER_LOOKUP, cacheKey, LookupUserResult.class, () ->
                 findVerifiedUserBySubjectReactive(subject)
                         .filter(u -> "ACTIVE".equals(u.status()))
                         .switchIfEmpty(Mono.error(new BusinessException(
@@ -995,10 +1042,10 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
             Long sessionId,
             int attempt,
             int maxAttempts) {
-        return Mono.zip(
+        return metrics.observe(Stage.SIMULATION_PRE, Mono.zip(
                         findSystemByCodeReactive(systemCode),
                         findTargetUserForSimulationReactive(userId),
-                        loadAllRolesMapReactive())
+                        loadAllRolesMapReactive()))
                 .flatMap(preTuple -> {
                     R2dbcSystemRow preSystem = preTuple.getT1();
                     R2dbcUserRow preUser = preTuple.getT2();
@@ -1010,7 +1057,7 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                             : loadReferenceSessionRolesReactive(sessionId, preUser.id(), preSystem.id())
                                     .map(Optional::of);
 
-                    return Mono.zip(
+                    return metrics.observe(Stage.SIMULATION_READ, Mono.zip(
                                     findDepartmentByIdReactive(preUser.departmentId()),
                                     refSessionRolesMono,
                                     loadGlobalAdjacencyReactive(),
@@ -1020,16 +1067,17 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                                     loadSystemSimulationApiRoutesReactive(preSystem.id()),
                                     Mono.zip(
                                             loadEnabledSwitchesReactive(preSystem.id()),
-                                            loadSystemConstraintSpecsReactive(preSystem.id(), preSystem.code())))
-                            .flatMap(body -> Mono.zip(
+                                            loadSystemConstraintSpecsReactive(preSystem.id(), preSystem.code()))))
+                            .flatMap(body -> metrics.observe(Stage.SIMULATION_POST, Mono.zip(
                                             findSystemByIdReactive(preSystem.id()),
                                             findTargetUserForSimulationReactive(preUser.id()),
-                                            loadAllRolesMapReactive())
+                                            loadAllRolesMapReactive()))
                                     .flatMap(postTuple -> {
                                         ReactiveSimulationStamp postStamp = buildReactiveSimulationStamp(
                                                 postTuple.getT1(), postTuple.getT2(), postTuple.getT3());
                                         if (!preStamp.equals(postStamp)) {
                                             if (attempt < maxAttempts) {
+                                                metrics.simulationRetry();
                                                 return loadConsistentSimulationSnapshotAttemptReactive(
                                                         systemCode, userId, sessionId, attempt + 1, maxAttempts);
                                             }
@@ -1175,21 +1223,27 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
     /**
      * 从响应式 Redis 读缓存获取 JSON 反序列化结果；若缓存未命中或 Redis 降级则透明回源 R2DBC 并在成功后异步回填。
      */
-    private <T> Mono<T> getOrComputeReactiveCache(String key, Class<T> valueType, Supplier<Mono<T>> dbLoader) {
+    private <T> Mono<T> getOrComputeReactiveCache(Cache cache, String key, Class<T> valueType, Supplier<Mono<T>> dbLoader) {
         ReactiveStringRedisTemplate redis = reactiveRedisProvider.getIfAvailable();
         if (redis == null) {
+            metrics.cache(cache, CacheResult.UNAVAILABLE);
             return dbLoader.get();
         }
-        return redis.opsForValue().get(key)
+        return metrics.observe(Stage.REDIS_READ, redis.opsForValue().get(key))
+                .switchIfEmpty(Mono.fromRunnable(() -> metrics.cache(cache, CacheResult.MISS)))
                 .flatMap(raw -> {
                     try {
-                        return Mono.just(objectMapper.readValue(raw, valueType));
+                        T value = objectMapper.readValue(raw, valueType);
+                        metrics.cache(cache, value == null ? CacheResult.INVALID : CacheResult.HIT);
+                        return Mono.justOrEmpty(value);
                     } catch (Exception ex) {
+                        metrics.cache(cache, CacheResult.INVALID);
                         return Mono.empty();
                     }
                 })
                 .onErrorResume(ex -> {
-                    LOG.warn("Reactive directory cache GET fallback key={}: {}", key, ex.getMessage());
+                    metrics.cache(cache, CacheResult.UNAVAILABLE);
+                    LOG.warn("Reactive directory cache GET fallback: {}", ex.getClass().getSimpleName());
                     return Mono.empty();
                 })
                 .switchIfEmpty(Mono.defer(() -> dbLoader.get().flatMap(computed -> {
@@ -1197,8 +1251,14 @@ public class R2dbcFullPowerSnapshotAndDirectoryAdapter implements FullPowerReact
                         String json = objectMapper.writeValueAsString(computed);
                         return redis.opsForValue().set(key, json, DIRECTORY_CACHE_TTL)
                                 .onErrorResume(ex -> Mono.just(false))
+                                .doOnNext(saved -> {
+                                    if (!saved) {
+                                        metrics.cache(cache, CacheResult.WRITE_FAILED);
+                                    }
+                                })
                                 .thenReturn(computed);
                     } catch (Exception ex) {
+                        metrics.cache(cache, CacheResult.WRITE_FAILED);
                         return Mono.just(computed);
                     }
                 })));

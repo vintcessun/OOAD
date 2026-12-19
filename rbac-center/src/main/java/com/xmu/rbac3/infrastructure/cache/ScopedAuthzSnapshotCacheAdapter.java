@@ -2,6 +2,10 @@ package com.xmu.rbac3.infrastructure.cache;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.Cache;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.CacheResult;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.Stage;
 import com.xmu.rbac3.service.port.security.AuthzSnapshotCachePort;
 import com.xmu.rbac3.service.port.security.CachedSessionAuthzSnapshot;
 import java.time.Duration;
@@ -29,6 +33,7 @@ public class ScopedAuthzSnapshotCacheAdapter implements AuthzSnapshotCachePort {
     private final ObjectProvider<StringRedisTemplate> syncRedisProvider;
     private final ObjectProvider<ReactiveStringRedisTemplate> reactiveRedisProvider;
     private final ObjectMapper objectMapper;
+    private final ReactiveReadMetrics reactiveMetrics;
 
     /**
      * 注入同步与响应式 Redis 模板及 JSON 序列化器。
@@ -43,10 +48,12 @@ public class ScopedAuthzSnapshotCacheAdapter implements AuthzSnapshotCachePort {
     public ScopedAuthzSnapshotCacheAdapter(
             ObjectProvider<StringRedisTemplate> syncRedisProvider,
             ObjectProvider<ReactiveStringRedisTemplate> reactiveRedisProvider,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ObjectProvider<ReactiveReadMetrics> reactiveMetrics) {
         this.syncRedisProvider = syncRedisProvider;
         this.reactiveRedisProvider = reactiveRedisProvider;
         this.objectMapper = objectMapper;
+        this.reactiveMetrics = reactiveMetrics.getIfAvailable(() -> new ReactiveReadMetrics(null));
     }
 
     /**
@@ -103,18 +110,24 @@ public class ScopedAuthzSnapshotCacheAdapter implements AuthzSnapshotCachePort {
     public Mono<CachedSessionAuthzSnapshot> getReactive(String scopedKey) {
         ReactiveStringRedisTemplate redis = reactiveRedisProvider.getIfAvailable();
         if (redis == null) {
+            reactiveMetrics.cache(Cache.SESSION_SNAPSHOT, CacheResult.UNAVAILABLE);
             return Mono.empty();
         }
-        return redis.opsForValue().get(scopedKey)
+        return reactiveMetrics.observe(Stage.REDIS_READ, redis.opsForValue().get(scopedKey))
+                .switchIfEmpty(Mono.fromRunnable(() -> reactiveMetrics.cache(Cache.SESSION_SNAPSHOT, CacheResult.MISS)))
                 .flatMap(raw -> {
                     try {
-                        return Mono.just(objectMapper.readValue(raw, CachedSessionAuthzSnapshot.class));
+                        var snapshot = objectMapper.readValue(raw, CachedSessionAuthzSnapshot.class);
+                        reactiveMetrics.cache(Cache.SESSION_SNAPSHOT, snapshot == null ? CacheResult.INVALID : CacheResult.HIT);
+                        return Mono.justOrEmpty(snapshot);
                     } catch (JsonProcessingException ex) {
+                        reactiveMetrics.cache(Cache.SESSION_SNAPSHOT, CacheResult.INVALID);
                         return Mono.empty();
                     }
                 })
                 .onErrorResume(ex -> {
-                    LOG.warn("Reactive Redis GET degraded key={}: {}", scopedKey, ex.getMessage());
+                    reactiveMetrics.cache(Cache.SESSION_SNAPSHOT, CacheResult.UNAVAILABLE);
+                    LOG.warn("Reactive Redis GET degraded: {}", ex.getClass().getSimpleName());
                     return Mono.empty();
                 });
     }
@@ -136,11 +149,17 @@ public class ScopedAuthzSnapshotCacheAdapter implements AuthzSnapshotCachePort {
             String json = objectMapper.writeValueAsString(snapshot);
             return redis.opsForValue().set(scopedKey, json, SNAPSHOT_TTL)
                     .onErrorResume(ex -> {
-                        LOG.warn("Reactive Redis PUT degraded key={}: {}", scopedKey, ex.getMessage());
+                        LOG.warn("Reactive Redis PUT degraded: {}", ex.getClass().getSimpleName());
                         return Mono.just(false);
+                    })
+                    .doOnNext(saved -> {
+                        if (!saved) {
+                            reactiveMetrics.cache(Cache.SESSION_SNAPSHOT, CacheResult.WRITE_FAILED);
+                        }
                     })
                     .then();
         } catch (JsonProcessingException ex) {
+            reactiveMetrics.cache(Cache.SESSION_SNAPSHOT, CacheResult.WRITE_FAILED);
             return Mono.empty();
         }
     }

@@ -14,6 +14,8 @@ import com.xmu.rbac3.infrastructure.persistence.adapter.fullpower.JpaFullPowerSe
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.LoginAttemptPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.Stage;
 import com.xmu.rbac3.infrastructure.persistence.r2dbc.R2dbcFullPowerSnapshotAndDirectoryAdapter;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ConstraintRoleMemberJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ConstraintRuleJpaRepository;
@@ -510,9 +512,10 @@ public class BackendParadigmCompositionConfig {
                 FieldEncryptionPort fieldEncryptionPort,
                 RowIntegrityMacPort rowIntegrityMacPort,
                 ObjectProvider<ReactiveStringRedisTemplate> reactiveRedisProvider,
-                ObjectMapper objectMapper) {
+                ObjectMapper objectMapper,
+                ReactiveReadMetrics metrics) {
             return new R2dbcFullPowerSnapshotAndDirectoryAdapter(
-                    db, fieldEncryptionPort, rowIntegrityMacPort, reactiveRedisProvider, objectMapper);
+                    db, fieldEncryptionPort, rowIntegrityMacPort, reactiveRedisProvider, objectMapper, metrics);
         }
 
         /** 装配响应式作用域缓存与纯领域会话策略协调器。 */
@@ -520,9 +523,10 @@ public class BackendParadigmCompositionConfig {
         public ReactiveSessionAuthzResolver reactiveSessionAuthzResolver(
                 FullPowerReactiveReadPort reactiveReadPort,
                 AuthzSnapshotCachePort snapshotCachePort,
-                SessionAuthorizationPolicy sessionAuthorizationPolicy) {
+                SessionAuthorizationPolicy sessionAuthorizationPolicy,
+                ReactiveReadMetrics metrics) {
             return new ReactiveSessionAuthzResolver(
-                    reactiveReadPort, snapshotCachePort, sessionAuthorizationPolicy);
+                    reactiveReadPort, snapshotCachePort, sessionAuthorizationPolicy, metrics);
         }
 
         /** 装配响应式高频只读查询用例服务（覆盖 NFR-04 全部 9 项高频只读业务接口）。 */
@@ -530,8 +534,10 @@ public class BackendParadigmCompositionConfig {
         public FullPowerReactiveQueryService fullPowerReactiveQueryService(
                 FullPowerReactiveReadPort reactiveReadPort,
                 FullPowerReactiveSessionPort reactiveSessionPort,
-                AuthorizationSimulationPolicy simulationPolicy) {
-            return new FullPowerReactiveQueryService(reactiveReadPort, reactiveSessionPort, simulationPolicy);
+                AuthorizationSimulationPolicy simulationPolicy,
+                ReactiveReadMetrics metrics) {
+            return new FullPowerReactiveQueryService(reactiveReadPort, reactiveSessionPort, simulationPolicy,
+                    work -> metrics.measure(Stage.SIMULATION_POLICY, work));
         }
     }
 }

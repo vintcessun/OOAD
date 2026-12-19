@@ -18,8 +18,11 @@ import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.reactive.ReactiveHighFrequencyQueryUseCase;
 import com.xmu.rbac3.service.shared.policy.AuthorizationSimulationPolicy;
+import com.xmu.rbac3.service.shared.policy.AuthorizationSimulationPolicy.SimulationDecisionReport;
 import com.xmu.rbac3.service.shared.policy.AuthorizationSimulationPolicy.SimulationTargetQuery;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import reactor.core.publisher.Mono;
 
 /**
@@ -30,6 +33,7 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
     private final FullPowerReactiveReadPort reactiveReadPort;
     private final FullPowerReactiveSessionPort reactiveSessionPort;
     private final AuthorizationSimulationPolicy simulationPolicy;
+    private final Function<Supplier<SimulationDecisionReport>, SimulationDecisionReport> runSimulationPolicy;
 
     /**
      * 装配响应式 R2DBC 只读数据端口、满血会话恢复端口与纯领域模拟鉴权策略。
@@ -40,14 +44,17 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
      * @param reactiveReadPort    响应式 R2DBC 窄只读数据端口
      * @param reactiveSessionPort 响应式满血会话加载与策略推导端口
      * @param simulationPolicy    纯内存无状态鉴权模拟推导策略
+     * @param runSimulationPolicy 由装配层提供的策略执行观测，隔离具体计量实现
      */
     public FullPowerReactiveQueryService(
             FullPowerReactiveReadPort reactiveReadPort,
             FullPowerReactiveSessionPort reactiveSessionPort,
-            AuthorizationSimulationPolicy simulationPolicy) {
+            AuthorizationSimulationPolicy simulationPolicy,
+            Function<Supplier<SimulationDecisionReport>, SimulationDecisionReport> runSimulationPolicy) {
         this.reactiveReadPort = reactiveReadPort;
         this.reactiveSessionPort = reactiveSessionPort;
         this.simulationPolicy = Objects.requireNonNull(simulationPolicy, "simulationPolicy must not be null");
+        this.runSimulationPolicy = Objects.requireNonNull(runSimulationPolicy, "runSimulationPolicy must not be null");
     }
 
     /**
@@ -209,11 +216,11 @@ public class FullPowerReactiveQueryService implements ReactiveHighFrequencyQuery
         return reactiveSessionPort.requireCurrentOperatorReactive()
                 .flatMap(actor -> reactiveReadPort
                         .loadConsistentSimulationSnapshotReactive(query.systemCode(), query.userId(), query.sessionId())
-                        .map(snapshot -> {
+                        .map(snapshot -> runSimulationPolicy.apply(() -> {
                             simulationPolicy.assertOperatorCanInspectUser(
                                     actor, snapshot.userId(), snapshot.userDepartmentPath());
                             return simulationPolicy.simulate(snapshot, query);
-                        })
+                        }))
                         .map(report -> new AuthorizationEvaluationResult(
                                 report.allowed(), report.reason(), report.traceId())));
     }

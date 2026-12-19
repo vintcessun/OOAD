@@ -27,6 +27,16 @@ spring:
 
 app:
   backend-strategy: fullpower
+  reactive:
+    admission:
+      enabled: ${APP_REACTIVE_ADMISSION_ENABLED:false}
+      max-inflight: ${APP_REACTIVE_ADMISSION_MAX_INFLIGHT:30}
+    r2dbc:
+      max-pending-acquire: ${APP_REACTIVE_R2DBC_MAX_PENDING_ACQUIRE:}
+    request-timeout: ${APP_REACTIVE_REQUEST_TIMEOUT:10s}
+    operation-log-timeout: ${APP_REACTIVE_OPERATION_LOG_TIMEOUT:5s}
+    diagnostics:
+      enabled: ${APP_REACTIVE_DIAGNOSTICS_ENABLED:false}
   bootstrap:
     enabled: false
   jwt:

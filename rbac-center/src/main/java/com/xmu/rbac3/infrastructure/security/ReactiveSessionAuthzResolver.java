@@ -1,5 +1,7 @@
 package com.xmu.rbac3.infrastructure.security;
 
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics;
+import com.xmu.rbac3.infrastructure.metrics.ReactiveReadMetrics.Stage;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerUserSession;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort;
 import com.xmu.rbac3.service.fullpower.reactive.FullPowerReactiveReadPort.ReactiveSessionHeader;
@@ -40,6 +42,7 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
     private final FullPowerReactiveReadPort reactiveReadPort;
     private final AuthzSnapshotCachePort snapshotCachePort;
     private final SessionAuthorizationPolicy sessionAuthorizationPolicy;
+    private final ReactiveReadMetrics metrics;
 
     /**
      * 装配响应式 R2DBC 只读端口、作用域缓存端口与纯领域会话授权推导策略。
@@ -53,10 +56,12 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
     public ReactiveSessionAuthzResolver(
             FullPowerReactiveReadPort reactiveReadPort,
             AuthzSnapshotCachePort snapshotCachePort,
-            SessionAuthorizationPolicy sessionAuthorizationPolicy) {
+            SessionAuthorizationPolicy sessionAuthorizationPolicy,
+            ReactiveReadMetrics metrics) {
         this.reactiveReadPort = reactiveReadPort;
         this.snapshotCachePort = snapshotCachePort;
         this.sessionAuthorizationPolicy = sessionAuthorizationPolicy;
+        this.metrics = metrics;
     }
 
     /**
@@ -75,7 +80,8 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
             long sessionId,
             String audienceSystemCode,
             long tokenVersion) {
-        return reactiveReadPort.verifyRevocationAndLoadUserReactive(jti, subject, tokenVersion)
+        return metrics.observe(Stage.TOKEN_STATE,
+                        reactiveReadPort.verifyRevocationAndLoadUserReactive(jti, subject, tokenVersion))
                 .flatMap(verifiedUser -> resolveHeaderToSnapshotPairReactive(
                                 reactiveReadPort.loadSessionHeaderForVerifiedUserReactive(
                                         verifiedUser, sessionId, audienceSystemCode))
@@ -152,7 +158,7 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
      * @return 会话头部与授权快照配对流
      */
     private Mono<HeaderAndSnapshot> resolveHeaderToSnapshotPairReactive(Mono<ReactiveSessionHeader> headerMono) {
-        return headerMono
+        return metrics.observe(Stage.SESSION_HEADER, headerMono)
                 .flatMap(header -> {
                     String scopedKey = AuthzSnapshotCachePort.buildScopedKey(
                             header.systemCode(),
@@ -163,8 +169,9 @@ public class ReactiveSessionAuthzResolver implements FullPowerReactiveSessionPor
                             header.activeRoleClosureVersions());
                     return snapshotCachePort.getReactive(scopedKey)
                             .switchIfEmpty(Mono.defer(() ->
-                                    reactiveReadPort.loadAuthoritativeSessionInputsReactive(header)
-                                            .map(sessionAuthorizationPolicy::deriveSessionSnapshot)
+                                    metrics.observe(Stage.SNAPSHOT_INPUTS, reactiveReadPort.loadAuthoritativeSessionInputsReactive(header))
+                                            .map(inputs -> metrics.measure(Stage.SNAPSHOT_DERIVATION,
+                                                    () -> sessionAuthorizationPolicy.deriveSessionSnapshot(inputs)))
                                             .flatMap(derived -> snapshotCachePort.putReactive(scopedKey, derived)
                                                     .thenReturn(derived))))
                             .map(snapshot -> new HeaderAndSnapshot(header, snapshot));
