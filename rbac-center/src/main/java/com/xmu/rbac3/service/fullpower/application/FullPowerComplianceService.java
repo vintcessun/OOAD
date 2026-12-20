@@ -75,17 +75,29 @@ public class FullPowerComplianceService implements FullPowerComplianceGateway {
     }
 
     /**
-     * 核验操作者的根部门全局配置写资格与内置 {@code SUPER_ADMIN} 角色保护规则。
+     * 核验操作者的根部门（{@code /1/}）全局配置写资格。
      *
-     * <p>职责：阻断非根部门写全局配置以及无 {@code SUPER_ADMIN} 有效角色者触碰内置角色。
+     * <p>职责：阻断非根部门管理用户修改全局角色、继承图或约束配置。
      * <p>GRASP：保护变化（Protected Variations）。
      *
-     * @param actor              当前操作者上下文
-     * @param touchesBuiltinRole 是否触及内置角色
+     * @param actor 当前操作者上下文
      */
     @Override
-    public void assertRootOperatorAndSuperAdminProtection(OperatorContext actor, boolean touchesBuiltinRole) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, touchesBuiltinRole);
+    public void assertRootDepartmentOperator(OperatorContext actor) {
+        ceilingPolicy.assertRootDepartmentOperator(actor);
+    }
+
+    /**
+     * 核验触及内置 {@code SUPER_ADMIN} 角色的操作者具备根部门资格与当前会话有效超级管理员身份。
+     *
+     * <p>职责：阻断无 {@code SUPER_ADMIN} 有效角色的根部门管理员触碰内置角色或其关联继承边。
+     * <p>GRASP：保护变化（Protected Variations）。
+     *
+     * @param actor 当前操作者上下文
+     */
+    @Override
+    public void assertSuperAdminForBuiltinRole(OperatorContext actor) {
+        ceilingPolicy.assertSuperAdminForBuiltinRole(actor);
     }
 
     /**

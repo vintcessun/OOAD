@@ -104,7 +104,7 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
     @Transactional
     @GrantMutation(eventType = "ROLE_CREATED", objectType = "ROLE")
     public RoleNodeItem createRole(CreateRoleCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         String code = requireNonBlank(command.code(), "角色编码不能为空");
         String name = requireNonBlank(command.name(), "角色中文名称不能为空");
         if (persistencePort.findRoleByCode(code).isPresent()) {
@@ -131,7 +131,11 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
         OperatorContext actor = operatorProvider.requireCurrentOperator();
         RoleDetailRecord role = persistencePort.findRoleById(command.roleId())
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "目标角色不存在"));
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, role.builtin());
+        if (role.builtin()) {
+            ceilingPolicy.assertSuperAdminForBuiltinRole(actor);
+        } else {
+            ceilingPolicy.assertRootDepartmentOperator(actor);
+        }
         assertExpectedVersion(role.version(), command.expectedVersion(), "角色版本已过期，请刷新重试");
 
         String name = requireNonBlank(command.name(), "角色中文名称不能为空");
@@ -155,7 +159,7 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
     @GrantMutation(eventType = "ROLE_ENABLED", objectType = "ROLE")
     public RoleNodeItem enableRole(long roleId, long expectedVersion) {
         OperatorContext actor = operatorProvider.requireCurrentOperator();
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
+        ceilingPolicy.assertRootDepartmentOperator(actor);
         persistencePort.acquireGlobalCoordinationLock();
         RoleDetailRecord role = persistencePort.findRoleById(roleId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "目标角色不存在"));
@@ -194,7 +198,7 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
     @GrantMutation(eventType = "ROLE_DISABLED", objectType = "ROLE")
     public RoleNodeItem disableRole(long roleId, long expectedVersion) {
         OperatorContext actor = operatorProvider.requireCurrentOperator();
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
+        ceilingPolicy.assertRootDepartmentOperator(actor);
         persistencePort.acquireGlobalCoordinationLock();
         RoleDetailRecord role = persistencePort.findRoleById(roleId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "目标角色不存在"));
@@ -234,7 +238,7 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
     @Transactional
     @GrantMutation(eventType = "ROLE_DELETED", objectType = "ROLE")
     public void deleteRole(long roleId) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         RoleDetailRecord role = persistencePort.findRoleById(roleId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "目标角色不存在"));
         if (role.builtin() || "SUPER_ADMIN".equals(role.code())) {
@@ -265,7 +269,7 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "CONSTRAINT_RULE_UPDATED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec updateConstraintRule(UpdateConstraintCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         ConstraintDimension dim = ConstraintEnumParsers.parseDimension(command.dimension());
         ConstraintKind kind = ConstraintEnumParsers.parseKind(command.kind());
         String name = requireNonBlank(command.name(), "约束规则名称不能为空");
@@ -327,9 +331,8 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
         return updatedSpec;
     }
 
-    /** 校验约束规则引用的角色 ID 与同系统非 {@code DIRECTORY} UI 资源 ID 真实存在。 */
+    /** 校验约束规则引用的角色 ID 与同系统非 {@code DIRECTORY} UI 资源 ID 真实存在（角色仅做主键窄查询，消除印记耦合）。 */
     private void validateConstraintReferencedMembers(long systemId, ConstraintRuleSpec spec) {
-        Map<Long, RoleSummaryRecord> roles = persistencePort.loadAllRolesMap();
         Set<Long> referencedRoles = new LinkedHashSet<>();
         if (spec.targetRoleId() != null) {
             referencedRoles.add(spec.targetRoleId());
@@ -339,9 +342,12 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
         }
         referencedRoles.addAll(spec.memberRoleIds());
         referencedRoles.addAll(spec.consequentRoleIds());
-        for (Long rid : referencedRoles) {
-            if (!roles.containsKey(rid)) {
-                throw new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "约束引用的角色不存在: " + rid);
+        if (!referencedRoles.isEmpty()) {
+            Set<Long> existingRoleIds = persistencePort.findExistingRoleIds(referencedRoles);
+            for (Long rid : referencedRoles) {
+                if (!existingRoleIds.contains(rid)) {
+                    throw new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "约束引用的角色不存在: " + rid);
+                }
             }
         }
 

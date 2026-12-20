@@ -58,6 +58,9 @@ public interface RoleConstraintGovernancePersistencePort {
     /** 查询全部全局角色摘要映射（按主键升序）。 */
     Map<Long, RoleSummaryRecord> loadAllRolesMap();
 
+    /** 仅查询候选角色 ID 集合中真实存在的角色主键集合（避免加载完整角色摘要对象产生印记耦合）。 */
+    Set<Long> findExistingRoleIds(Collection<Long> candidateRoleIds);
+
     /** 读取全局启用态角色 ID 集合。 */
     Set<Long> loadEnabledRoleIds();
 

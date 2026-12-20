@@ -83,7 +83,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "CONSTRAINT_RULE_CREATED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec createConstraint(CreateConstraintCommand cmd) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         ConstraintDimension dim = ConstraintEnumParsers.parseDimension(cmd.dimension());
         ConstraintKind kind = ConstraintEnumParsers.parseKind(cmd.kind());
         ConstraintRuleSpec draft = new ConstraintRuleSpec(
@@ -131,7 +131,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "CONSTRAINT_RULE_ENABLED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec enableConstraint(ChangeConstraintStatusCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         repository.acquireGlobalGraphLock();
         ConstraintRuleAggregate agg = repository.loadConstraintAggregate(command.constraintId());
         agg.assertVersionMatches(command.expectedVersion());
@@ -166,7 +166,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     @Transactional
     @GrantMutation(eventType = "CONSTRAINT_RULE_DISABLED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec disableConstraint(ChangeConstraintStatusCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         repository.acquireGlobalGraphLock();
         ConstraintRuleAggregate agg = repository.loadConstraintAggregate(command.constraintId());
         agg.assertVersionMatches(command.expectedVersion());
@@ -188,7 +188,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     @Transactional
     @GrantMutation(eventType = "CONSTRAINT_RULE_DELETED", objectType = "CONSTRAINT_RULE")
     public void deleteDisabledConstraint(long constraintId) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         repository.acquireGlobalGraphLock();
         ConstraintRuleAggregate agg = repository.loadConstraintAggregate(constraintId);
         agg.assertDeletable();
@@ -211,7 +211,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "SYSTEM_CONSTRAINT_SWITCH_TOGGLED", objectType = "SYSTEM_SWITCH")
     public Map<String, Boolean> toggleSystemConstraintSwitch(ToggleSystemSwitchCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         repository.acquireGlobalGraphLock();
         Map<String, Boolean> updated = repository.updateSystemSwitch(
                 command.systemId(), command.category(), command.enabled(), command.expectedVersion());

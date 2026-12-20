@@ -39,6 +39,6 @@
 
 |M07
 |API 与设计文档负责人
-|确定三处已核实的差异以哪一侧为准。约束编辑 OpenAPI 写 `PATCH`、控制器用 `PUT`；用户有效权限 OpenAPI 缺路径末段 `/{systemCode}`；清单同步 OpenAPI 写 `manifest:sync`、控制器用 `manifest/sync`。
-|发布统一的接口合同后对照响应和客户端请求复验，更新 OpenAPI、测试和交付材料。
+|核对三处已对齐接口（约束编辑 `PUT /api/v1/constraints/{constraintId}`、用户有效权限 `GET /api/v1/users/{userId}/effective-permissions/{systemCode}`、清单预演与同步 `POST /api/v1/systems/{systemCode}/manifest/preview` 与 `/manifest/sync`）与 `openapi-rbac3.yaml` 完全一致。
+|`openapi-rbac3.yaml` 已按后端控制器、自举 API 目录与前端实际调用统一修正；现场对照响应与客户端请求复验。
 |===

@@ -103,7 +103,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @Transactional
     @GrantMutation(eventType = "SYSTEM_CREATED", objectType = "SYSTEM")
     public SystemSummaryItem createSystem(CreateSystemCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         String code = requireNonBlank(command.code(), "系统编码不能为空");
         String name = requireNonBlank(command.name(), "系统中文名称不能为空");
         if (ConstraintOwnership.GLOBAL.equalsIgnoreCase(code)) {
@@ -130,7 +130,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @Transactional
     @GrantMutation(eventType = "SYSTEM_UPDATED", objectType = "SYSTEM")
     public SystemSummaryItem updateSystem(UpdateSystemCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         String name = requireNonBlank(command.name(), "系统中文名称不能为空");
         SystemRecord sys = persistencePort.findSystemById(command.systemId())
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "目标业务系统不存在"));
@@ -153,7 +153,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @Transactional
     @GrantMutation(eventType = "SYSTEM_ENABLED", objectType = "SYSTEM")
     public SystemSummaryItem enableSystem(long systemId, long expectedVersion) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         persistencePort.acquireGlobalCoordinationLock();
         SystemRecord sys = persistencePort.findSystemById(systemId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "目标业务系统不存在"));
@@ -184,7 +184,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "SYSTEM_DISABLED", objectType = "SYSTEM")
     public SystemSummaryItem disableSystem(long systemId, long expectedVersion) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         SystemRecord sys = persistencePort.findSystemById(systemId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "目标业务系统不存在"));
         if ("rbac-center".equals(sys.code())) {
@@ -222,7 +222,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @GrantMutation(eventType = "UI_RESOURCE_CREATED", objectType = "UI_RESOURCE")
     public UiResourceCatalogItem createUiResource(CreateUiResourceCommand command) {
         OperatorContext actor = operatorProvider.requireCurrentOperator();
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
+        ceilingPolicy.assertRootDepartmentOperator(actor);
         SystemRecord sys = requireSystemByCode(command.systemCode());
         String type = normalizeEnumValue(command.type(), ALLOWED_UI_TYPES, "UI 节点类型必须为 DIRECTORY、MENU 或 BUTTON");
         String code = requireNonBlank(command.code(), "UI 权限编码不能为空");
@@ -260,7 +260,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "UI_RESOURCE_UPDATED", objectType = "UI_RESOURCE")
     public UiResourceCatalogItem updateUiResource(UpdateUiResourceCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         persistencePort.acquireGlobalCoordinationLock();
         UiResourceRecord entity = persistencePort.findUiResourceById(command.resourceId())
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标 UI 权限节点不存在"));
@@ -271,6 +271,11 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
         String labelZh = requireNonBlank(command.labelZh(), "UI 中文名称不能为空");
         if ("LOGIN".equals(entity.code()) && (command.parentId() != null || !"MENU".equals(type))) {
             throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "顶层 LOGIN 根节点必须保持无父节点的 MENU 类型");
+        }
+        if (entity.protectedCore() && !type.equals(entity.type())) {
+            throw new BusinessException(
+                    BusinessErrorCode.PROTECTED_CORE_MODIFICATION_FORBIDDEN,
+                    "权限中心核心自举界面节点禁止变更节点类型: " + entity.code());
         }
         if ("DIRECTORY".equals(type) && !"DIRECTORY".equals(entity.type())) {
             if (persistencePort.isUiResourceReferencedByRoleOrConstraint(entity.id())) {
@@ -319,7 +324,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @Transactional
     @GrantMutation(eventType = "UI_RESOURCE_ENABLED", objectType = "UI_RESOURCE")
     public UiResourceCatalogItem enableUiResource(long resourceId, long expectedVersion) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         persistencePort.acquireGlobalCoordinationLock();
         UiResourceRecord entity = persistencePort.findUiResourceById(resourceId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标 UI 权限节点不存在"));
@@ -352,7 +357,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "UI_RESOURCE_DISABLED", objectType = "UI_RESOURCE")
     public UiResourceCatalogItem disableUiResource(long resourceId, long expectedVersion) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         persistencePort.acquireGlobalCoordinationLock();
         UiResourceRecord entity = persistencePort.findUiResourceById(resourceId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标 UI 权限节点不存在"));
@@ -388,7 +393,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @Transactional
     @GrantMutation(eventType = "UI_RESOURCE_DELETED", objectType = "UI_RESOURCE")
     public void deleteUiResource(long resourceId) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         UiResourceRecord entity = persistencePort.findUiResourceById(resourceId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标 UI 权限节点不存在"));
         if (entity.protectedCore() || "LOGIN".equals(entity.code())) {
@@ -424,7 +429,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "UI_API_MAPPINGS_REPLACED", objectType = "UI_API_MAPPING")
     public UiResourceCatalogItem replaceUiResourceApiMappings(long resourceId, Set<Long> apiOperationIds) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         UiResourceRecord ui = persistencePort.findUiResourceById(resourceId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标 UI 权限节点不存在"));
         if ("DIRECTORY".equals(ui.type())) {
@@ -468,7 +473,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @Transactional
     @GrantMutation(eventType = "API_OPERATION_CREATED", objectType = "API_OPERATION")
     public ApiOperationCatalogItem createApiOperation(CreateApiOperationCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         SystemRecord sys = requireSystemByCode(command.systemCode());
         String operationId = requireNonBlank(command.operationId(), "接口 operationId 不能为空");
         String method = normalizeEnumValue(command.method(), ALLOWED_HTTP_METHODS, "HTTP 方法必须为 GET/POST/PUT/PATCH/DELETE");
@@ -506,7 +511,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "API_OPERATION_UPDATED", objectType = "API_OPERATION")
     public ApiOperationCatalogItem updateApiOperation(UpdateApiOperationCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         ApiOperationRecord api = persistencePort.findApiOperationById(command.apiId())
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标后端 API 操作不存在"));
         assertExpectedVersion(api.version(), command.expectedVersion(), "后端 API 版本已过期，请刷新重试");
@@ -516,12 +521,20 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
         String pathTemplate = normalizePathTemplate(command.pathTemplate());
         String policy = normalizeEnumValue(
                 command.accessPolicy(), ALLOWED_ACCESS_POLICIES, "访问策略必须为 PUBLIC、AUTHENTICATED 或 PROTECTED");
-        if (api.protectedCore() && (!method.equals(api.method()) || !pathTemplate.equals(api.pathTemplate()))) {
-            throw new BusinessException(
-                    BusinessErrorCode.PROTECTED_CORE_MODIFICATION_FORBIDDEN, "权限中心核心自举接口禁止修改方法或路由模板");
+        Set<Long> uiIds = command.boundUiResourceIds() == null ? Set.of() : new TreeSet<>(command.boundUiResourceIds());
+        if (api.protectedCore()) {
+            if (!method.equals(api.method()) || !pathTemplate.equals(api.pathTemplate()) || !policy.equals(api.accessPolicy())) {
+                throw new BusinessException(
+                        BusinessErrorCode.PROTECTED_CORE_MODIFICATION_FORBIDDEN,
+                        "权限中心核心自举接口禁止修改方法、路由模板或访问策略: " + api.operationId());
+            }
+            if ("PROTECTED".equals(policy) && uiIds.isEmpty()) {
+                throw new BusinessException(
+                        BusinessErrorCode.PROTECTED_CORE_MODIFICATION_FORBIDDEN,
+                        "权限中心核心自举接口禁止清空全部界面权限映射: " + api.operationId());
+            }
         }
         assertUniqueMethodAndPathInSystem(sys.id(), api.id(), method, pathTemplate);
-        Set<Long> uiIds = command.boundUiResourceIds() == null ? Set.of() : new TreeSet<>(command.boundUiResourceIds());
         validateApiUiBindings(sys.id(), policy, api.enabled(), uiIds);
 
         ApiOperationCatalogItem updated = persistencePort.saveUpdatedApiOperation(
@@ -543,7 +556,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @Transactional
     @GrantMutation(eventType = "API_OPERATION_ENABLED", objectType = "API_OPERATION")
     public ApiOperationCatalogItem enableApiOperation(long apiId, long expectedVersion) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         ApiOperationRecord api = persistencePort.findApiOperationById(apiId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标后端 API 操作不存在"));
         assertExpectedVersion(api.version(), expectedVersion, "后端 API 版本已过期，请刷新重试");
@@ -574,7 +587,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "API_OPERATION_DISABLED", objectType = "API_OPERATION")
     public ApiOperationCatalogItem disableApiOperation(long apiId, long expectedVersion) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         ApiOperationRecord api = persistencePort.findApiOperationById(apiId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标后端 API 操作不存在"));
         if (api.protectedCore()) {
@@ -602,7 +615,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @Transactional
     @GrantMutation(eventType = "API_OPERATION_DELETED", objectType = "API_OPERATION")
     public void deleteApiOperation(long apiId) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         ApiOperationRecord api = persistencePort.findApiOperationById(apiId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标后端 API 操作不存在"));
         if (api.protectedCore()) {
@@ -641,9 +654,10 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "SYSTEM_MANIFEST_SYNCED", objectType = "SYSTEM_MANIFEST")
     public SystemResourceCatalogResult syncSystemManifest(SystemManifestCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         persistencePort.acquireGlobalCoordinationLock();
         SystemRecord sys = requireSystemByCode(command.systemCode());
+        assertManifestDoesNotTamperProtectedCoreApis(sys.id(), command.apiOperations());
         ManifestPreviewResult preview = evaluateManifestPlan(sys, command);
         if (!preview.valid()) {
             ManifestValidationIssue first = preview.issues().get(0);
@@ -758,7 +772,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
         }
     }
 
-    /** 反向复核系统内全部启用态 {@code PROTECTED} 接口均仍保有至少一个可授权界面节点绑定。 */
+    /** 反向复核系统内全部启用态 {@code PROTECTED} 接口均仍保有至少一个可授权界面节点绑定，优先守护 {@code protected_core} 核心自举接口。 */
     private void assertAllEnabledProtectedApisHaveGrantableBinding(long systemId) {
         Map<Long, UiResourceRecord> uiById = persistencePort.listUiResourcesBySystem(systemId).stream()
                 .collect(Collectors.toMap(UiResourceRecord::id, u -> u));
@@ -769,12 +783,71 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
                 grantableUiByApi.computeIfAbsent(m.apiOperationId(), k -> new HashSet<>()).add(ui.id());
             }
         }
-        for (ApiOperationRecord api : persistencePort.listApiOperationsBySystem(systemId)) {
+        List<ApiOperationRecord> systemApis = persistencePort.listApiOperationsBySystem(systemId);
+        for (ApiOperationRecord api : systemApis) {
+            if (api.protectedCore() && api.enabled() && "PROTECTED".equals(api.accessPolicy())
+                    && grantableUiByApi.getOrDefault(api.id(), Set.of()).isEmpty()) {
+                throw new BusinessException(
+                        BusinessErrorCode.PROTECTED_CORE_MODIFICATION_FORBIDDEN,
+                        "操作将剥夺权限中心核心自举接口「" + api.operationId() + "」的全部可授权界面权限映射");
+            }
+        }
+        for (ApiOperationRecord api : systemApis) {
             if (api.enabled() && "PROTECTED".equals(api.accessPolicy())
                     && grantableUiByApi.getOrDefault(api.id(), Set.of()).isEmpty()) {
                 throw new BusinessException(
                         BusinessErrorCode.CONFLICT,
                         "操作将使启用中的受保护接口「" + api.operationId() + "」失去全部可授权菜单/按钮绑定，请先停用该接口或为其保留其他绑定");
+            }
+        }
+    }
+
+    /**
+     * 拦截资源清单同步对现有核心自举接口（{@code protected_core = true}）的停用、路由/策略篡改或清空全部映射操作。
+     *
+     * <p>职责：确保通过批量清单同步剥夺核心自举 API 映射时精确返回 {@code 409 PROTECTED_CORE_MODIFICATION_FORBIDDEN}（{@code RES-02}）。
+     * <p>GRASP：信息专家（Information Expert）。依据系统现有 {@link ApiOperationRecord#protectedCore()} 元数据前置拦截高危核心接口变更。
+     */
+    private void assertManifestDoesNotTamperProtectedCoreApis(long systemId, List<ManifestApiItem> apiList) {
+        if (apiList == null || apiList.isEmpty()) {
+            return;
+        }
+        Map<String, ApiOperationRecord> existingByOpId = persistencePort.listApiOperationsBySystem(systemId).stream()
+                .collect(Collectors.toMap(ApiOperationRecord::operationId, a -> a, (a, b) -> a, LinkedHashMap::new));
+        for (ManifestApiItem item : apiList) {
+            if (item == null || item.operationId() == null || item.operationId().isBlank()) {
+                continue;
+            }
+            ApiOperationRecord old = existingByOpId.get(item.operationId().trim());
+            if (old == null || !old.protectedCore()) {
+                continue;
+            }
+            boolean enabled = item.status() == null || item.status().isBlank()
+                    || "ENABLED".equalsIgnoreCase(item.status().trim());
+            if (!enabled) {
+                throw new BusinessException(
+                        BusinessErrorCode.PROTECTED_CORE_MODIFICATION_FORBIDDEN,
+                        "清单不能停用权限中心核心自举接口: " + old.operationId());
+            }
+            String method = item.method() == null ? "" : item.method().trim().toUpperCase(Locale.ROOT);
+            String rawPath = item.pathTemplate() == null ? "" : item.pathTemplate().trim().replaceAll("/+", "/");
+            String normPath = (rawPath.length() > 1 && rawPath.endsWith("/"))
+                    ? rawPath.substring(0, rawPath.length() - 1)
+                    : rawPath;
+            String policy = item.accessPolicy() == null ? "" : item.accessPolicy().trim().toUpperCase(Locale.ROOT);
+            if (!method.equalsIgnoreCase(old.method())
+                    || !normPath.equals(old.pathTemplate())
+                    || !policy.equalsIgnoreCase(old.accessPolicy())) {
+                throw new BusinessException(
+                        BusinessErrorCode.PROTECTED_CORE_MODIFICATION_FORBIDDEN,
+                        "清单不能修改权限中心核心自举接口的方法、路由模板或访问策略: " + old.operationId());
+            }
+            boolean hasAnyBoundUi = item.boundUiCodes() != null
+                    && item.boundUiCodes().stream().anyMatch(c -> c != null && !c.isBlank());
+            if ("PROTECTED".equals(old.accessPolicy()) && !hasAnyBoundUi) {
+                throw new BusinessException(
+                        BusinessErrorCode.PROTECTED_CORE_MODIFICATION_FORBIDDEN,
+                        "清单不能清空权限中心核心自举接口的全部界面权限映射: " + old.operationId());
             }
         }
     }
@@ -962,7 +1035,21 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
                     issues.add(new ManifestValidationIssue("API_OPERATION", opId, "关联的 UI 节点 " + uc + " 为 DIRECTORY，不可作为授权来源"));
                 }
             }
-            if (existingApi.containsKey(opId)) {
+            ApiOperationRecord oldApi = existingApi.get(opId);
+            if (oldApi != null) {
+                if (oldApi.protectedCore()) {
+                    if (!enabled) {
+                        issues.add(new ManifestValidationIssue("API_OPERATION", opId, "核心自举接口禁止通过清单停用"));
+                    }
+                    if (!method.equalsIgnoreCase(oldApi.method())
+                            || !path.equals(oldApi.pathTemplate())
+                            || !policy.equalsIgnoreCase(oldApi.accessPolicy())) {
+                        issues.add(new ManifestValidationIssue("API_OPERATION", opId, "核心自举接口禁止通过清单修改方法、路由模板或访问策略"));
+                    }
+                    if ("PROTECTED".equals(oldApi.accessPolicy()) && uiCodes.isEmpty()) {
+                        issues.add(new ManifestValidationIssue("API_OPERATION", opId, "核心自举接口禁止通过清单清空界面权限映射"));
+                    }
+                }
                 updatedApi.add(opId);
             } else {
                 addedApi.add(opId);

@@ -120,7 +120,7 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "CONSTRAINT_RULE_CREATED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec createConstraint(CreateConstraintCommand cmd) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         snapshotLoader.lockAndBumpGlobalGrantVersion();
         ConstraintOwner system = snapshotLoader.constraintOwner(cmd.systemCode());
         ConstraintDimension dim = ConstraintEnumParsers.parseDimension(cmd.dimension());
@@ -206,7 +206,7 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "CONSTRAINT_RULE_ENABLED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec enableConstraint(ChangeConstraintStatusCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         snapshotLoader.lockAndBumpGlobalGrantVersion();
         ConstraintRuleEntity entity = requireConstraint(command.constraintId());
         if (entity.getVersion() != command.expectedVersion()) {
@@ -248,7 +248,7 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @Transactional
     @GrantMutation(eventType = "CONSTRAINT_RULE_DISABLED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec disableConstraint(ChangeConstraintStatusCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         snapshotLoader.lockAndBumpGlobalGrantVersion();
         ConstraintRuleEntity entity = requireConstraint(command.constraintId());
         if (entity.getVersion() != command.expectedVersion()) {
@@ -275,7 +275,7 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @Transactional
     @GrantMutation(eventType = "CONSTRAINT_RULE_DELETED", objectType = "CONSTRAINT_RULE")
     public void deleteDisabledConstraint(long constraintId) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         snapshotLoader.lockAndBumpGlobalGrantVersion();
         ConstraintRuleEntity entity = requireConstraint(constraintId);
         if ("ENABLED".equals(entity.getStatus())) {
@@ -305,7 +305,7 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "SYSTEM_CONSTRAINT_SWITCH_TOGGLED", objectType = "SYSTEM_SWITCH")
     public Map<String, Boolean> toggleSystemConstraintSwitch(ToggleSystemSwitchCommand command) {
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        ceilingPolicy.assertRootDepartmentOperator(operatorProvider.requireCurrentOperator());
         snapshotLoader.lockAndBumpGlobalGrantVersion();
         ConstraintOwner system = snapshotLoader.constraintOwner(command.systemId());
         SystemConstraintSwitchEntity sw = switchRepo

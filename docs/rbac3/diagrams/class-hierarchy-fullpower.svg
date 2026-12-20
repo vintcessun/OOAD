@@ -11,7 +11,7 @@
 <rect x="1148.0" y="508.0" width="440.0" height="168.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="568.0" y="548.0" width="490.0" height="110.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="123.0" y="743.0" width="620.0" height="127.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
-<rect x="863.0" y="743.0" width="620.0" height="127.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
+<rect x="863.0" y="743.0" width="620.0" height="144.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="1186.0" y="9.0" width="410.0" height="50.0" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4" rx="6" ry="6"/>
 <line x1="1260.0" y1="23.0" x2="1290.7" y2="23.0" stroke="#1E293B" stroke-width="1.7" stroke-dasharray="6,4"/>
 <line x1="1374.0" y1="23.0" x2="1414.0" y2="23.0" stroke="#1E293B" stroke-width="1.8"/>
@@ -49,7 +49,7 @@
 <rect x="120.0" y="740.0" width="620.0" height="46.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
 <line x1="120.0" y1="786.0" x2="740.0" y2="786.0" stroke="#D97706" stroke-width="1.35"/>
 <line x1="120.0" y1="806.0" x2="740.0" y2="806.0" stroke="#D97706" stroke-width="1.35"/>
-<rect x="860.0" y="740.0" width="620.0" height="127.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8"/>
+<rect x="860.0" y="740.0" width="620.0" height="144.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8"/>
 <rect x="860.0" y="740.0" width="620.0" height="46.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
 <line x1="860.0" y1="786.0" x2="1480.0" y2="786.0" stroke="#D97706" stroke-width="1.35"/>
 <line x1="860.0" y1="806.0" x2="1480.0" y2="806.0" stroke="#D97706" stroke-width="1.35"/>
@@ -133,9 +133,10 @@
 <text x="130.0" y="854.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ saveRoleSystemUiGrants(roleId: long, sysCode: String, uiIds: Set): Snapshot</text>
 <text x="1170.0" y="754.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">«interface»</text>
 <text x="1170.0" y="774.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">FullPowerComplianceGateway</text>
-<text x="870.0" y="820.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertRootOperatorAndSuperAdminProtection(actor, touchesBuiltin): void</text>
-<text x="870.0" y="837.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertHierarchyDeltaWithinCeiling(actor, beforeAdj, afterAdj, seniorId): void</text>
-<text x="870.0" y="854.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertAllSystemsStaticAndRolePermCompliant(afterAdj, ...): void</text>
+<text x="870.0" y="820.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertRootDepartmentOperator(actor): void</text>
+<text x="870.0" y="837.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertSuperAdminForBuiltinRole(actor): void</text>
+<text x="870.0" y="854.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertHierarchyDeltaWithinCeiling(actor, beforeAdj, afterAdj, seniorId): void</text>
+<text x="870.0" y="871.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertAllSystemsStaticAndRolePermCompliant(afterAdj, ...): void</text>
 <polygon points="810.0,219.0 816.5,231.4 803.5,231.4" fill="#FFFFFF" stroke="#334155" stroke-width="1.9"/>
 <line x1="479.9" y1="320.9" x2="470.0" y2="322.6" stroke="#334155" stroke-width="1.9"/>
 <line x1="477.0" y1="329.7" x2="470.0" y2="322.6" stroke="#334155" stroke-width="1.9"/>

@@ -44,14 +44,14 @@
 |活动账号 + 正确口令 + 启用目标系统（支持 `systems: ["course-project-management"]` 或 `systemCode`）签发不含权限列表的最小化令牌（`200`）；第 1～4 次失败后第 5 次输入正确口令清零失败计数
 |密码错误（`401`）；账号停用或已删除（`403`/`401`）；目标系统不存在或已停用（`403`/`404`）；账号处于锁定期内即使输对密码仍拒绝（`423`/`403`）；用户行完整性被篡改（`503`）
 |密码 UTF-8 长度 `8` 字符下界、`72` 字节上界通过 vs `73` 字节（如 25 个汉字 = 75 字节）拒绝（`400`）；连续失败 `4` 次未锁 vs 第 `5` 次触发 `15` 分钟锁定
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_bcrypt72ByteGuard_fiveStrikeLockout_logoutJtiRevocation_andMongoLogs` 验证失败计数和锁定。`id02ContractRejectsOverlengthLoginAsInvalidArgument` 是登录长度的待修契约。`identity-views.spec.ts` 核对登录锁定提示和失败后的密码清空。
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_bcrypt72ByteGuard_fiveStrikeLockout_logoutJtiRevocation_andMongoLogs` 验证失败计数、72 字节上界与锁定；`id02ContractRejectsOverlengthLoginAsInvalidArgument` 验证超过 72 UTF-8 字节的登录口令返回 `400 INVALID_ARGUMENT`。`identity-views.spec.ts` 核对登录锁定提示和失败后的密码清空。
 
 |`ID-03`
 |当前身份解析、本人改密与登出
 |`GET /auth/me` 返回目标系统有效角色与 `UI + API` 权限并集；本人校验旧密码后修改新密码，撤销该用户全部在途会话；`POST /auth/logout` 仅撤销当前单会话
 |旧密码错误（`401`/`400`）；新密码违背长度或 72 字节上限（`400`）；已登出或改密前的旧令牌再次访问受保护接口（`401`）
 |同一用户同时登录 `rbac-center` 与 `course-project-management`：单系统登出不影响另一系统会话 (`1` 撤 `1` 留)；本人改密使 `2` 个会话全部失效
-|`AbstractThreeParadigmEquivalenceContractTest#id03CrossSystemLogoutAndPasswordChange` 验证单会话退出及跨系统改密失效。`identity-views.spec.ts` 验证个人改密失败保留当前会话，成功后清理登录状态并跳转登录。相同密码和复杂度见待修契约。
+|`AbstractThreeParadigmEquivalenceContractTest#id03CrossSystemLogoutAndPasswordChange` 验证单会话退出及跨系统改密失效；`id03ContractRejectsPasswordReuseAndInsufficientComplexity` 验证本人改密拒绝原密码复用与缺少大写/小写/数字/特殊字符的弱口令。`identity-views.spec.ts` 验证个人改密失败保留当前会话，成功后清理登录状态并跳转登录。
 
 |`ID-04`
 |用户生命周期与个人信息保护
@@ -199,7 +199,7 @@
 |登记 `PUBLIC`/`AUTHENTICATED`/`PROTECTED`/`INTERNAL` 接口；普通获权管理员维护同系统 `UI ↔ API` 多对多映射；单系统清单原子同步
 |将 `PROTECTED` 接口映射到 `DIRECTORY` 或跨系统节点（`400`）；清空 `protected_core` 核心管理接口的全部映射（`409`）；清单存在任一条非法引用时整批原子回滚
 |`1` 个接口关联 `N` 个按钮（任一按钮生效即获权） vs `0` 个映射（默认拒绝一切普通会话）
-|`SystemManifestValidationTest` 覆盖预演差异、错误清单拒绝、父子写入顺序与直接登记校验。`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 验证受保护接口绑定、标准化路径、阻止清空最后绑定，以及启停与删除回读。`governance-views.spec.ts` 核对缺少绑定时阻止提交及保存失败后保留草稿。
+|`SystemManifestValidationTest` 覆盖预演差异、错误清单拒绝、父子写入顺序与直接登记校验。`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 验证受保护接口绑定、标准化路径、阻止清空最后绑定，以及启停与删除回读；`res02ProtectsCoreApiMappingsWithDedicatedErrorCode` 专项验证剥夺或降级 `protected_core` 核心自举 API 映射统一返回 `409 PROTECTED_CORE_MODIFICATION_FORBIDDEN` 并完整回滚。`governance-views.spec.ts` 核对缺少绑定时阻止提交及保存失败后保留草稿。
 
 |`AUTHZ-01`
 |无副作用鉴权决策模拟与五步路径解释

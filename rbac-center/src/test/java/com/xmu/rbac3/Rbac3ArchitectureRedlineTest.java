@@ -28,6 +28,7 @@ import com.xmu.rbac3.service.fullpower.application.FullPowerIdentityCatalogServi
 import com.xmu.rbac3.service.fullpower.application.FullPowerRoleCatalogService;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerAccountPersistencePort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerAuthorizationSimulationPort;
+import com.xmu.rbac3.service.fullpower.domain.FullPowerComplianceGateway;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerDirectoryQueryPort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerRolePersistencePort;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerSessionPersistencePort;
@@ -310,6 +311,8 @@ class Rbac3ArchitectureRedlineTest {
                 FullPowerIdentityCatalogService.class,
                 FullPowerRoleCatalogService.class,
                 FullPowerAuthorizationCatalogService.class,
+                FullPowerComplianceGateway.class,
+                OperatorPrivilegeCeilingPolicy.class,
                 AuditLogPort.class,
                 GrantMutation.class,
                 PreserveOperableSuperAdmin.class);

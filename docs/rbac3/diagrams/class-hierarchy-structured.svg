@@ -11,7 +11,7 @@
 <rect x="1178.0" y="238.0" width="385.0" height="110.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="1178.0" y="408.0" width="385.0" height="110.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="1178.0" y="578.0" width="385.0" height="111.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
-<rect x="123.0" y="743.0" width="440.0" height="110.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
+<rect x="123.0" y="743.0" width="440.0" height="127.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="613.0" y="743.0" width="450.0" height="93.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="1113.0" y="743.0" width="450.0" height="77.0" fill="#E2E8F0" stroke="none" stroke-width="0"/>
 <rect x="1166.0" y="9.0" width="410.0" height="50.0" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4" rx="6" ry="6"/>
@@ -51,7 +51,7 @@
 <rect x="1175.0" y="575.0" width="385.0" height="30.0" fill="#F1F5F9" stroke="#334155" stroke-width="1.8"/>
 <line x1="1175.0" y1="605.0" x2="1560.0" y2="605.0" stroke="#334155" stroke-width="1.35"/>
 <line x1="1175.0" y1="625.0" x2="1560.0" y2="625.0" stroke="#334155" stroke-width="1.35"/>
-<rect x="120.0" y="740.0" width="440.0" height="110.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8"/>
+<rect x="120.0" y="740.0" width="440.0" height="127.0" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8"/>
 <rect x="120.0" y="740.0" width="440.0" height="46.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
 <line x1="120.0" y1="786.0" x2="560.0" y2="786.0" stroke="#D97706" stroke-width="1.35"/>
 <line x1="120.0" y1="806.0" x2="560.0" y2="806.0" stroke="#D97706" stroke-width="1.35"/>
@@ -133,8 +133,9 @@
 <text x="1185.0" y="673.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ bumpAffectedRoleClosureVersions(...): Set&lt;Long&gt;</text>
 <text x="340.0" y="754.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">«Domain Policy»</text>
 <text x="340.0" y="774.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">OperatorPrivilegeCeilingPolicy</text>
-<text x="130.0" y="820.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertRootOperatorAndSuperAdminProtection(...): void</text>
-<text x="130.0" y="837.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertHierarchyDeltaWithinOperatorCeiling(...): void</text>
+<text x="130.0" y="820.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertRootDepartmentOperator(actor): void</text>
+<text x="130.0" y="837.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertSuperAdminForBuiltinRole(actor): void</text>
+<text x="130.0" y="854.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertHierarchyDeltaWithinOperatorCeiling(...): void</text>
 <text x="835.0" y="754.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">«Domain Policy»</text>
 <text x="835.0" y="774.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">StaticConstraintCompliancePolicy</text>
 <text x="620.0" y="820.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertAllEnabledSystemsCompliant(snap, adj, ...): void</text>

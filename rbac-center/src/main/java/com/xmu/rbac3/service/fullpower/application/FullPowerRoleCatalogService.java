@@ -107,7 +107,7 @@ public class FullPowerRoleCatalogService {
      * @return 已锁定并附加协作者的满血角色继承图对象
      */
     public FullPowerRoleHierarchy loadLockedHierarchy(OperatorContext actor) {
-        complianceGateway.assertRootOperatorAndSuperAdminProtection(actor, false);
+        complianceGateway.assertRootDepartmentOperator(actor);
         persistencePort.lockGlobalGraph();
         return loader.loadHierarchy().reattachCollaborators(collaborators);
     }
@@ -245,7 +245,7 @@ public class FullPowerRoleCatalogService {
      */
     public ConstraintRuleSpec createNewConstraint(ConstraintManagementUseCase.CreateConstraintCommand cmd) {
         OperatorContext actor = requireCurrentOperator();
-        complianceGateway.assertRootOperatorAndSuperAdminProtection(actor, false);
+        complianceGateway.assertRootDepartmentOperator(actor);
         ConstraintDimension dim = ConstraintEnumParsers.parseDimension(cmd.dimension());
         ConstraintKind kind = ConstraintEnumParsers.parseKind(cmd.kind());
         ConstraintRuleSpec draft = new ConstraintRuleSpec(
@@ -282,7 +282,7 @@ public class FullPowerRoleCatalogService {
      * @return 更新后该系统的全部 6 类约束开关状态映射
      */
     public Map<String, Boolean> toggleSwitch(ConstraintManagementUseCase.ToggleSystemSwitchCommand command) {
-        complianceGateway.assertRootOperatorAndSuperAdminProtection(requireCurrentOperator(), false);
+        complianceGateway.assertRootDepartmentOperator(requireCurrentOperator());
         persistencePort.lockGlobalGraph();
         Map<String, Boolean> switches = persistencePort.toggleSystemSwitch(
                 command.systemId(), command.category(), command.enabled(), command.expectedVersion());

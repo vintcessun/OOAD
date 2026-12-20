@@ -19,6 +19,7 @@ import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.PasswordCryptoPor
 import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims;
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
 import com.xmu.rbac3.service.port.security.OperatorContext;
+import com.xmu.rbac3.service.shared.policy.PasswordComplexityPolicy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -83,6 +84,7 @@ public class DddIdentitySessionService implements IdentitySessionUseCase {
                 || command.password() == null || command.password().isEmpty()) {
             throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "用户名与密码不能为空");
         }
+        PasswordComplexityPolicy.assertLoginPasswordWithinBcryptByteLimit(command.password());
         String targetSystemCode = resolveSingleTargetSystemCode(command.systemCode(), command.systems());
         SystemSessionPolicyContext policyCtx = accountRepository.loadSystemSessionPolicy(targetSystemCode);
         policyCtx.assertSystemEnabled();

@@ -17,6 +17,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -56,6 +57,10 @@ public final class RoleConstraintSessionJpaRepositories {
         @Modifying(flushAutomatically = true, clearAutomatically = true)
         @Query("update RoleEntity r set r.closureVersion = r.closureVersion + 1 where r.id in :roleIds")
         int bumpClosureVersions(@Param("roleIds") Collection<Long> roleIds);
+
+        /** 仅投影查询候选角色 ID 集合中真实存在的角色主键集合（零冗余列加载，消除印记耦合）。 */
+        @Query("select r.id from RoleEntity r where r.id in :roleIds")
+        Set<Long> findExistingIds(@Param("roleIds") Collection<Long> roleIds);
     }
 
     /**

@@ -113,7 +113,11 @@ public final class FullPowerRole implements Serializable {
         if (ifMatchEtag == null || ifMatchEtag.isBlank()) {
             throw new BusinessException(BusinessErrorCode.PRECONDITION_FAILED, "缺少 If-Match 请求头");
         }
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, builtin);
+        if (builtin) {
+            deps.complianceGateway().assertSuperAdminForBuiltinRole(actor);
+        } else {
+            deps.complianceGateway().assertRootDepartmentOperator(actor);
+        }
 
         long systemId = deps.persistencePort().resolveSystemId(systemCode);
         Set<Long> currentDirect = deps.persistencePort().loadRoleDirectUiIds(systemId, id);

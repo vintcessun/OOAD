@@ -54,19 +54,30 @@ public final class OperatorPrivilegeCeilingPolicy {
     }
 
     /**
-     * 核验当前操作者是否具备根部门（{@code /1/}）全局配置写资格，并在触及内置超管角色时要求操作者自身为有效超级管理员。
+     * 核验当前操作者是否具备根部门（{@code /1/}）全局配置写资格。
      *
-     * <p>职责：阻断非根部门管理员修改全局角色、继承边或约束规则，并防止普通根部门管理员篡改内置 {@code SUPER_ADMIN}。
-     * <p>GRASP：信息专家（Information Expert）。直接依据 {@link OperatorContext} 已验签的部门路径与有效角色特征做对象级鉴权。
+     * <p>职责：阻断非根部门管理员修改全局角色、继承边、系统资源目录或 RBAC2 约束规则，单独表达根部门资格准入，零布尔控制参数。
+     * <p>GRASP：信息专家（Information Expert）。直接依据 {@link OperatorContext} 已验签的部门路径做对象级范围鉴权。
      *
-     * @param actor              当前已认证操作者上下文
-     * @param touchesBuiltinRole 本次操作是否触及内置 {@code SUPER_ADMIN} 角色
+     * @param actor 当前已认证操作者上下文
      */
-    public void assertRootOperatorAndSuperAdminProtection(OperatorContext actor, boolean touchesBuiltinRole) {
+    public void assertRootDepartmentOperator(OperatorContext actor) {
         if (!actor.isRootDepartmentMember()) {
             throw new BusinessException(BusinessErrorCode.FORBIDDEN, "全局角色、继承图与约束配置仅限根部门（/1/）管理用户执行");
         }
-        if (touchesBuiltinRole && !actor.isEffectiveSuperAdmin()) {
+    }
+
+    /**
+     * 核验触及内置角色（{@code SUPER_ADMIN}）的操作者同时具备根部门资格与当前会话有效超级管理员身份。
+     *
+     * <p>职责：与 {@link #assertRootDepartmentOperator(OperatorContext)} 语义物理分离，防止普通根部门管理员篡改内置超管角色或其关联继承边。
+     * <p>GRASP：信息专家（Information Expert）与高内聚（High Cohesion）。
+     *
+     * @param actor 当前已认证操作者上下文
+     */
+    public void assertSuperAdminForBuiltinRole(OperatorContext actor) {
+        assertRootDepartmentOperator(actor);
+        if (!actor.isEffectiveSuperAdmin()) {
             throw new BusinessException(BusinessErrorCode.FORBIDDEN, "涉及内置 SUPER_ADMIN 角色的操作仅限有效超级管理员执行");
         }
     }

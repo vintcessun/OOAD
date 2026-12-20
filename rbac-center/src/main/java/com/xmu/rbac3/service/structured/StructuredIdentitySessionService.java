@@ -32,6 +32,7 @@ import com.xmu.rbac3.service.port.security.CryptoAndTokenPorts.VerifiedJwtClaims
 import com.xmu.rbac3.service.port.security.CurrentOperatorProvider;
 import com.xmu.rbac3.service.port.security.OperatorContext;
 import com.xmu.rbac3.service.port.security.SessionAuthzSnapshotPort;
+import com.xmu.rbac3.service.shared.policy.PasswordComplexityPolicy;
 import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms;
 import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
 import java.nio.charset.StandardCharsets;
@@ -129,6 +130,7 @@ public class StructuredIdentitySessionService implements IdentitySessionUseCase 
                 || command.password() == null || command.password().isEmpty()) {
             throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "用户名与密码不能为空");
         }
+        PasswordComplexityPolicy.assertLoginPasswordWithinBcryptByteLimit(command.password());
         String targetSystemCode = resolveSingleTargetSystemCode(command.systemCode(), command.systems());
 
         SystemEntity system = systemRepo.findByCode(targetSystemCode)
@@ -222,10 +224,10 @@ public class StructuredIdentitySessionService implements IdentitySessionUseCase 
     @Transactional
     @GrantMutation(eventType = "USER_SELF_PASSWORD_CHANGE", objectType = "USER")
     public void changeMyPassword(ChangePasswordCommand command) {
-        if (command == null || command.oldPassword() == null || command.oldPassword().isEmpty()
-                || command.newPassword() == null || command.newPassword().isBlank()) {
+        if (command == null) {
             throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "原密码与新密码不能为空");
         }
+        PasswordComplexityPolicy.assertSelfChangePasswordPolicy(command.oldPassword(), command.newPassword());
         validateNewPasswordPolicy(command.newPassword());
         OperatorContext actor = operatorProvider.requireCurrentOperator();
         UserEntity user = userRepo.findByIdForUpdate(actor.userId())

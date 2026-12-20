@@ -7,8 +7,8 @@
 
 == 执行结果
 
-* 后端默认 Maven `verify` 共报告 286 项，280 项通过，0 失败、0 错误，6 个待修测试组按条件跳过。JaCoCo 门槛全部通过。
-* 针对待修契约显式执行，15 个实例中 6 个通过、9 个未满足需求。9 个失败来自 3 个输入分别在 3 套 MVC 实现执行。
+* 后端默认 Maven `verify` 全量执行 292 项（含三范式已修复并默认开启的 `ID-02-G01`、`ID-03-G01`、`ID-03-G02` 口令边界契约与 `RES-02` 核心自举 API 映射专项保护契约），0 失败、0 错误、0 跳过。JaCoCo 门槛全部通过。
+* 原 3 项待修口令契约（9 个三范式实例）已在 `structured`、`ddd`、`fullpower` 三套实现同步收敛并纳入默认回归套件。
 * 前端 Vitest 33 项通过，默认覆盖率门槛通过。TypeScript 类型检查和生产构建通过。Playwright 5 项在本地 Edge 全部通过。
 * 课程真实环境测试启动器的 2 项环境隔离检查通过。当前机器的 Docker 引擎未连接，独立联调依赖的数据库、Redis 及课程服务构建产物未就绪，真实服务联调仍待验收。
 
@@ -85,12 +85,12 @@
 |最新浏览器部署是否包含新的版本读取逻辑，现场按 M02 核对。
 
 |`ID-02`
-|`chain2_bcrypt72ByteGuard_fiveStrikeLockout_logoutJtiRevocation_andMongoLogs` 核对五次失败和锁定期；`chain2_courseProjectMgtLogin_minimalJwt_diamondMe_andEchoApiPermission` 核对登录及令牌载荷。
-|超长口令的登录响应与文档有差异，见待修用例。锁定自然到期和部署侧时间留待专项验收。
+|`chain2_bcrypt72ByteGuard_fiveStrikeLockout_logoutJtiRevocation_andMongoLogs` 核对五次失败和锁定期；`id02ContractRejectsOverlengthLoginAsInvalidArgument` 核对超 72 UTF-8 字节登录口令返回 `400 INVALID_ARGUMENT`；`chain2_courseProjectMgtLogin_minimalJwt_diamondMe_andEchoApiPermission` 核对登录及令牌载荷。
+|锁定自然到期和部署侧时间留待专项验收。
 
 |`ID-03`
-|`id03CrossSystemLogoutAndPasswordChange` 验证两系统本人查询、单会话退出及跨系统改密失效。
-|相同新旧密码和密码复杂度的服务端校验有待修用例；前端密码校验与服务端分别核对。
+|`id03CrossSystemLogoutAndPasswordChange` 验证两系统本人查询、单会话退出及跨系统改密失效；`id03ContractRejectsPasswordReuseAndInsufficientComplexity` 验证本人改密拒绝原密码复用及缺少大写/小写/数字/特殊字符的新口令。
+|前端密码校验与服务端已统一按四类字符 + 8～64 字符 + `<= 72` UTF-8 字节核对。
 
 |`ID-04`
 |`id04OrdinaryAccountLifecycle` 验证创建、查询、档案版本、启停和逻辑删除；`verifyUserProfileAndPasswordIsolation` 从 HTTP 接口核对资料维护与管理员重置的输入边界。
@@ -157,7 +157,7 @@
 |现场需用普通业务账号验证父节点启停时真实按钮和其关联操作的可用性。
 
 |`RES-02`
-|资源映射登记、受保护接口不得失去最后一个映射、清单拒绝与原子回滚已有 API 证据；浏览器侧通过组件测试检查表单与草稿。
+|资源映射登记、受保护接口不得失去最后一个映射、`res02ProtectsCoreApiMappingsWithDedicatedErrorCode` 核心自举接口剥夺映射返回 `409 PROTECTED_CORE_MODIFICATION_FORBIDDEN`、清单拒绝与原子回滚已有 API 证据；浏览器侧通过组件测试检查表单与草稿。
 |非超管根部门管理员办理映射并在接入业务生效，需有权限上界明确的专用账号，按 M04。
 
 |`AUTHZ-01`
@@ -225,32 +225,30 @@
 |现场需展示真实日志和版本，CI 是否以 `verify` 作门槛需组内确认。
 |===
 
-== 待修用例的执行方式
+== 已收敛契约修复记录（原待修组已默认开启）
 
-`ID-02` 超长登录、`ID-03` 相同密码和密码复杂度按需求写出严格断言，放在显式运行的待修组。执行默认套件时跳过这组，并保留失败证据供后端修正后复测。
+`ID-02` 超长登录、`ID-03` 相同密码和密码复杂度已在 `structured`、`ddd`、`fullpower` 三套实现统一通过 `PasswordComplexityPolicy` 修复，移除跳过条件后默认随 `mvnw verify` 全量回归：
 
 [cols="1,3,3,3",options="header"]
 |===
-|待修项 |输入 |需求预期 |三套 MVC 实际结果
+|原待修项 |输入 |需求预期 |修复后三套 MVC 结果
 |`ID-02-G01`
 |对存在的测试账号提交 73 UTF-8 字节的登录口令。
 |`400 INVALID_ARGUMENT`
-|`401`，三套实现均偏离需求响应。
+|`400 INVALID_ARGUMENT`，三套实现一致通过且不误计失败次数。
 |`ID-03-G01`
 |登录后本人改密，将原密码作为新密码提交。
 |`400 INVALID_ARGUMENT`，原会话保留。
-|`204`，三套实现均接受提交。
+|`400 INVALID_ARGUMENT`，原会话保留，三套实现一致通过。
 |`ID-03-G02`
 |登录后本人改密，新密码满足长度但缺少大写字母和数字。
 |`400 INVALID_ARGUMENT`，原会话保留。
-|`204`，三套实现均接受提交。
+|`400 INVALID_ARGUMENT`，原会话保留，三套实现一致通过。
 |===
-
-专项运行执行了 15 个实例，其中新补的 6 个部门历史成员和父菜单启停用例通过。其余 9 次失败对应上述 3 个场景各执行 3 套实现。
 
 [source,powershell]
 ----
-.mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*EquivalenceContractTest#id02ContractRejectsOverlengthLoginAsInvalidArgument+id03ContractRejectsPasswordReuseAndInsufficientComplexity' '-Drbac3.verifyKnownContractGaps=true' test
+.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*EquivalenceContractTest#id02ContractRejectsOverlengthLoginAsInvalidArgument+id03ContractRejectsPasswordReuseAndInsufficientComplexity' test
 ----
 
 == 本地浏览器复测

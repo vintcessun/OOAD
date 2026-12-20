@@ -71,7 +71,7 @@ CODE_ANCHORS: List[Tuple[str, Sequence[str]]] = [
     ("service/shared/constraint/UserRoleConstraintEvaluators.java", ["RoleHolderCountEvaluator", "UserRoleCountEvaluator", "SessionRoleCountEvaluator", "SsdMutualExclusionEvaluator", "DsdMutualExclusionEvaluator", "StaticCoOccurrenceEvaluator", "DynamicCoOccurrenceEvaluator"]),
     ("service/shared/constraint/RolePermissionConstraintEvaluators.java", ["RolePermissionCountEvaluator", "PermissionRoleCountEvaluator", "UiMutualExclusionEvaluator", "UiCoOccurrenceEvaluator"]),
     ("service/shared/role/RbacDerivationAlgorithms.java", ["class RbacDerivationAlgorithms", "wouldCreateCycle", "computeAffectedSelfAndAncestors"]),
-    ("service/shared/policy/OperatorPrivilegeCeilingPolicy.java", ["class OperatorPrivilegeCeilingPolicy", "assertRootOperatorAndSuperAdminProtection", "assertHierarchyDeltaWithinOperatorCeiling"]),
+    ("service/shared/policy/OperatorPrivilegeCeilingPolicy.java", ["class OperatorPrivilegeCeilingPolicy", "assertRootDepartmentOperator", "assertSuperAdminForBuiltinRole", "assertHierarchyDeltaWithinOperatorCeiling"]),
     ("service/shared/policy/RoleInheritanceExclusionPolicy.java", ["class RoleInheritanceExclusionPolicy", "shortestPaths", "mutualExclusionHits"]),
     ("service/shared/policy/StaticConstraintCompliancePolicy.java", ["class StaticConstraintCompliancePolicy", "assertAllEnabledSystemsCompliant"]),
     ("service/shared/policy/SessionAuthorizationPolicy.java", ["class SessionAuthorizationPolicy", "deriveSessionSnapshot"]),
@@ -1855,7 +1855,8 @@ def build_hierarchy_structured_class() -> None:
         "ceil", 120, 740, 440, "OperatorPrivilegeCeilingPolicy", "«Domain Policy»",
         attrs=[],
         methods=[
-            "+ assertRootOperatorAndSuperAdminProtection(...): void",
+            "+ assertRootDepartmentOperator(actor): void",
+            "+ assertSuperAdminForBuiltinRole(actor): void",
             "+ assertHierarchyDeltaWithinOperatorCeiling(...): void",
         ],
         header_fill="#FEF3C7", border="#D97706",
@@ -2123,7 +2124,8 @@ def build_hierarchy_fullpower_class() -> None:
         "c_gw", 860, 740, 620, "FullPowerComplianceGateway", "«interface»",
         attrs=[],
         methods=[
-            "+ assertRootOperatorAndSuperAdminProtection(actor, touchesBuiltin): void",
+            "+ assertRootDepartmentOperator(actor): void",
+            "+ assertSuperAdminForBuiltinRole(actor): void",
             "+ assertHierarchyDeltaWithinCeiling(actor, beforeAdj, afterAdj, seniorId): void",
             "+ assertAllSystemsStaticAndRolePermCompliant(afterAdj, ...): void",
         ],
@@ -2164,7 +2166,7 @@ def build_hierarchy_structured_seq() -> None:
     s.start_outer_caller_bar("caller", 145, 815)
     s.sync_call("caller", "svc", 158, 642, "addRoleInheritance(cmd)")
     s.sync_call("svc", "svc", 188, 22, "[①自环快检] assert seniorId != juniorId")
-    s.sync_call("svc", "pol", 238, 26, "assertRootOperatorAndSuperAdminProtection(actor, false)")
+    s.sync_call("svc", "pol", 238, 26, "assertRootDepartmentOperator(actor)")
     s.sync_call("svc", "loader", 284, 26, "[②L3锁] lockAndBumpGlobalGrantVersion()")
     s.sync_call("svc", "repos", 328, 28, "senior, junior = findById & existsById(edgeKey)")
     s.sync_call("svc", "loader", 374, 26, "adj = loadGlobalAdjacency()")
@@ -2240,7 +2242,7 @@ def build_hierarchy_fullpower_seq() -> None:
 
     s.add_fragment("alt", "无环且窄协作者通过全局 SSD、系统 DSD 和授权检查", "caller", "audit", 368, 798, divider_y=728, else_guard="成环或跨系统约束拒绝")
     s.sync_call("svc", "domain", 412, 236, "addInheritanceEdge(actor, seniorId, juniorId)", bar_fill="#F3E8FF")
-    s.sync_call("domain", "gw", 442, 24, "assertRootOperatorAndSuperAdminProtection(actor, builtin)")
+    s.sync_call("domain", "gw", 442, 24, "assertRootDepartmentOperator / assertSuperAdminForBuiltinRole")
     s.sync_call("domain", "domain", 478, 22, "[③满血内聚判环] assertEdgeAbsentAndAcyclic(s, j)")
     s.sync_call("domain", "gw", 524, 24, "[④上界] assertHierarchyDeltaWithinCeiling(actor, before, after)")
     s.sync_call("domain", "gw", 564, 24, "[④约束] assertAllSystemsStaticAndRolePermCompliant(afterAdj)")

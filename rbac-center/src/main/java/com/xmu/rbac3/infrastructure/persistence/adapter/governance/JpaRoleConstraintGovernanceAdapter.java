@@ -127,6 +127,20 @@ public class JpaRoleConstraintGovernanceAdapter implements RoleConstraintGoverna
         return Map.copyOf(map);
     }
 
+    /**
+     * 仅按主键投影查询候选角色 ID 集合中在数据库真实存在的角色主键集合。
+     *
+     * <p>职责：为约束成员角色存在性核验提供单列窄查询，不加载角色名称、描述、状态等无关列。
+     * <p>GRASP：信息专家（Information Expert）与低耦合（Low Coupling）。
+     */
+    @Override
+    public Set<Long> findExistingRoleIds(Collection<Long> candidateRoleIds) {
+        if (candidateRoleIds == null || candidateRoleIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(roleRepo.findExistingIds(candidateRoleIds));
+    }
+
     /** 读取全局启用态角色 ID 集合。 */
     @Override
     public Set<Long> loadEnabledRoleIds() {

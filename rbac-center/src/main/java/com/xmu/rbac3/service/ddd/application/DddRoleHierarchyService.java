@@ -85,13 +85,15 @@ public class DddRoleHierarchyService implements RoleHierarchyGrantUseCase {
     public void addRoleInheritance(AddRoleInheritanceCommand command) {
         RoleHierarchyGraph.failFastRejectSelfLoopOnAdd(command.seniorRoleId(), command.juniorRoleId());
         OperatorContext actor = operatorProvider.requireCurrentOperator();
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
+        ceilingPolicy.assertRootDepartmentOperator(actor);
         repository.acquireGlobalGraphLock();
 
         RoleHierarchyGraph graph = repository.loadGlobalGraph();
         DomainRoleNode senior = graph.requireRole(command.seniorRoleId());
         DomainRoleNode junior = graph.requireRole(command.juniorRoleId());
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, senior.builtin() || junior.builtin());
+        if (senior.builtin() || junior.builtin()) {
+            ceilingPolicy.assertSuperAdminForBuiltinRole(actor);
+        }
 
         Map<Long, Set<Long>> beforeAdj = graph.snapshotAdjacency();
         Set<Long> affectedAncestors = graph.addEdge(senior.id(), junior.id());
@@ -132,13 +134,15 @@ public class DddRoleHierarchyService implements RoleHierarchyGrantUseCase {
     public void removeRoleInheritance(RemoveRoleInheritanceCommand command) {
         RoleHierarchyGraph.failFastRejectSelfLoopOnRemove(command.seniorRoleId(), command.juniorRoleId());
         OperatorContext actor = operatorProvider.requireCurrentOperator();
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
+        ceilingPolicy.assertRootDepartmentOperator(actor);
         repository.acquireGlobalGraphLock();
 
         RoleHierarchyGraph graph = repository.loadGlobalGraph();
         DomainRoleNode senior = graph.requireRole(command.seniorRoleId());
         DomainRoleNode junior = graph.requireRole(command.juniorRoleId());
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, senior.builtin() || junior.builtin());
+        if (senior.builtin() || junior.builtin()) {
+            ceilingPolicy.assertSuperAdminForBuiltinRole(actor);
+        }
 
         Set<Long> affectedAncestors = graph.removeEdge(senior.id(), junior.id());
         compliancePolicy.assertAllEnabledSystemsCompliant(
@@ -183,7 +187,11 @@ public class DddRoleHierarchyService implements RoleHierarchyGrantUseCase {
     public RoleSystemGrantViewResult replaceRoleSystemGrants(ReplaceRoleUiGrantsCommand command) {
         OperatorContext actor = operatorProvider.requireCurrentOperator();
         RoleSystemGrantAggregate aggregate = repository.loadRoleSystemGrantForUpdate(command.roleId(), command.systemCode());
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, aggregate.builtin());
+        if (aggregate.builtin()) {
+            ceilingPolicy.assertSuperAdminForBuiltinRole(actor);
+        } else {
+            ceilingPolicy.assertRootDepartmentOperator(actor);
+        }
 
         Set<Long> beforeUi = aggregate.directUiIds();
         Set<Long> newlyAdded = aggregate.replaceDirectGrants(command.ifMatchEtag(), command.uiResourceIds());

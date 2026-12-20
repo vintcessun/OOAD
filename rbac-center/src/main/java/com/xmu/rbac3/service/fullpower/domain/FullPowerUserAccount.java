@@ -3,9 +3,9 @@ package com.xmu.rbac3.service.fullpower.domain;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.shared.model.AccountStatus;
+import com.xmu.rbac3.service.shared.policy.PasswordComplexityPolicy;
 import java.io.Serial;
 import java.io.Serializable;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
@@ -136,19 +136,7 @@ public final class FullPowerUserAccount implements Serializable {
      */
     public int changeMyPasswordAndRevokeSessions(String oldRawPassword, String newRawPassword) {
         FullPowerAccountCollaborators deps = requireCollaborators();
-        if (oldRawPassword == null || oldRawPassword.isEmpty()
-                || newRawPassword == null || newRawPassword.isBlank()) {
-            throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "原密码与新密码不能为空");
-        }
-        if (newRawPassword.length() < 8 || newRawPassword.length() > 64) {
-            throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "新密码长度须在 8–64 字符之间");
-        }
-        int utf8Bytes = newRawPassword.getBytes(StandardCharsets.UTF_8).length;
-        if (utf8Bytes > 72) {
-            throw new BusinessException(
-                    BusinessErrorCode.INVALID_ARGUMENT,
-                    "新密码 UTF-8 字节长度（" + utf8Bytes + "）不得超过 BCrypt 72 字节上限");
-        }
+        PasswordComplexityPolicy.assertSelfChangePasswordPolicy(oldRawPassword, newRawPassword);
         if (!deps.passwordCryptoPort().matchesLoginPassword(oldRawPassword, passwordHash)) {
             throw new BusinessException(BusinessErrorCode.UNAUTHENTICATED, "原密码校验不通过");
         }

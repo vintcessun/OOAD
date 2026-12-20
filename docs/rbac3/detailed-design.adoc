@@ -194,7 +194,7 @@ image::diagrams/seq-hierarchy-fullpower.png[范式三 fullpower 满血模型添�
 
 |**操作者根部门资格与内置角色保护** +
 （获取图节点后、改图前）
-|Service 调用 `OperatorPrivilegeCeilingPolicy#assertRootOperatorAndSuperAdminProtection`
+|Service 调用 `OperatorPrivilegeCeilingPolicy#assertRootDepartmentOperator`（触及内置角色时调用 `#assertSuperAdminForBuiltinRole`）
 |应用服务从 `graph.requireRole(id)` 取出 `DomainRoleNode` 后调用 `OperatorPrivilegeCeilingPolicy`
 |满血对象 `FullPowerRoleHierarchy` 在 `addInheritanceEdge` 内部通过窄协作者 `FullPowerComplianceGateway` 自主校验
 

@@ -102,7 +102,11 @@ public final class FullPowerRoleHierarchy implements Serializable {
         }
         RoleNode senior = requireRoleNode(seniorRoleId);
         RoleNode junior = requireRoleNode(juniorRoleId);
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, senior.builtin() || junior.builtin());
+        if (senior.builtin() || junior.builtin()) {
+            deps.complianceGateway().assertSuperAdminForBuiltinRole(actor);
+        } else {
+            deps.complianceGateway().assertRootDepartmentOperator(actor);
+        }
 
         if (adjacency.getOrDefault(seniorRoleId, Set.of()).contains(juniorRoleId)) {
             throw new BusinessException(BusinessErrorCode.ROLE_EDGE_EXISTS, "该角色继承关系已存在");
@@ -140,7 +144,11 @@ public final class FullPowerRoleHierarchy implements Serializable {
         }
         RoleNode senior = requireRoleNode(seniorRoleId);
         RoleNode junior = requireRoleNode(juniorRoleId);
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, senior.builtin() || junior.builtin());
+        if (senior.builtin() || junior.builtin()) {
+            deps.complianceGateway().assertSuperAdminForBuiltinRole(actor);
+        } else {
+            deps.complianceGateway().assertRootDepartmentOperator(actor);
+        }
 
         if (!adjacency.getOrDefault(seniorRoleId, Set.of()).contains(juniorRoleId)) {
             throw new BusinessException(BusinessErrorCode.ROLE_EDGE_NOT_FOUND, "待移除的角色继承边不存在");

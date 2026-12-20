@@ -990,7 +990,7 @@ paths:
         '404': { $ref: '#/components/responses/AdminErrorResp' }
         '409': { $ref: '#/components/responses/AdminErrorResp' }
 
-  /api/v1/users/{userId}/effective-permissions:
+  /api/v1/users/{userId}/effective-permissions/{systemCode}:
     get:
       tags: [AdminRole]
       operationId: getUserEffectivePermissions
@@ -998,7 +998,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
-        - { name: systemCode, in: query, required: true, schema: { type: string } }
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
         - { name: sessionId, in: query, required: false, schema: { type: integer, format: int64 } }
       responses:
         '200': { $ref: '#/components/responses/AdminOk' }
@@ -1038,7 +1038,7 @@ paths:
         '409': { $ref: '#/components/responses/AdminErrorResp' }
 
   /api/v1/constraints/{constraintId}:
-    patch:
+    put:
       tags: [AdminConstraint]
       operationId: updateConstraintRule
       summary: 编辑约束规则定义与成员，保持配置范围不变（CON-01, CON-02）
@@ -1286,7 +1286,29 @@ paths:
         '200': { $ref: '#/components/responses/AdminOk' }
         '400': { $ref: '#/components/responses/AdminErrorResp' }
 
-  /api/v1/systems/{systemCode}/manifest:sync:
+  /api/v1/systems/{systemCode}/manifest/preview:
+    post:
+      tags: [AdminResource]
+      operationId: previewSystemManifest
+      summary: 只读预演单系统 UI 权限树与 API 映射清单差异及校验问题（RES-02，零写库副作用）
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: systemCode, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uiResources, apiOperations]
+              properties:
+                uiResources: { type: array, items: { type: object } }
+                apiOperations: { type: array, items: { type: object } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminOk' }
+        '400': { $ref: '#/components/responses/AdminErrorResp' }
+
+  /api/v1/systems/{systemCode}/manifest/sync:
     post:
       tags: [AdminResource]
       operationId: syncSystemResourceManifest
@@ -1307,6 +1329,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/AdminOk' }
         '400': { $ref: '#/components/responses/AdminErrorResp' }
+        '409': { $ref: '#/components/responses/AdminErrorResp' }
 
   /api/v1/authorization/evaluations:
     post:

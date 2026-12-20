@@ -27,12 +27,18 @@ public interface FullPowerComplianceGateway {
     boolean requiresComplianceCheck(ConstraintRuleSpec spec);
 
     /**
-     * 核验操作者的根部门全局配置写资格与内置 {@code SUPER_ADMIN} 保护规则。
+     * 核验操作者的根部门（{@code /1/}）全局配置写资格。
      *
-     * @param actor              当前操作者上下文
-     * @param touchesBuiltinRole 是否触及内置角色
+     * @param actor 当前操作者上下文
      */
-    void assertRootOperatorAndSuperAdminProtection(OperatorContext actor, boolean touchesBuiltinRole);
+    void assertRootDepartmentOperator(OperatorContext actor);
+
+    /**
+     * 核验触及内置 {@code SUPER_ADMIN} 角色的操作者同时具备根部门资格与当前会话有效超级管理员身份。
+     *
+     * @param actor 当前操作者上下文
+     */
+    void assertSuperAdminForBuiltinRole(OperatorContext actor);
 
     /**
      * 核验单角色直接赋权新增的 UI 资源未超出操作者会话在目标系统的授权委派上界。

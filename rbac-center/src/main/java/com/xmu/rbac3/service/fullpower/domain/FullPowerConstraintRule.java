@@ -55,7 +55,7 @@ public final class FullPowerConstraintRule implements Serializable {
     public ConstraintRuleSpec enableSelf(OperatorContext actor, long expectedVersion) {
         Objects.requireNonNull(actor, "actor must not be null");
         FullPowerRoleCollaborators deps = requireCollaborators();
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, false);
+        deps.complianceGateway().assertRootDepartmentOperator(actor);
         if (spec.version() != expectedVersion) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束规则版本冲突");
         }
@@ -80,7 +80,7 @@ public final class FullPowerConstraintRule implements Serializable {
     public ConstraintRuleSpec disableSelf(OperatorContext actor, long expectedVersion) {
         Objects.requireNonNull(actor, "actor must not be null");
         FullPowerRoleCollaborators deps = requireCollaborators();
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, false);
+        deps.complianceGateway().assertRootDepartmentOperator(actor);
         if (spec.version() != expectedVersion) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束规则版本冲突");
         }
@@ -95,7 +95,7 @@ public final class FullPowerConstraintRule implements Serializable {
     public void deleteSelf(OperatorContext actor) {
         Objects.requireNonNull(actor, "actor must not be null");
         FullPowerRoleCollaborators deps = requireCollaborators();
-        deps.complianceGateway().assertRootOperatorAndSuperAdminProtection(actor, false);
+        deps.complianceGateway().assertRootDepartmentOperator(actor);
         if (spec.enabled()) {
             throw new BusinessException(
                     BusinessErrorCode.CONSTRAINT_ACTIVE_DELETE_FORBIDDEN,

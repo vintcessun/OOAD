@@ -22,7 +22,6 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -485,7 +484,7 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
         String adminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
         String studentToken = loginForToken("20260001", "Rbac3@2026", List.of("course-project-management"), null);
 
-        // 1. 超过 72 UTF-8 字节的新密码（25 个汉字 = 75 字节）在改密时返回 400 INVALID_ARGUMENT，登录时返回 401
+        // 1. 超过 72 UTF-8 字节的口令（25 个汉字 = 75 字节）在改密与登录入口均按参数非法返回 400 INVALID_ARGUMENT（不落入截断或失败锁定计数）
         String over72BytesPwd = "汉".repeat(25);
         mockMvc.perform(put("/auth/me/password")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentToken)
@@ -497,9 +496,8 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"T1001\",\"password\":\"" + over72BytesPwd + "\",\"systems\":[\"course-project-management\"]}"))
-                .andExpect(status().isUnauthorized());
-        // 清理 T1001 因本次超长密码测试产生的 1 次失败计数，避免影响后续用例
-        loginForToken("T1001", "Rbac3@2026", List.of("course-project-management"), null);
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
 
         // 2. 退出当前会话：jti 写入 sys_token_revocation，再次携带该令牌立即返回 401 TOKEN_REVOKED
         mockMvc.perform(post("/auth/logout")
@@ -2279,8 +2277,7 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
 
     @Test
     @Order(32)
-    @EnabledIfSystemProperty(named = "rbac3.verifyKnownContractGaps", matches = "true")
-    @DisplayName("待修契约 ID-02：超过 72 字节应在登录参数校验时返回 400")
+    @DisplayName("ID-02：超过 72 字节应在登录参数校验时返回 400 INVALID_ARGUMENT")
     void id02ContractRejectsOverlengthLoginAsInvalidArgument() throws Exception {
         String username = "qa-login-length";
         createIdentityFixture(username, "QA_BAD_LOGIN_LENGTH", "QaOld-2026!");
@@ -2294,8 +2291,7 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
     @ParameterizedTest
     @ValueSource(strings = {"QaOld-2026!", "qanonumber!"})
     @Order(33)
-    @EnabledIfSystemProperty(named = "rbac3.verifyKnownContractGaps", matches = "true")
-    @DisplayName("待修契约 ID-03：本人改密拒绝相同或缺少规定字符类型的新密码")
+    @DisplayName("ID-03：本人改密拒绝相同或缺少规定字符类型的新密码")
     void id03ContractRejectsPasswordReuseAndInsufficientComplexity(String proposed) throws Exception {
         String oldPassword = "QaOld-2026!";
         String caseName = proposed.equals(oldPassword) ? "REUSE" : "COMPLEXITY";
@@ -2386,6 +2382,75 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get(check).header(HttpHeaders.AUTHORIZATION, "Bearer " + session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(true));
+    }
+
+    @Test
+    @Order(36)
+    @DisplayName("RES-02：剥夺或降级核心自举 API 映射统一返回 409 PROTECTED_CORE_MODIFICATION_FORBIDDEN 并完整回滚")
+    void res02ProtectsCoreApiMappingsWithDedicatedErrorCode() throws Exception {
+        String admin = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        JsonNode catalog = adminData(mockMvc.perform(get("/api/v1/systems/rbac-center/resource-catalog")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin)).andExpect(status().isOk()));
+
+        JsonNode coreApi = null;
+        for (JsonNode api : catalog.path("apiOperations")) {
+            if (api.path("protectedCore").asBoolean()
+                    && "PROTECTED".equals(api.path("accessPolicy").asText())
+                    && api.path("boundUiResourceIds").size() == 1) {
+                coreApi = api;
+                break;
+            }
+        }
+        assertThat(coreApi).as("rbac-center 应存在绑定单一核心 UI 节点的 protected_core 接口").isNotNull();
+
+        long coreApiId = coreApi.path("id").asLong();
+        String coreOpId = coreApi.path("operationId").asText();
+        String method = coreApi.path("method").asText();
+        String pathTemplate = coreApi.path("pathTemplate").asText();
+        long version = coreApi.path("version").asLong();
+        long soleUiId = coreApi.path("boundUiResourceIds").get(0).asLong();
+
+        List<Long> remainingApisOnUi = jdbcTemplate.queryForList(
+                "SELECT api_operation_id FROM sys_ui_api_mapping WHERE ui_resource_id = ? AND api_operation_id <> ?",
+                Long.class, soleUiId, coreApiId);
+
+        // 1. 直接编辑核心 API 清空界面节点绑定 -> 409 PROTECTED_CORE_MODIFICATION_FORBIDDEN
+        writeAdmin(put("/api/v1/api-operations/" + coreApiId), admin, Map.of(
+                "method", method, "pathTemplate", pathTemplate, "accessPolicy", "PROTECTED",
+                "boundUiResourceIds", List.of(), "version", version))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PROTECTED_CORE_MODIFICATION_FORBIDDEN"));
+
+        // 2. 直接编辑核心 API 降级访问策略为 PUBLIC -> 409 PROTECTED_CORE_MODIFICATION_FORBIDDEN
+        writeAdmin(put("/api/v1/api-operations/" + coreApiId), admin, Map.of(
+                "method", method, "pathTemplate", pathTemplate, "accessPolicy", "PUBLIC",
+                "boundUiResourceIds", List.of(), "version", version))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PROTECTED_CORE_MODIFICATION_FORBIDDEN"));
+
+        // 3. 从 UI 节点侧整组替换 API 映射使核心 API 失去全部可授权绑定 -> 409 PROTECTED_CORE_MODIFICATION_FORBIDDEN
+        writeAdmin(put("/api/v1/ui-resources/" + soleUiId + "/api-mappings"), admin,
+                Map.of("apiOperationIds", remainingApisOnUi))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PROTECTED_CORE_MODIFICATION_FORBIDDEN"));
+
+        // 4. 通过清单同步剥夺核心 API 的界面节点绑定 -> 409 PROTECTED_CORE_MODIFICATION_FORBIDDEN
+        writeAdmin(post("/api/v1/systems/rbac-center/manifest/sync"), admin, Map.of(
+                "uiResources", List.of(),
+                "apiOperations", List.of(Map.of(
+                        "operationId", coreOpId,
+                        "method", method,
+                        "pathTemplate", pathTemplate,
+                        "accessPolicy", "PROTECTED",
+                        "status", "ENABLED",
+                        "boundUiCodes", List.of()))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PROTECTED_CORE_MODIFICATION_FORBIDDEN"));
+
+        Integer retainedCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_ui_api_mapping WHERE ui_resource_id = ? AND api_operation_id = ?",
+                Integer.class, soleUiId, coreApiId);
+        assertThat(retainedCount).isEqualTo(1);
     }
 
     private String createIdentityFixture(String username, String roleCode, String password) throws Exception {

@@ -128,12 +128,14 @@ public class StructuredRoleHierarchyGrantService implements RoleHierarchyGrantUs
             throw new BusinessException(BusinessErrorCode.ROLE_CYCLE, "角色不能继承自身（自环被拒绝）");
         }
         OperatorContext actor = operatorProvider.requireCurrentOperator();
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
+        ceilingPolicy.assertRootDepartmentOperator(actor);
         snapshotLoader.lockAndBumpGlobalGrantVersion();
 
         RoleEntity senior = requireRole(command.seniorRoleId());
         RoleEntity junior = requireRole(command.juniorRoleId());
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, senior.isBuiltin() || junior.isBuiltin());
+        if (senior.isBuiltin() || junior.isBuiltin()) {
+            ceilingPolicy.assertSuperAdminForBuiltinRole(actor);
+        }
 
         RoleHierarchyEntity.EdgeKey key = new RoleHierarchyEntity.EdgeKey(senior.getId(), junior.getId());
         if (hierarchyRepo.existsById(key)) {
@@ -186,12 +188,14 @@ public class StructuredRoleHierarchyGrantService implements RoleHierarchyGrantUs
             throw new BusinessException(BusinessErrorCode.ROLE_EDGE_NOT_FOUND, "角色继承边不存在");
         }
         OperatorContext actor = operatorProvider.requireCurrentOperator();
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
+        ceilingPolicy.assertRootDepartmentOperator(actor);
         snapshotLoader.lockAndBumpGlobalGrantVersion();
 
         RoleEntity senior = requireRole(command.seniorRoleId());
         RoleEntity junior = requireRole(command.juniorRoleId());
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, senior.isBuiltin() || junior.isBuiltin());
+        if (senior.isBuiltin() || junior.isBuiltin()) {
+            ceilingPolicy.assertSuperAdminForBuiltinRole(actor);
+        }
 
         RoleHierarchyEntity.EdgeKey key = new RoleHierarchyEntity.EdgeKey(senior.getId(), junior.getId());
         if (!hierarchyRepo.existsById(key)) {
@@ -255,12 +259,14 @@ public class StructuredRoleHierarchyGrantService implements RoleHierarchyGrantUs
             throw new BusinessException(BusinessErrorCode.PRECONDITION_FAILED, "缺少 If-Match 请求头，无法校验授权编辑基线");
         }
         OperatorContext actor = operatorProvider.requireCurrentOperator();
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
+        ceilingPolicy.assertRootDepartmentOperator(actor);
         SystemEntity system = requireSystem(command.systemCode());
         snapshotLoader.lockForRoleSystemGrants(system, command.roleId());
         RoleEntity role = roleRepo.findByIdForUpdate(command.roleId())
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "目标角色不存在"));
-        ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, role.isBuiltin());
+        if (role.isBuiltin()) {
+            ceilingPolicy.assertSuperAdminForBuiltinRole(actor);
+        }
 
         Map<Long, Set<Long>> systemDirectGrants = hmacSupport.loadVerifiedDirectGrantsBySystem(system.getId());
         Set<Long> currentDirect = systemDirectGrants.getOrDefault(role.getId(), Set.of());
