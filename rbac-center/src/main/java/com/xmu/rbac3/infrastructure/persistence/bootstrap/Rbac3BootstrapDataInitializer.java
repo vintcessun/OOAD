@@ -1,5 +1,6 @@
 package com.xmu.rbac3.infrastructure.persistence.bootstrap;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.entity.ApiOperationEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRoleMemberEntity;
@@ -190,6 +191,20 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
 
         if (!grantVersionRepo.existsById((short) 1)) {
             grantVersionRepo.save(new GrantVersionEntity((short) 1, 1L));
+        }
+
+        // V3 在空库上执行时已经写入全局归属与开关，不重复写入或覆盖管理员设置。
+        var globalSwitches = switchRepo.findByIdSystemId(ConstraintOwnership.GLOBAL_ID);
+        if (globalSwitches.isEmpty()) {
+            switchRepo.insertOwner(ConstraintOwnership.GLOBAL_ID, null);
+        }
+        for (String category : SIX_SWITCH_CATEGORIES) {
+            if (!category.startsWith("USER_ROLE_")
+                    || globalSwitches.stream().anyMatch(sw -> category.equals(sw.getId().getCategory()))) continue;
+            SystemConstraintSwitchEntity sw = new SystemConstraintSwitchEntity();
+            sw.setId(new SystemConstraintSwitchEntity.IdKey(ConstraintOwnership.GLOBAL_ID, category));
+            sw.setEnabled(true);
+            switchRepo.save(sw);
         }
 
         SystemEntity rbacSys = createSystem("rbac-center", "统一身份与权限中心");
@@ -611,6 +626,7 @@ public class Rbac3BootstrapDataInitializer implements ApplicationRunner {
         s.setStatus("ENABLED");
         s.setSystemGrantVersion(1L);
         s = systemRepo.save(s);
+        switchRepo.insertOwner(s.getId(), s.getId());
         for (String cat : SIX_SWITCH_CATEGORIES) {
             SystemConstraintSwitchEntity sw = new SystemConstraintSwitchEntity();
             sw.setId(new SystemConstraintSwitchEntity.IdKey(s.getId(), cat));

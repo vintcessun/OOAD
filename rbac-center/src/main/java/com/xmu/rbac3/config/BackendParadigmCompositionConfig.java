@@ -157,7 +157,6 @@ public class BackendParadigmCompositionConfig {
         /** 装配结构化 RBAC2 约束规则与开关管理用例服务。 */
         @Bean
         public StructuredConstraintManagementService structuredConstraintManagementService(
-                SystemJpaRepository systemRepo,
                 SystemConstraintSwitchJpaRepository switchRepo,
                 RoleJpaRepository roleRepo,
                 ConstraintRuleJpaRepository constraintRepo,
@@ -170,7 +169,7 @@ public class BackendParadigmCompositionConfig {
                 CurrentOperatorProvider operatorProvider,
                 MutationAuditRecorder auditRecorder) {
             return new StructuredConstraintManagementService(
-                    systemRepo, switchRepo, roleRepo, constraintRepo,
+                    switchRepo, roleRepo, constraintRepo,
                     constraintRoleMemberRepo, constraintUiMemberRepo, snapshotLoader,
                     ruleEngine, ceilingPolicy, compliancePolicy, operatorProvider, auditRecorder);
         }

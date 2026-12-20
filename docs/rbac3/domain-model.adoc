@@ -71,7 +71,7 @@ image::diagrams/domain-model-rbac3.png[RBAC3 核心领域模型类图]
 |`Department` — `Role`（部门准入） |`0..* : 0..*` |限定非超管管理员可向该部门成员直接指派的角色白名单
 |`UserAccount` — `Role`（直接指派） |`0..* : 0..*` |受 `USER_ROLE` 静态基数、SSD 互斥与 `STATIC_CO` 共现约束保护，持久化关系级 HMAC
 |`Role` — `Role`（全局继承 `senior → junior`） |`0..* : 0..*` |严格有向无环图（DAG）；上级继承下级权限，任一端点停用时该边暂停生效
-|`BusinessSystem` — `SystemConstraintSwitch` |`1 : 6` |每个接入系统固定拥有 6 条约束类别开关
+|`BusinessSystem` — `SystemConstraintSwitch` |`1 : 6` |每个接入系统拥有 3 个会话开关和 3 个角色权限开关，另有全局 3 个静态开关
 |`BusinessSystem` — `UiResource` |`1 : 1..*` |每系统以唯一顶层 `LOGIN` 菜单为根；`BUTTON` 只能挂在 `MENU` 下
 |`BusinessSystem` — `ApiOperation` |`1 : 0..*` |同系统内 `operationId` 唯一、`(method, pathTemplate)` 唯一；未登记默认拒绝
 |`UiResource` — `ApiOperation`（映射） |`0..* : 0..*` |仅允许同系统的 `MENU` / `BUTTON` 与 `ApiOperation` 建立多对多映射（禁绑 `DIRECTORY`）
@@ -128,6 +128,8 @@ image::diagrams/derivation-chain-rbac3.png[RBAC3 会话有效角色与单轨 UI 
 
 === 3.2 RBAC2 双维度六类（11 种 `scope`）约束与触发时机总表
 
+`ConstraintOwner` 区分全局静态规则（4 种）和系统规则（会话 3 种、角色权限 4 种）。开关按归属与类别共同定位。同名互斥开关分别控制全局 SSD 和某系统 DSD。启用的角色即使尚未指派给用户也要检查自身闭包，系统内单角色 DSD 另要求该角色已具备激活资格。
+
 [cols="1,1,2,2,2",options="header"]
 |===
 |关系维度 |约束类别 |具体 `scope` |计算对象 |触发检查的写操作与鉴权时机
@@ -136,8 +138,8 @@ image::diagrams/derivation-chain-rbac3.png[RBAC3 会话有效角色与单轨 UI 
 （用户-角色）
 |基数 (`CARDINALITY`)
 |`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SESSION_ROLE_COUNT`
-|角色有效持有人数 / 用户在目标系统静态有效角色闭包数 / 单会话激活直接角色数
-.3+|*静态规则*（`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SSD`、`STATIC_CO`）：用户单条增删/整组替换角色、用户恢复/调动/停用、添加/移除角色继承边、角色重开、启用静态约束或重开系统静态约束开关。 +
+|角色有效持有人数 / 用户全局静态有效角色闭包数 / 单会话激活直接角色数
+.3+|*静态规则*（`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SSD`、`STATIC_CO`）：用户单条增删/整组替换角色、用户恢复/调动/停用、添加/移除角色继承边、角色重开、启用静态约束或重开全局静态约束开关。 +
 *动态规则*（`SESSION_ROLE_COUNT`、`DSD`、`DYNAMIC_CO`）：`POST /auth/login`、`PUT /auth/session/active-roles`，以及每次受保护请求加载会话快照时实时复核（违规则标记 `SESSION_ROLE_CONFLICT`）。
 
 |互斥 (`MUTUAL_EXCLUSION`)

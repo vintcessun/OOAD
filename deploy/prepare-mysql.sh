@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 src=../rbac-center/src/main/resources/schema.sql
-cmp "$src" ../rbac-center/src/main/resources/db/migration/V1__rbac3_baseline_schema.sql
+grep -q "chk_rule_owner" "$src"
 {
   echo 'USE rbac_center;'
   sed -e 's/^CREATE INDEX IF NOT EXISTS /CREATE INDEX /' \

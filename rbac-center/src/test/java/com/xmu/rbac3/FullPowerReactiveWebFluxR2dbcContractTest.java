@@ -138,6 +138,8 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
 
             long sysId = insertAndReturnId(conn,
                     "INSERT INTO sys_system(code, name, status, system_grant_version, version) VALUES ('course-project-management', '课程项目管理系统', 'ENABLED', 1, 0)");
+            stmt.executeUpdate("INSERT INTO sys_constraint_owner VALUES (0, NULL)");
+            stmt.executeUpdate("INSERT INTO sys_constraint_owner VALUES (" + sysId + ", " + sysId + ")");
             for (String cat : new String[] {
                 "USER_ROLE_CARDINALITY", "USER_ROLE_MUTUAL_EXCLUSION", "USER_ROLE_CO_OCCURRENCE",
                 "ROLE_PERMISSION_CARDINALITY", "ROLE_PERMISSION_MUTUAL_EXCLUSION", "ROLE_PERMISSION_CO_OCCURRENCE"
@@ -319,6 +321,7 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
             // 初始化 rbac-center 系统与 evaluateAuthorization 映射，以验证第 9 个响应式高频接口 POST /api/v1/authorization/evaluations
             long rbacSysId = insertAndReturnId(conn,
                     "INSERT INTO sys_system(code, name, status, system_grant_version, version) VALUES ('rbac-center', '统一身份与权限中心', 'ENABLED', 1, 0)");
+            stmt.executeUpdate("INSERT INTO sys_constraint_owner VALUES (" + rbacSysId + ", " + rbacSysId + ")");
             for (String cat : new String[] {
                 "USER_ROLE_CARDINALITY", "USER_ROLE_MUTUAL_EXCLUSION", "USER_ROLE_CO_OCCURRENCE",
                 "ROLE_PERMISSION_CARDINALITY", "ROLE_PERMISSION_MUTUAL_EXCLUSION", "ROLE_PERMISSION_CO_OCCURRENCE"
@@ -833,7 +836,7 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
                         "UI_CO_OCCURRENCE", null, null, "ENABLED");
                 long uiCount = insertRule(conn, systemId, "QA_HINT_UI_COUNT", "ROLE_PERMISSION", "CARDINALITY",
                         "PERMISSION_ROLE_COUNT", 1, 3, "ENABLED");
-                long holderCount = insertRule(conn, systemId, "QA_HINT_HOLDER_COUNT", "USER_ROLE", "CARDINALITY",
+                long holderCount = insertRule(conn, 0L, "QA_HINT_HOLDER_COUNT", "USER_ROLE", "CARDINALITY",
                         "ROLE_HOLDER_COUNT", 0, 3, "ENABLED");
                 sql.executeUpdate("UPDATE sys_system_constraint_switch SET enabled = FALSE" + switchRow);
                 sql.executeUpdate("INSERT INTO sys_constraint_role_member(constraint_id, role_id, member_role) VALUES "
@@ -867,7 +870,7 @@ class FullPowerReactiveWebFluxR2dbcContractTest {
                         });
             } finally {
                 sql.executeUpdate("UPDATE sys_system_constraint_switch SET enabled = TRUE" + switchRow);
-                String ruleFilter = " WHERE system_id = " + systemId + " AND code LIKE 'QA_HINT_%'";
+                String ruleFilter = " WHERE system_id IN (0, " + systemId + ") AND code LIKE 'QA_HINT_%'";
                 String ruleIds = "(SELECT id FROM sys_constraint_rule" + ruleFilter + ")";
                 sql.executeUpdate("DELETE FROM sys_constraint_ui_member WHERE constraint_id IN " + ruleIds);
                 sql.executeUpdate("DELETE FROM sys_constraint_role_member WHERE constraint_id IN " + ruleIds);

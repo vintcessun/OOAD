@@ -86,7 +86,10 @@ public final class RbacComplianceSnapshots {
             Set<Long> allRoleIds,
             Set<Long> enabledRoleIds,
             List<UserDirectRoleSnapshot> nonDeletedUsers,
-            List<SystemStaticConstraintSnapshot> enabledSystems
+            List<SystemStaticConstraintSnapshot> enabledSystems,
+            Set<String> globalSwitches,
+            List<ConstraintRuleSpec> globalRules,
+            Map<Long, String> roleCodes
     ) {
         /**
          * 防御性复制全局角色、用户直接指派与启用系统静态约束快照。
@@ -96,6 +99,9 @@ public final class RbacComplianceSnapshots {
             enabledRoleIds = Set.copyOf(enabledRoleIds);
             nonDeletedUsers = List.copyOf(nonDeletedUsers);
             enabledSystems = List.copyOf(enabledSystems);
+            globalSwitches = Set.copyOf(globalSwitches);
+            globalRules = List.copyOf(globalRules);
+            roleCodes = Map.copyOf(roleCodes);
         }
     }
 

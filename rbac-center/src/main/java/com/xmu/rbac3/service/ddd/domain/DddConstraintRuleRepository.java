@@ -19,6 +19,7 @@ public interface DddConstraintRuleRepository {
             String systemCode,
             String systemName,
             Map<String, Boolean> switches,
+            Map<String, Long> switchVersions,
             List<ConstraintRuleSpec> rules
     ) {
     }

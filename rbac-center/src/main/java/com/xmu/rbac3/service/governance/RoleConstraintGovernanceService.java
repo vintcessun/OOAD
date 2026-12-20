@@ -1,5 +1,6 @@
 package com.xmu.rbac3.service.governance;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.ProvenanceSystemSnapshot;
 import com.xmu.rbac3.service.governance.port.DepartmentUserPersistencePort.RoleSummaryRecord;
 import com.xmu.rbac3.service.governance.port.RoleConstraintGovernancePersistencePort;
@@ -9,7 +10,6 @@ import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintKind;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
-import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.governance.GovernanceCommonModels.NodeProvenanceDetailItem;
@@ -300,11 +300,12 @@ public class RoleConstraintGovernanceService implements RoleConstraintGovernance
                 command.consequentUiResourceIds() == null ? Set.of() : Set.copyOf(command.consequentUiResourceIds()));
 
         constraintRuleEngine.validateRuleDefinition(draft);
+        ConstraintOwnership.requireScope(header.systemId(), draft.scope());
         validateConstraintReferencedMembers(header.systemId(), draft);
 
         persistencePort.saveUpdatedConstraintAndMembers(header.id(), header.systemId(), draft);
 
-        if (draft.enabled() && constraintRuleEngine.getRequired(draft.key()).phase() == EnforcementPhase.STATIC_MUTATION) {
+        if (draft.enabled() && constraintRuleEngine.getRequired(draft.key()).requiresComplianceCheck()) {
             BusinessErrorCode err = dim == ConstraintDimension.ROLE_PERMISSION
                     ? BusinessErrorCode.ROLE_PERMISSION_EXISTING_VIOLATION
                     : BusinessErrorCode.CONSTRAINT_EXISTING_VIOLATION;

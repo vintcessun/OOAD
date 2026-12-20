@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.MvcResult;
  * <p>严格覆盖七类真实双线程并发竞态场景（对齐 {@code NFR-02} 与 {@code database-rbac3-final.adoc} 第 8 章）：
  * <ol>
  *   <li>反向全局角色继承边并发添加（L3 串行化防有向环）；</li>
- *   <li>不同普通用户并发独立角色赋权（仅获取各自 L2 用户行锁，双成功且不推进 {@code sys_grant_version} L3 锁）；</li>
+ *   <li>不同普通用户并发独立角色赋权（共享协调行并获取各自 L2 用户行锁，双成功且不推进 {@code sys_grant_version} L3 锁）；</li>
  *   <li>{@code ROLE_HOLDER_COUNT}（{@code maxCount=1}）最后 1 个名额跨两用户并发争抢（L2 用户行锁 + 升序 L2 目标角色行锁防超额写偏序）；</li>
  *   <li>同一用户并发指派两条 {@code SSD} 静态互斥角色（L2 用户行锁防互斥绕过）；</li>
  *   <li>同一用户并发“指派前件角色 + 撤销后件角色”触发 {@code STATIC_CO} 静态共生写偏序（L2 用户行锁保证绝不落入单独持有前件的非法态）；</li>
@@ -109,7 +109,7 @@ class ConcurrencyWriteSkewTest {
         Long grantVersionAfter = jdbcTemplate.queryForObject(
                 "SELECT version FROM sys_grant_version WHERE id = 1", Long.class);
         assertThat(grantVersionAfter)
-                .as("不同普通用户的独立角色赋权仅使用 L2 行级锁，绝不应申请或递增 L3 sys_grant_version 全局锁")
+                .as("不同普通用户的独立角色赋权共享协调行，不应递增 sys_grant_version")
                 .isEqualTo(grantVersionBefore);
 
         Integer countA = jdbcTemplate.queryForObject(
@@ -123,13 +123,13 @@ class ConcurrencyWriteSkewTest {
     @Test
     void concurrentRoleHolderCountLastSeatContention_strictlyOneSucceedsAndOneFailsWithConstraintViolation() throws Exception {
         String adminToken = login("admin", "Rbac3@2026");
-        ensureConstraintSwitchEnabled(adminToken, "course-project-management", "USER_ROLE_CARDINALITY");
+        ensureConstraintSwitchEnabled(adminToken, "_global", "USER_ROLE_CARDINALITY");
 
         long limitedRole = createRole(adminToken, "R_CONC_HOLDER_MAX1", "单席位受限角色");
         long user1 = createActiveRootUser(adminToken, "u_conc_seat_1", "席位竞争者一");
         long user2 = createActiveRootUser(adminToken, "u_conc_seat_2", "席位竞争者二");
 
-        mockMvc.perform(post("/api/v1/systems/course-project-management/constraints")
+        mockMvc.perform(post("/api/v1/systems/_global/constraints")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -162,13 +162,13 @@ class ConcurrencyWriteSkewTest {
     @Test
     void concurrentSameUserSsdMutualExclusionRace_strictlyOneSucceedsAndOneFailsWithConstraintViolation() throws Exception {
         String adminToken = login("admin", "Rbac3@2026");
-        ensureConstraintSwitchEnabled(adminToken, "course-project-management", "USER_ROLE_MUTUAL_EXCLUSION");
+        ensureConstraintSwitchEnabled(adminToken, "_global", "USER_ROLE_MUTUAL_EXCLUSION");
 
         long ssdRoleA = createRole(adminToken, "R_CONC_SSD_A", "并发静态互斥甲");
         long ssdRoleB = createRole(adminToken, "R_CONC_SSD_B", "并发静态互斥乙");
         long targetUser = createActiveRootUser(adminToken, "u_conc_ssd_target", "同用户互斥目标");
 
-        mockMvc.perform(post("/api/v1/systems/course-project-management/constraints")
+        mockMvc.perform(post("/api/v1/systems/_global/constraints")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -202,7 +202,7 @@ class ConcurrencyWriteSkewTest {
     @Test
     void concurrentSameUserStaticCoOccurrenceRace_preventsInvalidAntecedentWithoutConsequentState() throws Exception {
         String adminToken = login("admin", "Rbac3@2026");
-        ensureConstraintSwitchEnabled(adminToken, "course-project-management", "USER_ROLE_CO_OCCURRENCE");
+        ensureConstraintSwitchEnabled(adminToken, "_global", "USER_ROLE_CO_OCCURRENCE");
 
         long antecedentRole = createRole(adminToken, "R_CONC_CO_ANT", "并发共生前件");
         long consequentRole = createRole(adminToken, "R_CONC_CO_CON", "并发共生后件");
@@ -215,7 +215,7 @@ class ConcurrencyWriteSkewTest {
                         .content("{\"roleId\":" + consequentRole + "}"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/v1/systems/course-project-management/constraints")
+        mockMvc.perform(post("/api/v1/systems/_global/constraints")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -364,6 +364,53 @@ class ConcurrencyWriteSkewTest {
         assertThat(grantedRolesCount).isEqualTo(1);
     }
 
+    @Test
+    void concurrentSsdAndEdgeCannotBothCommit() throws Exception {
+        String token = login("admin", "Rbac3@2026");
+        long parent = createRole(token, "QA_RACE_PARENT", "父角色");
+        long child = createRole(token, "QA_RACE_CHILD", "子角色");
+        String edge = """
+                {"seniorRoleId":%d,"juniorRoleId":%d}
+                """.formatted(parent, child);
+        String rule = """
+                {"code":"QA_RACE_SSD","name":"互斥","dimension":"USER_ROLE","kind":"MUTUAL_EXCLUSION",
+                 "scope":"SSD","maxCount":1,"memberRoleIds":[%d,%d]}
+                """.formatted(parent, child);
+        var outcomes = runTwoThreadRace(
+                () -> performJsonPost("/api/v1/role-hierarchy/edges", token, edge),
+                () -> performJsonPost("/api/v1/systems/_global/constraints", token, rule));
+        assertThat(outcomes).extracting(RaceHttpOutcome::status).containsExactlyInAnyOrder(201, 409);
+        assertThat(outcomes).filteredOn(o -> o.status() == 409).singleElement()
+                .satisfies(o -> assertThat(o.body()).contains("QA_RACE_SSD", "QA_RACE_PARENT", "inheritancePaths"));
+    }
+
+    @Test
+    void concurrentDsdAndFirstGrantCannotBothCommit() throws Exception {
+        String token = login("admin", "Rbac3@2026");
+        long parent = createRole(token, "QA_DSD_RACE_PARENT", "上级角色");
+        long child = createRole(token, "QA_DSD_RACE_CHILD", "下级角色");
+        var edge = performJsonPost("/api/v1/role-hierarchy/edges", token, """
+                {"seniorRoleId":%d,"juniorRoleId":%d}
+                """.formatted(parent, child));
+        assertThat(edge.status()).isEqualTo(201);
+        long loginUi = jdbcTemplate.queryForObject("SELECT u.id FROM sys_ui_resource u JOIN sys_system s "
+                + "ON s.id=u.system_id WHERE s.code='rbac-center' AND u.code='LOGIN'", Long.class);
+        String tag = fetchRoleGrantEtag(token, child, "rbac-center");
+        String grant = """
+                {"uiResourceIds":[%d]}
+                """.formatted(loginUi);
+        String rule = """
+                {"code":"QA_RACE_DSD","name":"互斥","dimension":"USER_ROLE","kind":"MUTUAL_EXCLUSION",
+                 "scope":"DSD","maxCount":1,"memberRoleIds":[%d,%d]}
+                """.formatted(parent, child);
+        var outcomes = runTwoThreadRace(
+                () -> performJsonPutWithIfMatch("/api/v1/roles/" + child + "/grants/rbac-center", token, tag, grant),
+                () -> performJsonPost("/api/v1/systems/rbac-center/constraints", token, rule));
+        assertThat(outcomes).filteredOn(o -> o.status() == 409).singleElement()
+                .satisfies(o -> assertThat(o.body()).contains("QA_RACE_DSD", "QA_DSD_RACE_PARENT", "inheritancePaths"));
+        assertThat(outcomes).filteredOn(o -> o.status() == 200 || o.status() == 201).hasSize(1);
+    }
+
     private String login(String username, String password) throws Exception {
         MvcResult loginRes = mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -414,7 +461,8 @@ class ConcurrencyWriteSkewTest {
     }
 
     private void ensureConstraintSwitchEnabled(String adminToken, String systemCode, String category) throws Exception {
-        Long sysId = jdbcTemplate.queryForObject("SELECT id FROM sys_system WHERE code = ?", Long.class, systemCode);
+        Long sysId = "_global".equals(systemCode) ? 0L : jdbcTemplate.queryForObject(
+                "SELECT id FROM sys_system WHERE code = ?", Long.class, systemCode);
         Boolean enabled = jdbcTemplate.queryForObject(
                 "SELECT enabled FROM sys_system_constraint_switch WHERE system_id = ? AND category = ?",
                 Boolean.class, sysId, category);

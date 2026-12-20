@@ -33,7 +33,7 @@
 |`ID-01`
 |业务系统注册与六类约束开关维护
 |注册唯一编码新系统并自动初始化 `LOGIN` 根节点与 6 类开启开关；关闭某类开关跳过该类校验；存量数据合规时重新开启静态开关（`200`）
-|重复系统编码（`409`）；停用核心系统 `rbac-center`（`409`）；存量数据违背已启用静态规则时重开静态开关（`409 CONSTRAINT_VIOLATION`）
+|重复系统编码（`409`）；停用核心系统 `rbac-center`（`409`）；存量数据违背已启用静态规则时重开全局静态开关（`409 CONSTRAINT_VIOLATION`）
 |6 类开关逐一独立启停边界；静态开关从 `false -> true` 时存在 1 条违规存量数据 vs 0 条违规存量数据
 |`AbstractThreeParadigmEquivalenceContractTest#id01SystemRegistryLifecycle` 验证默认 LOGIN 与开关、重复编码、更新版本和系统启停。`constraintCategorySwitchesRejectStaleVersions` 验证两种约束维度开关的版本保护。`governance-views.spec.ts` 验证登记失败时保留表单、编辑时锁定编码及启停版本传递。
 
@@ -318,3 +318,10 @@
 |MongoDB `rbac_operation_logs` 30 天 TTL 索引与 `rbac_security_logs` 180 天 TTL 索引自动创建核验
 |`MongoOperationalLogAdapter` 与全链路契约测试断言
 |===
+
+== 配置归属与单角色互斥回归
+
+* `ConstraintOwnershipMigrationTest` 从 V1 和 V2 升级，核对重名、停用、规则成员和归属外键。
+* `AbstractThreeParadigmEquivalenceContractTest` 在三种实现验证错误归属、未指派祖先、规则编辑与重启、类别重开、角色和业务系统恢复、授权后首次可激活、UI 重启与清单同步触发冲突后的状态及版本回滚。
+* `RoleInheritanceExclusionPolicyTest` 核验菱形去重、停用截断、上限 2 及最短路径。另用 `ConcurrencyWriteSkewTest` 并发创建 SSD 与继承边，预期一个 201、一个 409。另验证 DSD 与首次授予 LOGIN 并发时，一笔成功，另一笔报告冲突路径。
+* 仅编辑互斥成员也必须递增规则版本，旧版本重提返回 409。全局规则不推进业务系统授权版本。全局开关行缺失时涉及静态校验的写入返回 503，补齐后重试。

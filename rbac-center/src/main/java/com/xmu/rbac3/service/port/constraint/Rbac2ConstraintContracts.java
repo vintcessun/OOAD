@@ -135,6 +135,11 @@ public final class Rbac2ConstraintContracts {
          */
         EnforcementPhase phase();
 
+        /** 规则生效时是否还需要检查存量数据或角色图。与会话运行时的评估阶段独立。 */
+        default boolean requiresComplianceCheck() {
+            return phase() == EnforcementPhase.STATIC_MUTATION;
+        }
+
         /**
          * 在新建或导入规则时校验规则自身的参数定义（如上下限、成员个数、前提与结果不相交等）是否合法。
          *

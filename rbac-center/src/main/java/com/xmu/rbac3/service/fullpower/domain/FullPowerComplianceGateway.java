@@ -19,12 +19,12 @@ public interface FullPowerComplianceGateway {
     void validateConstraintDefinition(ConstraintRuleSpec draft);
 
     /**
-     * 判断给定约束规则是否属于静态变更期立即生效的约束类型。
+     * 判断规则生效时是否需要复核存量数据或角色图。
      *
      * @param spec 约束规则规约
-     * @return 静态变更期规则返回 {@code true}
+     * @return 静态规则或 DSD 规则返回 {@code true}
      */
-    boolean isStaticMutationRule(ConstraintRuleSpec spec);
+    boolean requiresComplianceCheck(ConstraintRuleSpec spec);
 
     /**
      * 核验操作者的根部门全局配置写资格与内置 {@code SUPER_ADMIN} 保护规则。

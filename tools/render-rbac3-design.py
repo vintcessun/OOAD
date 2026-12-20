@@ -72,6 +72,7 @@ CODE_ANCHORS: List[Tuple[str, Sequence[str]]] = [
     ("service/shared/constraint/RolePermissionConstraintEvaluators.java", ["RolePermissionCountEvaluator", "PermissionRoleCountEvaluator", "UiMutualExclusionEvaluator", "UiCoOccurrenceEvaluator"]),
     ("service/shared/role/RbacDerivationAlgorithms.java", ["class RbacDerivationAlgorithms", "wouldCreateCycle", "computeAffectedSelfAndAncestors"]),
     ("service/shared/policy/OperatorPrivilegeCeilingPolicy.java", ["class OperatorPrivilegeCeilingPolicy", "assertRootOperatorAndSuperAdminProtection", "assertHierarchyDeltaWithinOperatorCeiling"]),
+    ("service/shared/policy/RoleInheritanceExclusionPolicy.java", ["class RoleInheritanceExclusionPolicy", "shortestPaths", "mutualExclusionHits"]),
     ("service/shared/policy/StaticConstraintCompliancePolicy.java", ["class StaticConstraintCompliancePolicy", "assertAllEnabledSystemsCompliant"]),
     ("service/shared/policy/SessionAuthorizationPolicy.java", ["class SessionAuthorizationPolicy", "deriveSessionSnapshot"]),
     ("service/shared/policy/AuthorizationSimulationPolicy.java", ["class AuthorizationSimulationPolicy"]),
@@ -1121,7 +1122,7 @@ def build_package_architecture() -> None:
 
     # 三存储底座
     c.rect(40, 786, 440, 88, fill="#EFF6FF", stroke="#1D4ED8", stroke_width=1.8, rx=6)
-    c.text(260, 802, "权威关系数据库 (MySQL 8 / H2, 20 张表)", size=14, style="bold", fill="#1E3A8A", anchor="middle")
+    c.text(260, 802, "权威关系数据库 (MySQL 8 / H2, 21 张表)", size=14, style="bold", fill="#1E3A8A", anchor="middle")
     c.text(260, 828, "JPA (读写事务) 与 R2DBC (高频非阻塞只读) 共库", size=12, fill="#1E293B", anchor="middle")
     c.text(260, 850, "sys_user / sys_user_role / sys_role_ui_resource 逐行 HMAC", size=11, style="mono", fill="#0F172A", anchor="middle")
 
@@ -1563,15 +1564,14 @@ def build_domain_model() -> None:
     ))
 
     b.add_class(UmlClassSpec(
-        "sysctx", 1295, 375, 275, "SystemSessionPolicyContext", "«Aggregate Root»",
+        "sysctx", 1295, 375, 275, "ConstraintOwner", "«Value Object»",
         attrs=[
-            "- systemId: long",
-            "- systemCode: String",
-            "- systemGrantVersion: long",
-            "- enabledSwitches: Set<String>",
+            "- id: long (0 = 全局)",
+            "- code: String (_global / 系统编码)",
+            "- name: String",
         ],
         methods=[
-            "+ isCategoryEnabled(cat: String): boolean",
+            "+ from(system): ConstraintOwner",
         ],
         header_fill="#ECFDF5", border="#059669",
     ))
@@ -1622,7 +1622,7 @@ def build_domain_model() -> None:
 def build_ocp_constraint_class_diagram() -> None:
     b = ClassDiagramBuilder(
         "RBAC2 双维度六类（11 种 scope）多态约束引擎 UML 类图（达成 OCP 开闭原则）",
-        "锚定 ConstraintRuleEngine / ConstraintEvaluatorRegistry / 11 个具体评估器 · 新增第 12 种约束零生产代码修改",
+        "锚定 ConstraintRuleEngine / ConstraintEvaluatorRegistry / 11 个具体评估器 · 扩展评估器时保留既有调用流程",
         width=1640,
         height=920,
     )
@@ -2170,7 +2170,7 @@ def build_hierarchy_structured_seq() -> None:
     s.sync_call("svc", "loader", 374, 26, "adj = loadGlobalAdjacency()")
     s.sync_call("svc", "alg", 420, 26, "[③判环] cycle = wouldCreateCycle(adj, seniorId, juniorId)")
 
-    s.add_fragment("alt", "无环且全系统静态/角色权限约束合规", "caller", "audit", 464, 790, divider_y=720, else_guard="成环或跨系统约束拒绝")
+    s.add_fragment("alt", "无环且全局 SSD、系统 DSD 和授权合规", "caller", "audit", 464, 790, divider_y=720, else_guard="成环或跨系统约束拒绝")
     s.sync_call("svc", "pol", 508, 24, "[④上界] assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
     s.sync_call("svc", "pol", 550, 24, "[④约束] assertAllEnabledSystemsCompliant(snapshot, candidateAdj)")
     s.sync_call("svc", "repos", 592, 20, "[⑤持久化] saveAndFlush(new RoleHierarchyEntity(s, j))")
@@ -2204,7 +2204,7 @@ def build_hierarchy_ddd_seq() -> None:
     s.sync_call("app", "graph", 336, 26, "senior, junior = requireRole(id)")
     s.sync_call("app", "graph", 382, 36, "[③聚合内判环] affectedAncestors = addEdge(s, j)", bar_fill="#E0E7FF")
 
-    s.add_fragment("alt", "聚合无环且跨聚合上界/静态约束合规", "caller", "audit", 436, 790, divider_y=718, else_guard="聚合抛成环或策略抛约束违规")
+    s.add_fragment("alt", "无环且上界、全局 SSD、系统 DSD 和授权合规", "caller", "audit", 436, 790, divider_y=718, else_guard="聚合抛成环或策略抛约束违规")
     s.sync_call("app", "pol", 482, 28, "[④上界] assertHierarchyDeltaWithinOperatorCeiling(actor, ...)")
     s.sync_call("app", "pol", 530, 28, "[④约束] assertAllEnabledSystemsCompliant(snapshot, afterAdj)")
     s.sync_call("app", "repo", 580, 28, "[⑤持久化] persistAddedEdgeAndBumpAncestors(s, j, affectedAncestors)")
@@ -2238,7 +2238,7 @@ def build_hierarchy_fullpower_seq() -> None:
     s.sync_call("cat", "port", 294, 22, "rawGraph = lockAndLoadGlobalHierarchy()")
     s.sync_call("cat", "domain", 324, 20, "reattachCollaborators(collaborators)", bar_fill="#F3E8FF")
 
-    s.add_fragment("alt", "满血对象判环通过且窄协作者合规校验通过", "caller", "audit", 368, 798, divider_y=728, else_guard="成环或跨系统约束拒绝")
+    s.add_fragment("alt", "无环且窄协作者通过全局 SSD、系统 DSD 和授权检查", "caller", "audit", 368, 798, divider_y=728, else_guard="成环或跨系统约束拒绝")
     s.sync_call("svc", "domain", 412, 236, "addInheritanceEdge(actor, seniorId, juniorId)", bar_fill="#F3E8FF")
     s.sync_call("domain", "gw", 442, 24, "assertRootOperatorAndSuperAdminProtection(actor, builtin)")
     s.sync_call("domain", "domain", 478, 22, "[③满血内聚判环] assertEdgeAbsentAndAcyclic(s, j)")
@@ -2598,11 +2598,11 @@ def build_state_machines() -> None:
 
     c.polyline([(1014, 618), (1014, 570), (1294, 570), (1294, 618)], stroke="#1E293B", stroke_width=1.8)
     c.arrow_open(1294, 570, 1294, 618, color="#1E293B")
-    c.text(1154, 546, "disableConstraintRule / bumpSystemGrantVersion", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
+    c.text(1154, 546, "disableConstraintRule / 按归属更新版本", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
     c.polyline([(1294, 682), (1294, 735), (1014, 735), (1014, 682)], stroke="#1E293B", stroke_width=1.8)
     c.arrow_open(1014, 735, 1014, 682, color="#1E293B")
-    c.text(1154, 745, "enableConstraintRule [existingAssignmentsCompliant]", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
+    c.text(1154, 745, "enableConstraintRule [存量授权与单角色闭包合规]", size=11, style="bold", anchor="middle", bg_halo="#F8FAFC")
 
     c.line(st_c_dis.x2, 650, 1536, 650, stroke="#B91C1C", stroke_width=1.8)
     c.arrow_open(st_c_dis.x2, 650, 1536, 650, color="#B91C1C")
@@ -2612,11 +2612,11 @@ def build_state_machines() -> None:
 
 
 def build_database_er() -> None:
-    c = DualCanvas(1620, 960, bg="#FFFFFF")
+    c = DualCanvas(1620, 1080, bg="#FFFFFF")
     c.rect(0, 0, 1620, 68, fill="#F8FAFC", stroke="none", stroke_width=0, layer="under")
     c.line(0, 68, 1620, 68, stroke="#CBD5E1", stroke_width=1.5, layer="under")
-    c.text(30, 14, "RBAC3 多存储物理架构与 20 张权威关系表 ER 总览图", size=20, style="bold")
-    c.text(30, 42, "关系数据库 20 张表（26 条逻辑外键，JPA + R2DBC 共库） + MongoDB 3 个结构化日志集合 + Redis 双层缓存键空间", size=12, fill="#334155")
+    c.text(30, 14, "RBAC3 多存储物理架构与 21 张权威关系表 ER 总览图", size=20, style="bold")
+    c.text(30, 42, "关系数据库 21 张表（28 条外键，JPA + R2DBC 共库） + MongoDB 3 个结构化日志集合 + Redis 双层缓存键空间", size=12, fill="#334155")
 
     # 右上角表色块图例
     c.rect(1148, 10, 444, 48, fill="#FFFFFF", stroke="#94A3B8", stroke_width=1.4, rx=6)
@@ -2632,7 +2632,7 @@ def build_database_er() -> None:
     tables = [
         # Row 1: 系统与组织用户域 (5 tables)
         (40, 88, 285, "1. sys_system", "#EFF6FF", "#1D4ED8", ["PK id: BIGINT", "UQ code: VARCHAR(64)", "status / system_grant_version", "version: BIGINT"]),
-        (355, 88, 290, "2. sys_system_constraint_switch", "#EFF6FF", "#1D4ED8", ["PK,FK system_id -> sys_system", "PK category: VARCHAR(40)", "enabled: BOOLEAN", "version: BIGINT"]),
+        (355, 88, 290, "2. sys_system_constraint_switch", "#EFF6FF", "#1D4ED8", ["PK,FK system_id -> constraint_owner", "PK category: VARCHAR(40)", "enabled: BOOLEAN", "version: BIGINT"]),
         (675, 88, 285, "3. sys_department", "#EFF6FF", "#1D4ED8", ["PK id: BIGINT", "FK parent_id -> sys_department", "UQ code / path ('/1/.../')", "status / version"]),
         (990, 88, 295, "4. sys_user [BCrypt+AES+HMAC]", "#FEF2F2", "#DC2626", ["PK id / UQ subject / UQ username", "password_hash (BCrypt <=72B)", "name/phone/no_ciphertext (AES-GCM)", "token_version / integrity_mac"]),
         (1315, 88, 265, "5. sys_department_allowed_role", "#EFF6FF", "#1D4ED8", ["PK id: BIGINT", "FK department_id -> sys_dept", "FK role_id -> sys_role", "UQ (department_id, role_id)"]),
@@ -2645,7 +2645,7 @@ def build_database_er() -> None:
         (1315, 260, 265, "19. sys_grant_version", "#FEF3C7", "#D97706", ["PK id: SMALLINT (固定 id=1)", "version: BIGINT", "(仅全局继承图、静态/权限角色数", "约束及最后超管缩权按序加锁)"]),
 
         # Row 3: RBAC2 多态约束与会话令牌域 (5 tables)
-        (40, 432, 285, "10. sys_constraint_rule [OCP]", "#ECFDF5", "#059669", ["PK id / FK system_id", "code / dimension / kind", "scope: VARCHAR(40) (开放扩展)", "min_count / max_count / status"]),
+        (40, 432, 285, "10. sys_constraint_rule [OCP]", "#ECFDF5", "#059669", ["PK id / FK system_id -> constraint_owner", "code / dimension / kind", "scope: VARCHAR(40) (开放扩展)", "min_count / max_count / status"]),
         (355, 432, 290, "11. sys_constraint_role_member", "#ECFDF5", "#059669", ["PK,FK constraint_id -> rule", "PK,FK role_id -> sys_role", "member_role (MUTEX / PREREQ", "/ DEPENDENT / TARGET)"]),
         (675, 432, 285, "12. sys_constraint_ui_member", "#ECFDF5", "#059669", ["PK,FK constraint_id -> rule", "PK,FK ui_resource_id -> sys_ui", "system_id (同系统强校验)", "member_role: VARCHAR(24)"]),
         (990, 432, 295, "13. sys_session", "#EFF6FF", "#1D4ED8", ["PK id: BIGINT", "FK user_id / FK system_id", "status (ACTIVE / REVOKED)", "expires_at / version"]),
@@ -2657,6 +2657,9 @@ def build_database_er() -> None:
         (675, 604, 285, "17. sys_ui_api_mapping", "#F8FAFC", "#334155", ["PK,FK system_id -> sys_system", "PK,FK ui_resource_id -> sys_ui", "PK,FK api_operation_id -> api", "(唯一受控 API 权限自动推导源)"]),
         (990, 604, 295, "18. sys_token_revocation", "#F8FAFC", "#334155", ["PK jti: VARCHAR(64)", "subject: VARCHAR(128)", "revoked_at / expires_at", "(登出与撤销令牌持久化黑名单)"]),
         (1315, 604, 265, "20. sys_audit_log [课程幂等]", "#FAF5FF", "#7C3AED", ["PK id / UQ request_id", "source_system_code / actor_id", "actor_name_ciphertext (AES)", "term_id / course_id / class_id"]),
+        (40, 758, 1540, "21. sys_constraint_owner   ·   规则和开关共用的配置范围", "#ECFDF5", "#059669",
+         ["PK id = 0   /   business_system_id = NULL     全局静态约束 · 4 种规则，共用 3 个类别开关",
+          "PK id > 0   /   FK business_system_id = id -> sys_system.id     系统内约束 · 3 种会话规则和 4 种角色权限规则，共用 6 个类别开关"]),
     ]
 
     rects: List[BoxRect] = []
@@ -2677,19 +2680,19 @@ def build_database_er() -> None:
             ry += 18
 
     # 底部：MongoDB 3 集合与 Redis 键空间分区
-    c.rect(40, 775, 755, 150, fill="#ECFDF5", stroke="#059669", stroke_width=1.6, rx=6)
-    c.text(58, 788, "MongoDB 结构化日志中心（Spring Data MongoDB · 三套设计范式同步启用）", size=13, style="bold", fill="#065F46")
-    c.text(58, 818, "1. rbac_operation_logs  : 按 traceId 串联 API/Service/Persistence 四层耗时，白名单脱敏，30 天 TTL 索引", size=11, style="mono")
-    c.text(58, 844, "2. rbac_security_logs   : 登录连续失败锁定、HMAC_TAMPER_DETECTED 篡改阻断 CRITICAL 告警，180 天 TTL 索引", size=11, style="mono")
-    c.text(58, 870, "3. rbac_audit_log_views : sys_audit_log 事务 afterCommit 异步投递的富文档检索视图（uq_request_id 幂等）", size=11, style="mono")
-    c.text(58, 896, "索引集: idx_op_trace_time | idx_sec_event_time | idx_audit_sys_course_time", size=11, fill="#047857")
+    c.rect(40, 885, 755, 150, fill="#ECFDF5", stroke="#059669", stroke_width=1.6, rx=6)
+    c.text(58, 898, "MongoDB 结构化日志中心（Spring Data MongoDB · 三套设计范式同步启用）", size=13, style="bold", fill="#065F46")
+    c.text(58, 928, "1. rbac_operation_logs  : 按 traceId 串联 API/Service/Persistence 四层耗时，白名单脱敏，30 天 TTL 索引", size=11, style="mono")
+    c.text(58, 954, "2. rbac_security_logs   : 登录连续失败锁定、HMAC_TAMPER_DETECTED 篡改阻断 CRITICAL 告警，180 天 TTL 索引", size=11, style="mono")
+    c.text(58, 980, "3. rbac_audit_log_views : sys_audit_log 事务 afterCommit 异步投递的富文档检索视图（uq_request_id 幂等）", size=11, style="mono")
+    c.text(58, 1006, "索引集: idx_op_trace_time | idx_sec_event_time | idx_audit_sys_course_time", size=11, fill="#047857")
 
-    c.rect(825, 775, 755, 150, fill="#FEF2F2", stroke="#DC2626", stroke_width=1.6, rx=6)
-    c.text(843, 788, "Redis 7 双层读缓存键空间（Spring Cache + 作用域角色闭包版本快照）", size=13, style="bold", fill="#991B1B")
-    c.text(843, 818, "1. Spring Cache 声明式分区 : rbac:user-lookup | rbac:dept-page | rbac:dept-users | rbac:system-meta", size=11, style="mono")
-    c.text(843, 844, "2. 作用域会话鉴权快照键   : rbac:authz:v2:{sys}:{sid}:tv{tv}:sv{sv}:sgv{sgv}:rc{activeClosureDigest}", size=11, style="mono")
-    c.text(843, 870, "3. 增量失效保证 (NFR-03)  : 修改角色 R1 仅递增 R1 及其启用祖先 closure_version，无关角色会话 100% 命中", size=11, style="mono")
-    c.text(843, 896, "容错策略: Redis 故障捕获自动回源关系库；三表 HMAC 失配严格 Fail-closed 返回 503", size=11, fill="#991B1B")
+    c.rect(825, 885, 755, 150, fill="#FEF2F2", stroke="#DC2626", stroke_width=1.6, rx=6)
+    c.text(843, 898, "Redis 7 双层读缓存键空间（Spring Cache + 作用域角色闭包版本快照）", size=13, style="bold", fill="#991B1B")
+    c.text(843, 928, "1. Spring Cache 声明式分区 : rbac:user-lookup | rbac:dept-page | rbac:dept-users | rbac:system-meta", size=11, style="mono")
+    c.text(843, 954, "2. 作用域会话鉴权快照键   : rbac:authz:v2:{sys}:{sid}:tv{tv}:sv{sv}:sgv{sgv}:rc{activeClosureDigest}", size=11, style="mono")
+    c.text(843, 980, "3. 增量失效保证 (NFR-03)  : 修改角色 R1 仅递增 R1 及其启用祖先 closure_version，无关角色会话 100% 命中", size=11, style="mono")
+    c.text(843, 1006, "容错策略: Redis 故障捕获自动回源关系库；三表 HMAC 失配严格 Fail-closed 返回 503", size=11, fill="#991B1B")
 
     c.save(OUTPUT_DIR / "database-er-rbac3.svg", OUTPUT_DIR / "database-er-rbac3.png")
 

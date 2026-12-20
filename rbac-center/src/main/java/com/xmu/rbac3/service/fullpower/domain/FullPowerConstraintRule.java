@@ -59,9 +59,8 @@ public final class FullPowerConstraintRule implements Serializable {
         if (spec.version() != expectedVersion) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束规则版本冲突");
         }
-        deps.persistencePort().lockGlobalGraph();
         ConstraintRuleSpec updated = deps.persistencePort().enableConstraintStatus(spec.id());
-        if (deps.complianceGateway().isStaticMutationRule(updated)) {
+        if (deps.complianceGateway().requiresComplianceCheck(updated)) {
             BusinessErrorCode err = updated.dimension() == ConstraintDimension.ROLE_PERMISSION
                     ? BusinessErrorCode.ROLE_PERMISSION_EXISTING_VIOLATION
                     : BusinessErrorCode.CONSTRAINT_EXISTING_VIOLATION;

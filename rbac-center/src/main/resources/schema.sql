@@ -1,5 +1,5 @@
 -- =====================================================================
--- RBAC3 统一身份与权限中心最终权威关系数据库 DDL（完整 20 张表、26 条外键）
+-- RBAC3 统一身份与权限中心最终权威关系数据库 DDL（完整 21 张表、28 条外键）
 -- 同时兼容 MySQL 8.0 与 H2 (MODE=MySQL) 标准 SQL，供 JPA 与 R2DBC 共用
 -- =====================================================================
 
@@ -14,13 +14,25 @@ CREATE TABLE IF NOT EXISTS sys_system (
     CONSTRAINT chk_sys_system_status CHECK (status IN ('ENABLED', 'DISABLED'))
 );
 
+CREATE TABLE IF NOT EXISTS sys_constraint_owner (
+    id BIGINT PRIMARY KEY,
+    business_system_id BIGINT NULL,
+    CONSTRAINT fk_owner_system FOREIGN KEY (business_system_id) REFERENCES sys_system(id),
+    CONSTRAINT chk_constraint_owner CHECK (
+        (id = 0 AND business_system_id IS NULL) OR
+        (id > 0 AND business_system_id IS NOT NULL AND business_system_id = id)
+    )
+);
+
 CREATE TABLE IF NOT EXISTS sys_system_constraint_switch (
     system_id BIGINT NOT NULL,
     category VARCHAR(40) NOT NULL,
     enabled BOOLEAN NOT NULL,
     version BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (system_id, category),
-    CONSTRAINT fk_switch_system FOREIGN KEY (system_id) REFERENCES sys_system(id),
+    CONSTRAINT fk_switch_owner FOREIGN KEY (system_id) REFERENCES sys_constraint_owner(id),
+    CONSTRAINT chk_switch_owner CHECK (system_id > 0 OR category IN (
+        'USER_ROLE_CARDINALITY','USER_ROLE_MUTUAL_EXCLUSION','USER_ROLE_CO_OCCURRENCE')),
     CONSTRAINT chk_switch_category CHECK (category IN (
         'USER_ROLE_CARDINALITY',
         'USER_ROLE_MUTUAL_EXCLUSION',
@@ -184,7 +196,11 @@ CREATE TABLE IF NOT EXISTS sys_constraint_rule (
     version BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT uq_con_sys_code UNIQUE (system_id, code),
     CONSTRAINT uq_con_id_sys UNIQUE (id, system_id),
-    CONSTRAINT fk_con_system FOREIGN KEY (system_id) REFERENCES sys_system(id),
+    CONSTRAINT fk_con_owner FOREIGN KEY (system_id) REFERENCES sys_constraint_owner(id),
+    CONSTRAINT chk_rule_owner CHECK (
+        (system_id = 0 AND dimension = 'USER_ROLE' AND scope IN ('ROLE_HOLDER_COUNT','USER_ROLE_COUNT','SSD','STATIC_CO'))
+        OR (system_id > 0 AND scope NOT IN ('ROLE_HOLDER_COUNT','USER_ROLE_COUNT','SSD','STATIC_CO'))
+    ),
     CONSTRAINT chk_con_dim CHECK (dimension IN ('USER_ROLE', 'ROLE_PERMISSION')),
     CONSTRAINT chk_con_kind CHECK (kind IN ('CARDINALITY', 'MUTUAL_EXCLUSION', 'CO_OCCURRENCE')),
     CONSTRAINT chk_con_status CHECK (status IN ('ENABLED', 'DISABLED'))

@@ -1,23 +1,22 @@
 package com.xmu.rbac3.service.structured;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader.ConstraintOwner;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRoleMemberEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRuleEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintUiMemberEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.SystemConstraintSwitchEntity;
-import com.xmu.rbac3.infrastructure.persistence.entity.SystemEntity;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ConstraintRoleMemberJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ConstraintRuleJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.ConstraintUiMemberJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.RoleConstraintSessionJpaRepositories.RoleJpaRepository;
 import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.SystemConstraintSwitchJpaRepository;
-import com.xmu.rbac3.infrastructure.persistence.repository.SystemOrgUserJpaRepositories.SystemJpaRepository;
 import com.xmu.rbac3.service.port.constraint.ConstraintManagementUseCase;
 import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintKind;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
-import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.error.BusinessException;
 import com.xmu.rbac3.service.port.log.GrantMutation;
@@ -39,7 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public class StructuredConstraintManagementService implements ConstraintManagementUseCase {
 
-    private final SystemJpaRepository systemRepo;
     private final SystemConstraintSwitchJpaRepository switchRepo;
     private final RoleJpaRepository roleRepo;
     private final ConstraintRuleJpaRepository constraintRepo;
@@ -55,7 +53,6 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     /**
      * 装配结构化约束管理事务脚本所需的表仓储、快照加载器、约束评估引擎契约、纯领域策略与审计端口。
      *
-     * @param systemRepo               业务系统表仓储
      * @param switchRepo               系统约束类别开关表仓储
      * @param roleRepo                 角色表仓储
      * @param constraintRepo           约束规则主表仓储
@@ -69,7 +66,6 @@ public class StructuredConstraintManagementService implements ConstraintManageme
      * @param auditRecorder            显式业务变更审计登记端口
      */
     public StructuredConstraintManagementService(
-            SystemJpaRepository systemRepo,
             SystemConstraintSwitchJpaRepository switchRepo,
             RoleJpaRepository roleRepo,
             ConstraintRuleJpaRepository constraintRepo,
@@ -81,7 +77,6 @@ public class StructuredConstraintManagementService implements ConstraintManageme
             StaticConstraintCompliancePolicy compliancePolicy,
             CurrentOperatorProvider operatorProvider,
             MutationAuditRecorder auditRecorder) {
-        this.systemRepo = systemRepo;
         this.switchRepo = switchRepo;
         this.roleRepo = roleRepo;
         this.constraintRepo = constraintRepo;
@@ -105,13 +100,13 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @Override
     @Transactional(readOnly = true)
     public SystemConstraintsViewResult listSystemConstraints(String systemCode, String dimensionFilter) {
-        SystemEntity system = requireSystem(systemCode);
-        Map<String, Boolean> switches = loadSwitchMap(system.getId());
-        List<ConstraintRuleSpec> rules = snapshotLoader.loadSystemConstraintSpecs(system).stream()
+        ConstraintOwner system = snapshotLoader.constraintOwner(systemCode);
+        Map<String, Boolean> switches = loadSwitchMap(system.id());
+        List<ConstraintRuleSpec> rules = snapshotLoader.loadConstraintSpecs(system).stream()
                 .filter(r -> dimensionFilter == null || dimensionFilter.isBlank()
                         || r.dimension().name().equalsIgnoreCase(dimensionFilter.trim()))
                 .toList();
-        return new SystemConstraintsViewResult(system.getId(), system.getCode(), system.getName(), switches, rules);
+        return new SystemConstraintsViewResult(system.id(), system.code(), system.name(), switches, snapshotLoader.loadSwitchVersions(system.id()), rules);
     }
 
     /**
@@ -126,14 +121,15 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @GrantMutation(eventType = "CONSTRAINT_RULE_CREATED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec createConstraint(CreateConstraintCommand cmd) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
-        SystemEntity system = requireSystem(cmd.systemCode());
+        snapshotLoader.lockAndBumpGlobalGrantVersion();
+        ConstraintOwner system = snapshotLoader.constraintOwner(cmd.systemCode());
         ConstraintDimension dim = ConstraintEnumParsers.parseDimension(cmd.dimension());
         ConstraintKind kind = ConstraintEnumParsers.parseKind(cmd.kind());
 
         ConstraintRuleSpec draft = new ConstraintRuleSpec(
                 null,
-                system.getId(),
-                system.getCode(),
+                system.id(),
+                system.code(),
                 cmd.code().trim(),
                 cmd.name().trim(),
                 cmd.description(),
@@ -154,15 +150,15 @@ public class StructuredConstraintManagementService implements ConstraintManageme
                 cmd.consequentUiResourceIds() == null ? Set.of() : Set.copyOf(cmd.consequentUiResourceIds()));
 
         ruleEngine.validateRuleDefinition(draft);
-        validateReferencedMembersExistAndNotDirectory(system.getId(), draft);
+        ConstraintOwnership.requireScope(system.id(), draft.scope());
+        validateReferencedMembersExistAndNotDirectory(system.id(), draft);
 
-        snapshotLoader.lockAndBumpGlobalGrantVersion();
-        if (constraintRepo.findBySystemIdAndCode(system.getId(), draft.code()).isPresent()) {
-            throw new BusinessException(BusinessErrorCode.CONFLICT, "同系统约束编码已存在: " + draft.code());
+        if (constraintRepo.findBySystemIdAndCode(system.id(), draft.code()).isPresent()) {
+            throw new BusinessException(BusinessErrorCode.CONFLICT, "同一配置范围内约束编码已存在: " + draft.code());
         }
 
         ConstraintRuleEntity entity = new ConstraintRuleEntity();
-        entity.setSystemId(system.getId());
+        entity.setSystemId(system.id());
         entity.setCode(draft.code());
         entity.setName(draft.name());
         entity.setDescription(draft.description());
@@ -174,11 +170,10 @@ public class StructuredConstraintManagementService implements ConstraintManageme
         entity.setStatus("ENABLED");
         entity = constraintRepo.saveAndFlush(entity);
 
-        persistRuleMembers(entity.getId(), system.getId(), draft);
-        systemRepo.incrementSystemGrantVersion(system.getId());
+        persistRuleMembers(entity.getId(), system.id(), draft);
+        snapshotLoader.constraintChanged(system.id());
 
-        EnforcementPhase phase = ruleEngine.getRequired(draft.key()).phase();
-        if (phase == EnforcementPhase.STATIC_MUTATION) {
+        if (ruleEngine.getRequired(draft.key()).requiresComplianceCheck()) {
             BusinessErrorCode err = dim == ConstraintDimension.ROLE_PERMISSION
                     ? BusinessErrorCode.ROLE_PERMISSION_EXISTING_VIOLATION
                     : BusinessErrorCode.CONSTRAINT_EXISTING_VIOLATION;
@@ -217,13 +212,13 @@ public class StructuredConstraintManagementService implements ConstraintManageme
         if (entity.getVersion() != command.expectedVersion()) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束规则版本已过期，请刷新重试");
         }
-        SystemEntity system = systemRepo.findById(entity.getSystemId()).orElseThrow();
+        ConstraintOwner system = snapshotLoader.constraintOwner(entity.getSystemId());
         entity.setStatus("ENABLED");
         constraintRepo.saveAndFlush(entity);
-        systemRepo.incrementSystemGrantVersion(system.getId());
+        snapshotLoader.constraintChanged(system.id());
 
         ConstraintRuleSpec spec = reloadSingleSpec(system, entity.getId());
-        if (ruleEngine.getRequired(spec.key()).phase() == EnforcementPhase.STATIC_MUTATION) {
+        if (ruleEngine.getRequired(spec.key()).requiresComplianceCheck()) {
             BusinessErrorCode err = spec.dimension() == ConstraintDimension.ROLE_PERMISSION
                     ? BusinessErrorCode.ROLE_PERMISSION_EXISTING_VIOLATION
                     : BusinessErrorCode.CONSTRAINT_EXISTING_VIOLATION;
@@ -254,14 +249,15 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @GrantMutation(eventType = "CONSTRAINT_RULE_DISABLED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec disableConstraint(ChangeConstraintStatusCommand command) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        snapshotLoader.lockAndBumpGlobalGrantVersion();
         ConstraintRuleEntity entity = requireConstraint(command.constraintId());
         if (entity.getVersion() != command.expectedVersion()) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束规则版本已过期，请刷新重试");
         }
-        SystemEntity system = systemRepo.findById(entity.getSystemId()).orElseThrow();
+        ConstraintOwner system = snapshotLoader.constraintOwner(entity.getSystemId());
         entity.setStatus("DISABLED");
         constraintRepo.saveAndFlush(entity);
-        systemRepo.incrementSystemGrantVersion(system.getId());
+        snapshotLoader.constraintChanged(system.id());
         auditRecorder.recordMutation(
                 String.valueOf(entity.getId()),
                 "停用约束规则 " + entity.getCode(),
@@ -280,6 +276,7 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     @GrantMutation(eventType = "CONSTRAINT_RULE_DELETED", objectType = "CONSTRAINT_RULE")
     public void deleteDisabledConstraint(long constraintId) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        snapshotLoader.lockAndBumpGlobalGrantVersion();
         ConstraintRuleEntity entity = requireConstraint(constraintId);
         if ("ENABLED".equals(entity.getStatus())) {
             throw new BusinessException(
@@ -310,10 +307,9 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     public Map<String, Boolean> toggleSystemConstraintSwitch(ToggleSystemSwitchCommand command) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
         snapshotLoader.lockAndBumpGlobalGrantVersion();
-        SystemEntity system = systemRepo.findById(command.systemId())
-                .orElseThrow(() -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "业务系统不存在"));
+        ConstraintOwner system = snapshotLoader.constraintOwner(command.systemId());
         SystemConstraintSwitchEntity sw = switchRepo
-                .findById(new SystemConstraintSwitchEntity.IdKey(system.getId(), command.category()))
+                .findById(new SystemConstraintSwitchEntity.IdKey(system.id(), command.category()))
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "未知约束开关类别: " + command.category()));
         if (sw.getVersion() != command.expectedVersion()) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束开关版本冲突，请刷新重试");
@@ -321,7 +317,7 @@ public class StructuredConstraintManagementService implements ConstraintManageme
         boolean before = sw.isEnabled();
         sw.setEnabled(command.enabled());
         switchRepo.saveAndFlush(sw);
-        systemRepo.incrementSystemGrantVersion(system.getId());
+        snapshotLoader.constraintChanged(system.id());
 
         if (command.enabled()) {
             BusinessErrorCode err = command.category().startsWith("ROLE_PERMISSION")
@@ -336,11 +332,11 @@ public class StructuredConstraintManagementService implements ConstraintManageme
                     err);
         }
         auditRecorder.recordMutation(
-                system.getCode() + ":" + command.category(),
-                "切换系统 " + system.getCode() + " 约束类别开关 " + command.category(),
+                system.code() + ":" + command.category(),
+                "切换系统 " + system.code() + " 约束类别开关 " + command.category(),
                 Map.of("enabled", before),
                 Map.of("enabled", command.enabled()));
-        return loadSwitchMap(system.getId());
+        return loadSwitchMap(system.id());
     }
 
     /**
@@ -425,10 +421,10 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     }
 
     /** 重新加载指定单条约束规则及其成员记录并转换为 {@link ConstraintRuleSpec}。 */
-    private ConstraintRuleSpec reloadSingleSpec(SystemEntity system, long constraintId) {
+    private ConstraintRuleSpec reloadSingleSpec(ConstraintOwner system, long constraintId) {
         ConstraintRuleEntity entity = requireConstraint(constraintId);
         return snapshotLoader.toRuleSpec(
-                system.getCode(),
+                system.code(),
                 entity,
                 constraintRoleMemberRepo.findByIdConstraintId(constraintId),
                 constraintUiMemberRepo.findByIdConstraintId(constraintId));
@@ -444,12 +440,6 @@ public class StructuredConstraintManagementService implements ConstraintManageme
     }
 
     /** 按业务系统编码查询系统实体，不存在时抛出 {@code SYSTEM_NOT_FOUND}。 */
-    private SystemEntity requireSystem(String code) {
-        return systemRepo.findByCode(code)
-                .orElseThrow(() -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "业务系统不存在: " + code));
-    }
-
-    /** 按约束规则主键查询规则实体，不存在时抛出 {@code CONSTRAINT_NOT_FOUND}。 */
     private ConstraintRuleEntity requireConstraint(long id) {
         return constraintRepo.findById(id)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.CONSTRAINT_NOT_FOUND, "约束规则不存在: " + id));

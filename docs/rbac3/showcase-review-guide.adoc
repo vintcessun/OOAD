@@ -155,8 +155,8 @@
 
 === 4. 基础设施层：密码学、聚焦型持久化辅助组件、Redis 双层缓存、MongoDB 三集合日志与 AOP 顺序
 
-* **20 张关系表 DDL、基线种子与聚焦型持久化辅助组件**：
-** `rbac-center/src/main/resources/db/migration/V1__rbac3_baseline_schema.sql` 与 `schema.sql`（完整 20 张表、26 条外键及检查约束，配合 `${SPRING_SQL_INIT_MODE:always}` 同时兼容生产 Flyway 迁移与零 `DataSource` 的 WebFlux+R2DBC / H2 契约测试）；
+* **21 张关系表 DDL、基线种子与聚焦型持久化辅助组件**：
+** 新库采用 `schema.sql`（21 张表、28 条外键），已有 V2 库停写备份后执行 `rbac-center/src/main/resources/db/migration/V3__constraint_ownership.sql`。
 ** `Rbac3BootstrapDataInitializer`（初始化 `rbac-center` 与 `course-project-management` 双系统、菱形继承 DAG、DSD 动态职责分离规则及 4 名完整加密签名的演示账号）；
 ** `infrastructure.persistence.adapter.shared` 按单一内聚职责拆分为 4 个聚焦组件：`HmacIntegrityPersistenceSupport`（三表行级验签与签名）、`RbacSnapshotPersistenceLoader`（100% 纯数据快照读取与闭包版本推进，零约束引擎、零缓存适配器、零业务裁决异常）、`AfterCommitCacheEvictionSupport`（分离单键淘汰与整区清空）、`TransactionalAuditPersistenceSupport`（同事务写 `sys_audit_log` 与提交后异步投影 MongoDB）；
 ** `infrastructure.security` 与 `infrastructure.integration` 独立承载外层认证、会话快照协调与课程中心网关代理：`ServletJwtApiGateFilter`（直接复用快照 `effectiveRoleIds()`，消除每请求全表扫 `sys_role`）、`CourseIntegrationProxyFilter`（加载 `course-integration-routes.tsv` 80 条固定课程路由执行前置操作鉴权并剥离客户端伪造密钥头）、`ScopedSessionAuthzResolver`（MVC 会话缓存与 `SessionAuthorizationPolicy` 协调）、`ReactiveSessionAuthzResolver`（WebFlux 会话缓存与纯策略协调）；
@@ -198,7 +198,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 3. `FullPowerMvcEquivalenceContractTest`：`fullpower` 满血模型 MVC 平面全链路契约验证；
 4. `FullPowerReactiveWebFluxR2dbcContractTest`：`fullpower` 专属 `reactive` Profile（断言容器内零阻塞 `DataSource`/`EntityManagerFactory`，用 `WebTestClient` + `StepVerifier` 验证全部 9 个高频只读端点、R2DBC 三表 HMAC 防篡改 `503`、Reactive Redis 缓存与 Reactive MongoDB 日志）；
 5. `OcpExtensibilityAndFullPowerReattachTest`：零生产代码修改注入第 12 种新约束策略验证 OCP + 满血对象 Java 序列化剥离 `transient` 窄协作者与 `reattachCollaborators` 恢复验证；
-6. `ConcurrencyWriteSkewTest`：7 组双线程真实并发竞态测试——① 反向继承边（`A -> B` 与 `B -> A`）L3 防成环；② 不同普通用户并发角色赋权双 `200` 且 `sys_grant_version` 零递增；③ `ROLE_HOLDER_COUNT(maxCount=1)` 最后席位跨用户争抢（L2 用户行锁 + 升序 L2 角色行锁）；④ 同用户并发 `SSD` 互斥指派；⑤ 同用户并发 `STATIC_CO` 指派前件+撤销后件写偏序防护；⑥ 跨不同用户行并发撤销最后 2 位 `SUPER_ADMIN`（条件 L3 锁防超管归零）；⑦ 跨角色并发争抢 `PERMISSION_ROLE_COUNT(maxCount=1)` 最后权限席位；
+6. `ConcurrencyWriteSkewTest`：9 组双线程真实并发竞态测试（含新增 SSD 与继承边竞争、系统 DSD 与首次授权竞争）——① 反向继承边（`A -> B` 与 `B -> A`）L3 防成环；② 不同普通用户并发角色赋权双 `200` 且 `sys_grant_version` 零递增；③ `ROLE_HOLDER_COUNT(maxCount=1)` 最后席位跨用户争抢（L2 用户行锁 + 升序 L2 角色行锁）；④ 同用户并发 `SSD` 互斥指派；⑤ 同用户并发 `STATIC_CO` 指派前件+撤销后件写偏序防护；⑥ 跨不同用户行并发撤销最后 2 位 `SUPER_ADMIN`（条件 L3 锁防超管归零）；⑦ 跨角色并发争抢 `PERMISSION_ROLE_COUNT(maxCount=1)` 最后权限席位；
 7. `Rbac3ArchitectureRedlineTest`：ArchUnit 固化三范式互相隔离、`service.port` 100% 纯契约无 HTTP/Spring 耦合、`service.shared` 100% 纯 JDK、`service.ddd` 与 `service.fullpower` 对 `infrastructure`/`config`/`api` 零反向依赖、DDD 与 FullPower 领域模型对 `*UseCase` DTO 零耦合、持久化层零约束引擎/业务策略/会话缓存适配器依赖、零 `boolean` 控制耦合，以及 `Rs256JwtTokenAdapter` 生产缺钥快速失败与多公钥 `kid` 平滑轮换验签单测。
 
 === 2. 运行前端 TypeScript 类型检查与全量 Vitest 覆盖率测试

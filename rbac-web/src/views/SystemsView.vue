@@ -11,9 +11,9 @@ import TechText from '@/components/TechText.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const SWITCH_NAMES: Record<string, string> = {
-  USER_ROLE_CARDINALITY: '用户-角色基数',
-  USER_ROLE_MUTUAL_EXCLUSION: '用户-角色互斥',
-  USER_ROLE_CO_OCCURRENCE: '用户-角色共现',
+  USER_ROLE_CARDINALITY: '会话角色数',
+  USER_ROLE_MUTUAL_EXCLUSION: '动态互斥 DSD',
+  USER_ROLE_CO_OCCURRENCE: '动态共现',
   ROLE_PERMISSION_CARDINALITY: '角色-权限基数',
   ROLE_PERMISSION_MUTUAL_EXCLUSION: '角色-权限互斥',
   ROLE_PERMISSION_CO_OCCURRENCE: '角色-权限共现',
@@ -103,7 +103,7 @@ function promptToggleSystem(sys: SystemSummaryVO) {
     description:
       next === 'DISABLED'
         ? `停用后，该业务系统的新登录请求与所有存量会话访问将立即被阻断。确定停用「${sys.name} (${sys.code})」吗？`
-        : `重新启用前将自动复核全系统静态约束合规性。确定启用「${sys.name}」吗？`,
+        : `重新启用前将复核本系统的单角色动态互斥和角色权限约束。确定启用「${sys.name}」吗？`,
     confirmText: next === 'DISABLED' ? '确认停用' : '确认启用',
     danger: next === 'DISABLED',
     submit: async () => {
@@ -116,7 +116,7 @@ function promptToggleSystem(sys: SystemSummaryVO) {
 
 async function quickToggleSwitch(sys: SystemSummaryVO, cat: string, currentEnabled: boolean) {
   try {
-    await rbac3Chain1Api.toggleSystemConstraintSwitch(sys.id, cat, !currentEnabled, 0)
+    await rbac3Chain1Api.toggleSystemConstraintSwitch(sys.id, cat, !currentEnabled, sys.switchVersions?.[cat] ?? 0)
     feedback.value = `已${!currentEnabled ? '开启' : '暂停'}系统「${sys.name}」的「${SWITCH_NAMES[cat] ?? cat}」开关`
     await loadSystems()
   } catch (cause) {
@@ -133,7 +133,7 @@ onMounted(() => {
   <div>
     <PageHeader
       title="系统登记"
-      description="统一管理接入权限中心的各业务系统、资源规模及六类职责约束总开关。"
+      description="统一管理接入权限中心的各业务系统、资源规模及六类系统开关。全局静态规则可在「访问约束」中配置。"
     >
       <template #actions>
         <span v-perm="'SYSTEM_EDIT'">
@@ -165,7 +165,7 @@ onMounted(() => {
         </div>
 
         <div class="subsection">
-          <div class="muted" style="font-size: 12px; margin-bottom: 6px">六类约束总开关</div>
+          <div class="muted" style="font-size: 12px; margin-bottom: 6px">六类系统开关</div>
           <div style="display: flex; flex-wrap: wrap; gap: 6px">
             <button
               v-for="(enabled, cat) in sys.switches"

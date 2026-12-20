@@ -1,4 +1,4 @@
-= RBAC3 权限中心最终数据库与多存储设计决议（关系库 20 表 + MongoDB + Redis）
+= RBAC3 权限中心最终数据库与多存储设计决议（关系库 21 表 + MongoDB + Redis）
 :doctype: book
 :lang: zh-CN
 :toc:
@@ -17,14 +17,14 @@
 
 **最终存储架构由三部分协同组成：**
 
-1. **权威关系数据库（20 张表、26 条逻辑外键关系）**：承载全部身份、组织、全局角色、跨系统继承 DAG、RBAC2 六类约束（11 种 `scope`）、会话、UI—API 映射、令牌撤销、版本协调及本地同事务 ACID 业务审计。`structured`、`ddd`、`fullpower` 的 Spring Data JPA 适配器与 `fullpower` 高频只读链路的 Spring Data R2DBC 适配器访问**同一关系数据库实例**。
+1. **权威关系数据库（21 张表、28 条外键关系）**：承载全部身份、组织、全局角色、跨系统继承 DAG、RBAC2 六类约束（11 种 `scope`）、会话、UI—API 映射、令牌撤销、版本协调及本地同事务 ACID 业务审计。`structured`、`ddd`、`fullpower` 的 Spring Data JPA 适配器与 `fullpower` 高频只读链路的 Spring Data R2DBC 适配器访问**同一关系数据库实例**。
 2. **MongoDB 日志数据库（3 个集合，`Spring Data MongoDB`）**：落实成绩计算办法 V7（2026-12-12）硬性要求，在 `structured`、`ddd`、`fullpower` 中同步承载全链路分层运行日志（`rbac_operation_logs`）、安全与 `HMAC` 完整性告警日志（`rbac_security_logs`）及富文档审计检索视图（`rbac_audit_log_views`）。
 3. **Redis 读缓存（`Spring Cache` + 作用域版本化权限快照）**：落实成绩计算办法 V7（2026-12-12）硬性要求，提供高频目录/用户/元数据 `Spring Cache` 读缓存与按角色闭包作用域增量失效的会话权限快照缓存。
 
 相较 v1.0 数据库决议，v2.0 完成以下关键升级与缺陷修复：
 
 * **修复外部审计上下文缺失（评审 P0 #2）**：在 `sys_audit_log` 中补齐 `term_id`、`course_id`、`class_id` 可空业务上下文索引列，与 `course-project-mgt` 的 `IdentityAuditLogResponse(id, at, actor, type, target, before, after, termId, courseId, classId)` 字节级对齐，避免课程范围审计过滤丢失字段。
-* **消除全局单行锁与全库缓存雪崩（评审 P1 #7 / #8）**：在 `sys_user` 增加 `user_role_version`、在 `sys_role` 增加 `closure_version`、在 `sys_system` 增加 `system_grant_version`；单用户角色变更仅锁目标 `sys_user` 行（及涉及人数基数的 `sys_role` 行），角色 UI 授权变更仅锁目标 `sys_role` 行并推进该角色及其启用祖先角色的 `closure_version`，将 `sys_grant_version(id=1)` 严格收敛至“全局继承图加减边、系统级静态约束启用/收紧、最后一位 `SUPER_ADMIN` 缩权校验”三类真正跨全局操作。
+* **并发与缓存** 普通用户指派和普通角色授权共享锁定协调行，业务数据按目标加行锁。图结构或互斥规则收紧等变更独占协调行。缓存依据用户、角色闭包和系统各自的版本失效。
 * **新增第 11 章 MongoDB 日志集合与索引规范、第 12 章 Spring Cache 与 Redis 键空间规范**，补齐 BCrypt 72 UTF-8 字节校验约定。
 
 == 2. 关系数据库设计约定
@@ -68,14 +68,14 @@
 * 约束规则物理删除仅允许在 `status = 'DISABLED'` 下执行，删除后同系统允许复用原 `code`。
 * `sys_grant_version` 固定保留 `id = 1` 单行记录。
 
-== 3. 关系数据库 20 张最终表清单
+== 3. 关系数据库 21 张最终表清单
 
 [cols="1,2,3",options="header"]
 |===
 |序号 |表名 |核心职责
 
 |1 |`sys_system` |业务系统注册、启停状态、系统级元数据版本 `system_grant_version` 与乐观锁版本
-|2 |`sys_system_constraint_switch` |每个业务系统的六类 RBAC2 约束独立启停开关
+|2 |`sys_system_constraint_switch` |全局 3 类和每个系统 6 类独立开关
 |3 |`sys_department` |单根部门树（物化路径 `/1/.../`）
 |4 |`sys_user` |用户账号、`BCrypt` 密码哈希、`AES-256-GCM` 姓名/电话/学工号密文与盲索引、`user_role_version` 及行 `HMAC`
 |5 |`sys_department_allowed_role` |目标部门允许直接指派的全局角色准入清单
@@ -92,8 +92,9 @@
 |16 |`sys_api_operation` |受控 API 操作登记（含 `course-project-management` 的 `AuthorityCodes`）
 |17 |`sys_ui_api_mapping` |同系统 UI 节点与受控 API 的多对多推导映射
 |18 |`sys_token_revocation` |已退出/撤销令牌的 `jti` 持久化黑名单
-|19 |`sys_grant_version` |全局继承图结构、系统级静态约束启用与最后超管底线的短事务协调行
+|19 |`sys_grant_version` |全局继承图结构、全局静态约束启用与最后超管底线的短事务协调行
 |20 |`sys_audit_log` |中心本地同事务审计与外部业务系统（含 `term_id`/`course_id`/`class_id`）幂等审计表
+|21 |`sys_constraint_owner` |约束规则与类别开关的共同归属
 |===
 
 == 4. 关系表详细结构定义
@@ -114,15 +115,17 @@
 
 业务约束：`code` 创建后不可修改；`rbac-center` 禁止停用；新建系统同事务创建 `LOGIN` 根 `MENU` 节点并初始化 6 条 `enabled = true` 的 `sys_system_constraint_switch`。修改系统中文名称仅推进 `version`，不改变 `system_grant_version`；修改系统状态、约束开关或 UI/API 映射时递增本系统的 `system_grant_version`，不影响其他业务系统缓存。
 
-=== 4.2 `sys_system_constraint_switch`：系统级六类约束开关
+=== 4.2 `sys_system_constraint_switch` 与 `sys_constraint_owner`
+
+`sys_constraint_owner` 的主键 `id` 为 0 时，`business_system_id` 必须为 NULL。正数主键须等于外键 `business_system_id`，指向已有系统。全局仅允许三个 `USER_ROLE_*` 开关。业务系统维护原六个开关，其中前三个只作用于会话规则。
 
 [cols="1,1,3,2",options="header"]
 |===
 |字段 |类型 |说明 |约束
 
-|`system_id` |BIGINT |所属系统 |PK, FK -> `sys_system.id`
+|`system_id` |BIGINT |配置范围 |PK, FK -> `sys_constraint_owner.id`
 |`category` |VARCHAR(40) |六类约束编码之一 |PK, CHECK
-|`enabled` |BOOLEAN |该系统是否启用该类约束 |NOT NULL
+|`enabled` |BOOLEAN |该范围是否启用该类约束 |NOT NULL
 |`version` |BIGINT |开关行版本 |NOT NULL DEFAULT 0
 |===
 
@@ -262,8 +265,8 @@ CHECK：`senior_role_id <> junior_role_id`；不含 `system_id`。
 |字段 |类型 |说明 |约束
 
 |`id` |BIGINT |规则主键 |PK
-|`system_id` |BIGINT |规则所属业务系统 |NOT NULL, FK -> `sys_system.id`
-|`code` |VARCHAR(64) |系统内唯一规则编码 |NOT NULL
+|`system_id` |BIGINT |配置范围 |NOT NULL, FK -> `sys_constraint_owner.id`
+|`code` |VARCHAR(64) |配置范围内唯一规则编码 |NOT NULL
 |`name` |VARCHAR(128) |中文规则名称 |NOT NULL
 |`description` |VARCHAR(500) |规则说明 |NULL
 |`dimension` |VARCHAR(24) |`USER_ROLE` / `ROLE_PERMISSION` |NOT NULL, CHECK
@@ -275,7 +278,7 @@ CHECK：`senior_role_id <> junior_role_id`；不含 `system_id`。
 |`version` |BIGINT |规则与成员整体乐观锁版本 |NOT NULL DEFAULT 0
 |===
 
-唯一约束：`UQ(system_id, code)`、`UQ(id, system_id)`。注意 `scope` 列在数据库层使用 `VARCHAR(40) NOT NULL` 而不在 DDL 硬编码封闭枚举 `CHECK`，以便在应用层按 **OCP 开闭原则**新增扩展 `scope` 与 `ConstraintEvaluator` 时无需执行锁表 DDL 修改列约束！既有 11 种标准 `scope` 完整保持不变：
+唯一约束：`UQ(system_id, code)`、`UQ(id, system_id)`。`chk_rule_owner` 将四种全局规则限定在 0，其余规则使用正数。新增系统级扩展可沿用评估器注册方式，新增全局类型还需更新归属校验和 DDL。既有 11 种标准 `scope` 完整保持不变：
 * `USER_ROLE`：`ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SESSION_ROLE_COUNT`、`SSD`、`DSD`、`STATIC_CO`、`DYNAMIC_CO`。
 * `ROLE_PERMISSION`：`ROLE_PERMISSION_COUNT`、`PERMISSION_ROLE_COUNT`、`UI_MUTUAL_EXCLUSION`、`UI_CO_OCCURRENCE`。
 
@@ -403,7 +406,7 @@ CHECK：`expires_at > created_at`。
 |`version` |BIGINT |全局继承图/系统级规则协调世代 |NOT NULL DEFAULT 0
 |===
 
-**严格收敛锁范围**：仅全局角色继承边增删、系统级静态/角色权限约束启用或收紧、角色启停/删除及 `checkLastAdmin = true` 缩权路径在短事务内 `SELECT version FROM sys_grant_version WHERE id = 1 FOR UPDATE`；普通资料编辑、普通单用户赋权（非超管缩权）与普通会话切换绝不争抢此行。
+全局图、规则收紧、角色与资源状态变更使用协调行独占锁。普通用户指派、普通角色授权先取该行共享锁，再取目标行锁，彼此可并发且不推进协调版本。等待锁后按 READ_COMMITTED 读取规则和图。涉及超级管理员保护或跨角色权限基数时使用独占锁。
 
 === 4.20 `sys_audit_log`：中心与外部业务系统权威审计表（兼容 `course-project-mgt`）
 
@@ -439,18 +442,18 @@ CHECK：`expires_at > created_at`。
 
 `term_id`、`course_id`、`class_id` 提取规则：外部 `POST /auth/audit-logs` 写入时，若 `objectType` 为 `"term"` / `"course"` / `"class"` 则直接将 `objectId` 填入对应列；若 `before` 或 `after` Map 中包含 `"termId"` / `"courseId"` / `"classId"`（数值或带 `cpm-*-` 前缀字符串），自动规范化为 `cpm-<type>-<id>` 填入对应列，确保 `course-project-mgt` 的 `DddAuditLogService#inScope` 与 `#matchesQuery` 100% 精确命中！查询时关联左连接 `sys_user(id = actor_id)` 动态计算 `actor.deleted = (user == null || "DELETED".equals(user.status))`。
 
-== 5. 外键关系（26 条）与关系库索引清单
+== 5. 外键关系（28 条）与关系库索引清单
 
-=== 5.1 26 条逻辑外键清单
+=== 5.1 28 条外键清单
 
 1. `sys_department.parent_id -> sys_department.id`（1）
 2. `sys_user.department_id -> sys_department.id`（1）
 3. `sys_department_allowed_role.(department_id, role_id) -> sys_department / sys_role`（2）
 4. `sys_user_role.(user_id, role_id, assigned_by) -> sys_user / sys_role / sys_user`（3）
 5. `sys_role_hierarchy.(senior_role_id, junior_role_id) -> sys_role`（2）
-6. `sys_role_ui_resource.role_id -> sys_role`；`(system_id, ui_resource_id) -> sys_ui_resource(system_id, id)`（2）
-7. `sys_system_constraint_switch.system_id -> sys_system.id`（1）
-8. `sys_constraint_rule.system_id -> sys_system.id`（1）
+6. `sys_role_ui_resource` 分别引用角色、系统与同系统 UI 节点（3）
+7. `sys_system_constraint_switch.system_id -> sys_constraint_owner.id`（1）
+8. `sys_constraint_rule.system_id -> sys_constraint_owner.id`（1）
 9. `sys_constraint_role_member.(constraint_id, role_id) -> sys_constraint_rule / sys_role`（2）
 10. `sys_constraint_ui_member.(constraint_id, system_id) -> sys_constraint_rule(id, system_id)`；`(system_id, ui_resource_id) -> sys_ui_resource(system_id, id)`（2）
 11. `sys_session.(user_id, system_id) -> sys_user / sys_system`（2）
@@ -458,8 +461,9 @@ CHECK：`expires_at > created_at`。
 13. `sys_ui_resource.system_id -> sys_system.id`；`(system_id, parent_id) -> sys_ui_resource(system_id, id)`（2）
 14. `sys_api_operation.system_id -> sys_system.id`（1）
 15. `sys_ui_api_mapping.(system_id, ui_resource_id) -> sys_ui_resource(system_id, id)`；`(system_id, api_operation_id) -> sys_api_operation(system_id, id)`（2）
+16. `sys_constraint_owner.business_system_id -> sys_system.id`（1）
 
-合计：**20 张关系表，26 条逻辑外键**（`sys_audit_log`、`sys_token_revocation`、`sys_grant_version` 按历史快照与全局协调职责不设业务外键）。
+合计：**21 张关系表，28 条外键**（`sys_audit_log`、`sys_token_revocation`、`sys_grant_version` 按历史快照与全局协调职责不设业务外键）。
 
 === 5.2 关键索引设计
 
@@ -606,32 +610,40 @@ rbac:authz:v2:{systemCode}:{sessionId}:{tokenVersion}:{sessionVersion}:{systemGr
 |丢失更新（Lost Update），零跨行阻塞
 
 |单用户直接角色新增/撤销/整组替换（不涉及 `SUPER_ADMIN` 缩权）
-|`SELECT ... FROM sys_user WHERE id = :uid FOR UPDATE` +（若命中 `ROLE_HOLDER_COUNT`）按 `role_id` 升序锁目标 `sys_role`
+|共享锁定协调行后 `SELECT ... FROM sys_user WHERE id = :uid FOR UPDATE` +（若命中 `ROLE_HOLDER_COUNT`）按 `role_id` 升序锁目标 `sys_role`
 |消除同一用户并发双指派破 `SSD`/`STATIC_CO` 写偏斜及角色持有人数超限，不同用户并发赋权互不阻塞
 
 |角色在某系统整组替换 UI 授权（`PUT /roles/{id}/grants/{sys}`）
-|强 `ETag` + `If-Match`（`412`）+ 锁目标 `sys_role`（若系统开启 `PERMISSION_ROLE_COUNT` 或缩减 `SUPER_ADMIN` 则先锁 `sys_grant_version`）
+|强 `ETag` + `If-Match`（`412`）+ 锁目标 `sys_role`（先共享锁定协调行，涉及人数上限或超管保护时先独占锁定）
 |消除浏览器跨请求旧基线覆盖与角色-权限互斥/基数写偏斜
 
 |会话切换激活角色（`PUT /auth/session/active-roles`）
 |锁目标 `sys_session` 行并校验 `session.version`
 |消除同一会话并发切换竞态
 
-|全局继承边增删、系统级静态/角色权限约束启用收紧、角色启停删除、`@PreserveOperableSuperAdmin` 超管缩权
+|全局继承边增删、全局静态、系统 DSD 或角色权限约束收紧、角色启停删除、`@PreserveOperableSuperAdmin` 超管缩权
 |固定顺序：① `SELECT version FROM sys_grant_version WHERE id = 1 FOR UPDATE` → ② 按主键升序锁目标行 → ③ 重读图/闭包校验 → ④ 写入并重算 `HMAC` → ⑤ 同事务写 `sys_audit_log`
 |可证明消除全局双向加边成环（`A->B` vs `B->A`）与并发停用最后两名 `SUPER_ADMIN` 写偏斜，且无死锁
 |===
 
-== 9. 最终多存储关系数据库 ER 图（20 张关系表 + MongoDB 3 集合 + Redis 键空间）
+== 9. 最终多存储关系数据库 ER 图（21 张关系表 + MongoDB 3 集合 + Redis 键空间）
 
-image::diagrams/database-er-rbac3.png[RBAC3 20 表关系数据库与多存储 ER 总览图,width=940]
+image::diagrams/database-er-rbac3.png[RBAC3 21 表关系数据库与多存储 ER 总览图,width=940]
 
 *矢量图源与高清文件*：link:diagrams/database-er-rbac3.svg[database-er-rbac3.svg] · link:diagrams/database-er-rbac3.png[database-er-rbac3.png]
 
 == 10. 数据库与存储冻结结论
 
-. 权威关系库冻结为 **20 张表、26 条逻辑外键**，所有文档与迁移脚本统一按 20 表口径执行。
+. 权威关系库冻结为 **21 张表、28 条外键**，所有文档与迁移脚本统一按 21 表口径执行。
 . `sys_audit_log` 已原生支持 `term_id`、`course_id`、`class_id` 索引字段与左连接 `deleted` 状态推导，零损耗对接 `course-project-management`。
 . `sys_user`、`sys_user_role`、`sys_role_ui_resource` 完整落实 `BCrypt`（`<= 72` UTF-8 字节）、`AES-256-GCM`（`name`/`phone`/`no`）与 `HMAC-SHA256` 防篡改签名。
 . `sys_constraint_rule.scope` 对扩展开放，配合应用层 `ConstraintEvaluatorRegistry` 满足开闭原则（OCP）。
 . 日志系统由 `Spring Data MongoDB` 统一承载（`rbac_operation_logs`、`rbac_security_logs`、`rbac_audit_log_views`），高频读缓存由 `Spring Cache` + 作用域 `closure_version` 快照承载，彻底消除全局锁热点与全库缓存雪崩。
+
+
+== 既有数据库升级到 V3
+
+. 新库直接用 `schema.sql` 和应用种子。已有 V1 库先补 V2，备份后停写，在 MySQL 8 执行一次 `db/migration/V3__constraint_ownership.sql`，再启动新版本。DDL 可能隐式提交，失败时从备份恢复。不要在新结构上重复运行迁移。
+. 先核对 `sys_system.code` 未占用 `_global`，检查历史 SSD 和 DSD 是否已让单个角色冲突。迁移保留规则 ID、成员和阈值，不自动改写继承图。若旧数据存在结构冲突，发布前先消解冲突或停用冲突规则，修复后重新启用以触发复核。
+. 保留原系统开关及动态、权限规则。四类静态规则移到 0 并递增版本。原系统停用、类别关闭或缺失时，该规则迁为停用，避免意外生效。三个全局开关默认开启。重名时最小 ID 保留原编码，其他使用 `G<id>_<原编码前40字符>`。预检表唯一键会阻止新编码碰撞。
+. 核对全局开关 3 行、每个系统 6 行，确认迁移前后规则数、成员数不变。全局静态规则直接查库，系统内规则与开关更新按 `system_grant_version` 失效，无需全量清空 Redis。若缺少全局开关，静态合规检查返回 503，避免将未完成的迁移当作主动关闭约束。

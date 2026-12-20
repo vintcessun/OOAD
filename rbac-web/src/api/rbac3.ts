@@ -89,6 +89,7 @@ export interface SystemConstraintsViewVO {
   systemCode: string
   systemName: string
   categorySwitches: Record<string, boolean>
+  switchVersions?: Record<string, number>
   rules: ConstraintRuleVO[]
 }
 
@@ -217,6 +218,7 @@ export interface SystemSummaryVO {
   apiOperationCount: number
   constraintRuleCount: number
   switches: Record<string, boolean>
+  switchVersions?: Record<string, number>
 }
 
 export interface BoundApiSummaryVO {

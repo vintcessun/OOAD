@@ -39,9 +39,12 @@ async function loadView(initialRules: ConstraintRuleVO[], canDelete = true) {
     || (canDelete && code === 'CONSTRAINT_DEL'))
 
   let rules = [...initialRules]
-  const listConstraints = vi.spyOn(rbac3Chain1Api, 'listSystemConstraints').mockImplementation(async () => ({
+  const listConstraints = vi.spyOn(rbac3Chain1Api, 'listSystemConstraints').mockImplementation(async (owner) => ({
     traceId: 'qa-read',
-    data: { systemId: system.id, systemCode: system.code, systemName: system.name, categorySwitches: system.switches, rules },
+    data: {
+      systemId: owner === '_global' ? 0 : system.id, systemCode: owner, systemName: system.name,
+      categorySwitches: system.switches, switchVersions: { USER_ROLE_MUTUAL_EXCLUSION: 7 }, rules,
+    },
   }))
   vi.spyOn(rbac3AdminApi, 'listSystems').mockResolvedValue({ data: [system], traceId: 'qa-systems' })
   vi.spyOn(rbac3Chain1Api, 'getGlobalRoleHierarchy').mockResolvedValue({ data: { roles: [], edges: [] }, traceId: 'qa-roles' })
@@ -67,6 +70,34 @@ async function loadView(initialRules: ConstraintRuleVO[], canDelete = true) {
 
 describe('CON-01/02 访问约束页面', () => {
   afterEach(() => vi.restoreAllMocks())
+
+  it('全局开关按独立版本提交，业务系统仅列出七种本地规则', async () => {
+    const { wrapper } = await loadView([])
+    const toggle = vi.spyOn(rbac3Chain1Api, 'toggleSystemConstraintSwitch')
+      .mockResolvedValue({ data: { USER_ROLE_MUTUAL_EXCLUSION: false }, traceId: 'qa-toggle' })
+    try {
+      await wrapper.get('[data-testid="constraint-system-select"]').setValue('_global')
+      await flushPromises()
+      expect(wrapper.findAll('[role="tab"]')).toHaveLength(0)
+      await button(wrapper, '暂停此类别').trigger('click')
+      await button(wrapper, '确认关闭').trigger('click')
+      await flushPromises()
+      expect(toggle).toHaveBeenCalledExactlyOnceWith(0, 'USER_ROLE_MUTUAL_EXCLUSION', false, 7)
+      await wrapper.get('[data-testid="constraint-system-select"]').setValue(system.code)
+      await flushPromises()
+      for (const [index, scopes] of [
+        ['SESSION_ROLE_COUNT', 'DSD', 'DYNAMIC_CO'],
+        ['ROLE_PERMISSION_COUNT', 'PERMISSION_ROLE_COUNT', 'UI_MUTUAL_EXCLUSION', 'UI_CO_OCCURRENCE'],
+      ].entries()) {
+        await wrapper.findAll('[role="tab"]')[index]!.trigger('click')
+        await wrapper.get('[data-testid="btn-create-constraint"]').trigger('click')
+        expect(wrapper.get('#con-scope').findAll('option').map(o => o.attributes('value'))).toEqual(scopes)
+        await button(wrapper, '取消').trigger('click')
+      }
+    } finally {
+      wrapper.unmount()
+    }
+  })
 
   it('按约束维度和关键字筛选，并显示空结果提示', async () => {
     const { wrapper, listConstraints } = await loadView([dynamicRule, permissionRule])
@@ -132,7 +163,7 @@ describe('CON-01/02 访问约束页面', () => {
   it('创建基数规则被拒绝时保留草稿，修正后保存并按版本编辑', async () => {
     const { wrapper, setRules } = await loadView([])
     const rule: ConstraintRuleVO = {
-      ...dynamicRule, id: 9, code: 'QA_ROLE_LIMIT', name: '角色数上限',
+      ...dynamicRule, id: 9, systemId: 0, systemCode: '_global', code: 'QA_ROLE_LIMIT', name: '角色数上限',
       scope: 'USER_ROLE_COUNT', kind: 'CARDINALITY', minCount: 1, maxCount: 2,
       memberRoleIds: [], version: 5,
     }
@@ -149,7 +180,13 @@ describe('CON-01/02 访问约束页面', () => {
     })
 
     try {
+      await wrapper.get('[data-testid="constraint-system-select"]').setValue('_global')
+      await flushPromises()
+      expect(rbac3Chain1Api.listSystemConstraints).toHaveBeenLastCalledWith('_global')
+      expect(rbac3AdminApi.getSystemResourceCatalog).not.toHaveBeenCalledWith('_global')
       await wrapper.get('[data-testid="btn-create-constraint"]').trigger('click')
+      expect(wrapper.get('#con-scope').findAll('option').map(o => o.attributes('value')))
+        .toEqual(['ROLE_HOLDER_COUNT', 'USER_ROLE_COUNT', 'SSD', 'STATIC_CO'])
       await wrapper.get('#con-code').setValue(' QA_ROLE_LIMIT ')
       await wrapper.get('#con-name').setValue(' 角色数上限 ')
       await wrapper.get('#con-scope').setValue('USER_ROLE_COUNT')
@@ -164,7 +201,7 @@ describe('CON-01/02 访问约束页面', () => {
       await wrapper.get('#con-max').setValue('2')
       await wrapper.get('form.record-form').trigger('submit')
       await flushPromises()
-      expect(createRule).toHaveBeenNthCalledWith(2, system.code, expect.objectContaining({
+      expect(createRule).toHaveBeenNthCalledWith(2, '_global', expect.objectContaining({
         code: rule.code, name: rule.name, dimension: 'USER_ROLE', kind: 'CARDINALITY',
         scope: 'USER_ROLE_COUNT', minCount: 1, maxCount: 2,
       }))

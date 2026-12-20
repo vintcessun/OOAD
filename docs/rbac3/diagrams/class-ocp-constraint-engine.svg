@@ -78,7 +78,7 @@
 <line x1="1427.0" y1="690.0" x2="1005.0" y2="690.0" stroke="#334155" stroke-width="1.85" stroke-dasharray="6,4"/>
 <line x1="1005.0" y1="690.0" x2="1005.3" y2="676.4" stroke="#334155" stroke-width="1.85" stroke-dasharray="6,4"/>
 <text x="28.0" y="30.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="bold" fill="#0F172A" text-anchor="start">RBAC2 双维度六类（11 种 scope）多态约束引擎 UML 类图（达成 OCP 开闭原则）</text>
-<text x="28.0" y="51.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">锚定 ConstraintRuleEngine / ConstraintEvaluatorRegistry / 11 个具体评估器 · 新增第 12 种约束零生产代码修改</text>
+<text x="28.0" y="51.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#334155" text-anchor="start">锚定 ConstraintRuleEngine / ConstraintEvaluatorRegistry / 11 个具体评估器 · 扩展评估器时保留既有调用流程</text>
 <text x="1216.0" y="25.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="start">UML图例</text>
 <polygon points="1320.0,23.0 1310.7,27.8 1310.7,18.2" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.9"/>
 <text x="1326.0" y="25.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#1E293B" text-anchor="start">实现接口</text>
@@ -150,7 +150,7 @@
 <polygon points="820.0,226.0 826.5,238.4 813.5,238.4" fill="#FFFFFF" stroke="#334155" stroke-width="1.9"/>
 <line x1="815.4" y1="511.1" x2="820.0" y2="520.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="824.6" y1="511.1" x2="820.0" y2="520.0" stroke="#334155" stroke-width="1.9"/>
-<rect x="826.0" y="497.0" width="107.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<rect x="826.0" y="497.0" width="108.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="829.0" y="509.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">evaluatorsByKey</text>
 <rect x="790.0" y="497.0" width="24.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="811.0" y="508.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="end">1..*</text>

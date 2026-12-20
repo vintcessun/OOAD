@@ -1,5 +1,7 @@
 package com.xmu.rbac3.infrastructure.persistence.adapter.fullpower;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader.ConstraintOwner;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRoleMemberEntity;
@@ -139,9 +141,7 @@ public class JpaFullPowerRoleConstraintAdapter
     @Override
     public FullPowerRole loadRoleForSystemGrantUpdate(long roleId, String systemCode) {
         SystemEntity sys = requireSystem(systemCode);
-        if (snapshotLoader.requiresGlobalLockForRoleSystemGrants(sys, roleId)) {
-            snapshotLoader.lockAndBumpGlobalGrantVersion();
-        }
+        snapshotLoader.lockForRoleSystemGrants(sys, roleId);
         return loadRoleForUpdate(roleId);
     }
 
@@ -155,9 +155,9 @@ public class JpaFullPowerRoleConstraintAdapter
     public FullPowerConstraintRule loadConstraint(long constraintId) {
         ConstraintRuleEntity entity = constraintRepo.findById(constraintId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.CONSTRAINT_NOT_FOUND, "约束规则不存在"));
-        SystemEntity sys = systemRepo.findById(entity.getSystemId()).orElseThrow();
+        ConstraintOwner sys = snapshotLoader.constraintOwner(entity.getSystemId());
         return new FullPowerConstraintRule(snapshotLoader.toRuleSpec(
-                sys.getCode(),
+                sys.code(),
                 entity,
                 constraintRoleMemberRepo.findByIdConstraintId(constraintId),
                 constraintUiMemberRepo.findByIdConstraintId(constraintId)));
@@ -304,13 +304,14 @@ public class JpaFullPowerRoleConstraintAdapter
      */
     @Override
     public ConstraintRuleSpec insertNewConstraint(ConstraintRuleSpec draft) {
-        SystemEntity system = requireSystem(draft.systemCode());
-        validateReferencedMembers(system.getId(), draft);
-        if (constraintRepo.findBySystemIdAndCode(system.getId(), draft.code()).isPresent()) {
-            throw new BusinessException(BusinessErrorCode.CONFLICT, "同系统约束编码已存在: " + draft.code());
+        ConstraintOwner system = snapshotLoader.constraintOwner(draft.systemCode());
+        ConstraintOwnership.requireScope(system.id(), draft.scope());
+        validateReferencedMembers(system.id(), draft);
+        if (constraintRepo.findBySystemIdAndCode(system.id(), draft.code()).isPresent()) {
+            throw new BusinessException(BusinessErrorCode.CONFLICT, "同一配置范围内约束编码已存在: " + draft.code());
         }
         ConstraintRuleEntity e = new ConstraintRuleEntity();
-        e.setSystemId(system.getId());
+        e.setSystemId(system.id());
         e.setCode(draft.code());
         e.setName(draft.name());
         e.setDescription(draft.description());
@@ -338,20 +339,20 @@ public class JpaFullPowerRoleConstraintAdapter
             constraintRoleMemberRepo.flush();
         } else {
             if (draft.targetUiResourceId() != null) {
-                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.getId(), draft.targetUiResourceId(), "TARGET"));
+                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.id(), draft.targetUiResourceId(), "TARGET"));
             }
             for (Long uid : draft.memberUiResourceIds()) {
-                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.getId(), uid, "MEMBER"));
+                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.id(), uid, "MEMBER"));
             }
             if (draft.antecedentUiResourceId() != null) {
-                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.getId(), draft.antecedentUiResourceId(), "ANTECEDENT"));
+                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.id(), draft.antecedentUiResourceId(), "ANTECEDENT"));
             }
             for (Long uid : draft.consequentUiResourceIds()) {
-                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.getId(), uid, "CONSEQUENT"));
+                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.id(), uid, "CONSEQUENT"));
             }
             constraintUiMemberRepo.flush();
         }
-        systemRepo.incrementSystemGrantVersion(system.getId());
+        snapshotLoader.constraintChanged(system.id());
         return loadConstraint(e.getId()).spec();
     }
 
@@ -392,18 +393,17 @@ public class JpaFullPowerRoleConstraintAdapter
             String category,
             boolean targetEnabled,
             long expectedVersion) {
-        SystemEntity system = systemRepo.findById(systemId)
-                .orElseThrow(() -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "业务系统不存在"));
+        ConstraintOwner system = snapshotLoader.constraintOwner(systemId);
         SystemConstraintSwitchEntity sw = switchRepo
-                .findById(new SystemConstraintSwitchEntity.IdKey(system.getId(), category))
+                .findById(new SystemConstraintSwitchEntity.IdKey(system.id(), category))
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "未知约束开关类别"));
         if (sw.getVersion() != expectedVersion) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束开关版本冲突");
         }
         sw.setEnabled(targetEnabled);
         switchRepo.saveAndFlush(sw);
-        systemRepo.incrementSystemGrantVersion(system.getId());
-        return loadSwitches(system.getId());
+        snapshotLoader.constraintChanged(system.id());
+        return loadSwitches(system.id());
     }
 
     /**
@@ -411,13 +411,13 @@ public class JpaFullPowerRoleConstraintAdapter
      */
     @Override
     public FullPowerSystemConstraintsSnapshot querySystemConstraintsSnapshot(String systemCode, String dimensionFilter) {
-        SystemEntity sys = requireSystem(systemCode);
-        List<ConstraintRuleSpec> rules = snapshotLoader.loadSystemConstraintSpecs(sys).stream()
+        ConstraintOwner sys = snapshotLoader.constraintOwner(systemCode);
+        List<ConstraintRuleSpec> rules = snapshotLoader.loadConstraintSpecs(sys).stream()
                 .filter(r -> dimensionFilter == null || dimensionFilter.isBlank()
                         || r.dimension().name().equalsIgnoreCase(dimensionFilter.trim()))
                 .toList();
         return new FullPowerSystemConstraintsSnapshot(
-                sys.getId(), sys.getCode(), sys.getName(), loadSwitches(sys.getId()), rules);
+                sys.id(), sys.code(), sys.name(), loadSwitches(sys.id()), snapshotLoader.loadSwitchVersions(sys.id()), rules);
     }
 
     /**
@@ -427,7 +427,7 @@ public class JpaFullPowerRoleConstraintAdapter
         ConstraintRuleEntity entity = constraintRepo.findById(constraintId).orElseThrow();
         entity.setStatus(statusColumn);
         constraintRepo.saveAndFlush(entity);
-        systemRepo.incrementSystemGrantVersion(entity.getSystemId());
+        snapshotLoader.constraintChanged(entity.getSystemId());
         return loadConstraint(constraintId).spec();
     }
 

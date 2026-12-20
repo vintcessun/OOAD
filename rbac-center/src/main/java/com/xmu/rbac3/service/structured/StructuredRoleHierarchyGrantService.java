@@ -32,6 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -246,7 +247,7 @@ public class StructuredRoleHierarchyGrantService implements RoleHierarchyGrantUs
      * @return 更新后的最新赋权视图与新版本标签
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "ROLE_UI_GRANTS_REPLACED", objectType = "ROLE_UI_GRANT")
     public RoleSystemGrantViewResult replaceRoleSystemGrants(ReplaceRoleUiGrantsCommand command) {
@@ -256,9 +257,7 @@ public class StructuredRoleHierarchyGrantService implements RoleHierarchyGrantUs
         OperatorContext actor = operatorProvider.requireCurrentOperator();
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, false);
         SystemEntity system = requireSystem(command.systemCode());
-        if (snapshotLoader.requiresGlobalLockForRoleSystemGrants(system, command.roleId())) {
-            snapshotLoader.lockAndBumpGlobalGrantVersion();
-        }
+        snapshotLoader.lockForRoleSystemGrants(system, command.roleId());
         RoleEntity role = roleRepo.findByIdForUpdate(command.roleId())
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "目标角色不存在"));
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(actor, role.isBuiltin());

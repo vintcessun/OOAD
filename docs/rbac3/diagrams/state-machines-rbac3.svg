@@ -107,19 +107,19 @@
 <line x1="102.7" y1="183.2" x2="112.0" y2="188.0" stroke="#0F172A" stroke-width="1.9"/>
 <line x1="250.2" y1="148.7" x2="255.0" y2="158.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="259.8" y1="148.7" x2="255.0" y2="158.0" stroke="#1E293B" stroke-width="1.9"/>
-<rect x="82.0" y="108.0" width="256.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="85.0" y="108.0" width="250.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="210.0" y="119.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">recordFailedLogin [failedCount=5] / lock15m</text>
 <line x1="555.7" y1="177.8" x2="565.0" y2="173.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="555.7" y1="168.2" x2="565.0" y2="173.0" stroke="#1E293B" stroke-width="1.9"/>
-<rect x="333.5" y="149.0" width="205.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="337.0" y="149.0" width="198.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="436.0" y="160.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">disableUser [preservesSuperAdmin]</text>
 <line x1="316.3" y1="199.2" x2="307.0" y2="204.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="316.3" y1="208.8" x2="307.0" y2="204.0" stroke="#1E293B" stroke-width="1.9"/>
-<rect x="321.0" y="209.0" width="230.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="323.5" y="209.0" width="225.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="436.0" y="220.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">enableUser [staticConstraintsCompliant]</text>
 <line x1="180.2" y1="335.7" x2="185.0" y2="345.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="189.8" y1="335.7" x2="185.0" y2="345.0" stroke="#1E293B" stroke-width="1.9"/>
-<rect x="81.0" y="273.0" width="98.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="83.0" y="273.0" width="96.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="176.0" y="284.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="end">suspendAccount</text>
 <line x1="242.8" y1="231.3" x2="238.0" y2="222.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="233.2" y1="231.3" x2="238.0" y2="222.0" stroke="#1E293B" stroke-width="1.9"/>
@@ -127,11 +127,11 @@
 <text x="247.0" y="284.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="start">resumeAccount</text>
 <line x1="554.5" y1="354.8" x2="565.0" y2="355.0" stroke="#B91C1C" stroke-width="1.9"/>
 <line x1="559.2" y1="346.3" x2="565.0" y2="355.0" stroke="#B91C1C" stroke-width="1.9"/>
-<rect x="336.5" y="292.0" width="199.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="339.0" y="292.0" width="194.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="436.0" y="303.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="middle">deleteUser [preservesSuperAdmin]</text>
 <line x1="657.2" y1="335.7" x2="662.0" y2="345.0" stroke="#B91C1C" stroke-width="1.9"/>
 <line x1="666.8" y1="335.7" x2="662.0" y2="345.0" stroke="#B91C1C" stroke-width="1.9"/>
-<rect x="669.0" y="276.0" width="66.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="669.0" y="276.0" width="64.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="672.0" y="287.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="start">deleteUser</text>
 <text x="843.0" y="100.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="start">2. 目标系统会话生命周期 — SessionStatus (ACTIVE / REVOKED)</text>
 <text x="1019.5" y="209.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="middle">ACTIVE</text>
@@ -142,19 +142,19 @@
 <line x1="902.7" y1="220.2" x2="912.0" y2="225.0" stroke="#0F172A" stroke-width="1.9"/>
 <line x1="1070.2" y1="182.7" x2="1075.0" y2="192.0" stroke="#059669" stroke-width="1.9"/>
 <line x1="1079.8" y1="182.7" x2="1075.0" y2="192.0" stroke="#059669" stroke-width="1.9"/>
-<rect x="861.0" y="121.0" width="388.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="865.5" y="121.0" width="379.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="1055.0" y="132.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#065F46" text-anchor="middle">replaceSessionActiveRoles [validDirectSubset] / bumpSessionVersion</text>
 <line x1="1345.7" y1="229.8" x2="1355.0" y2="225.0" stroke="#B91C1C" stroke-width="1.9"/>
 <line x1="1345.7" y1="220.2" x2="1355.0" y2="225.0" stroke="#B91C1C" stroke-width="1.9"/>
-<rect x="1148.5" y="200.0" width="185.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="1149.0" y="200.0" width="184.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="1241.0" y="211.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="middle">logout / recordTokenRevocation</text>
 <line x1="1439.8" y1="267.3" x2="1435.0" y2="258.0" stroke="#B91C1C" stroke-width="1.9"/>
 <line x1="1430.2" y1="267.3" x2="1435.0" y2="258.0" stroke="#B91C1C" stroke-width="1.9"/>
-<rect x="1032.5" y="337.0" width="391.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="1036.5" y="337.0" width="383.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="1228.0" y="348.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="middle">changeMyPassword [oldPasswordMatched] / bumpUserTokenVersion</text>
 <line x1="1499.8" y1="267.3" x2="1495.0" y2="258.0" stroke="#B91C1C" stroke-width="1.9"/>
 <line x1="1490.2" y1="267.3" x2="1495.0" y2="258.0" stroke="#B91C1C" stroke-width="1.9"/>
-<rect x="1071.5" y="395.0" width="307.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="1073.0" y="395.0" width="304.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="1225.0" y="406.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="middle">moveUserDepartment / clearDirectRolesAndRevokeAll</text>
 <text x="48.0" y="502.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="start">3. 全局角色启停与删除生命周期 — RoleStatus (ENABLED / DISABLED)</text>
 <text x="217.5" y="635.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="middle">ENABLED</text>
@@ -165,17 +165,17 @@
 <line x1="105.7" y1="645.2" x2="115.0" y2="650.0" stroke="#0F172A" stroke-width="1.9"/>
 <line x1="492.2" y1="608.7" x2="497.0" y2="618.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="501.8" y1="608.7" x2="497.0" y2="618.0" stroke="#1E293B" stroke-width="1.9"/>
-<rect x="150.5" y="544.0" width="413.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="156.0" y="544.0" width="402.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="357.0" y="555.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">disableRole [notBuiltin and preservesSuperAdmin] / bumpClosureVersion</text>
 <line x1="221.8" y1="691.3" x2="217.0" y2="682.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="212.2" y1="691.3" x2="217.0" y2="682.0" stroke="#1E293B" stroke-width="1.9"/>
-<rect x="174.0" y="743.0" width="366.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="179.5" y="743.0" width="355.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="357.0" y="754.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">enableRole [allEnabledSystemsCompliant] / bumpClosureVersion</text>
 <line x1="730.7" y1="654.8" x2="740.0" y2="650.0" stroke="#B91C1C" stroke-width="1.9"/>
 <line x1="730.7" y1="645.2" x2="740.0" y2="650.0" stroke="#B91C1C" stroke-width="1.9"/>
-<rect x="639.5" y="610.0" width="65.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="640.5" y="610.0" width="63.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="672.0" y="621.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="middle">deleteRole</text>
-<rect x="627.5" y="627.0" width="89.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="628.5" y="627.0" width="87.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="672.0" y="638.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="middle">[noReferences]</text>
 <text x="843.0" y="502.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="start">4. RBAC2 约束规则生命周期 — ConstraintTargetStatus (ENABLED / DISABLED)</text>
 <text x="1014.5" y="635.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#0F172A" text-anchor="middle">ENABLED</text>
@@ -186,14 +186,14 @@
 <line x1="902.7" y1="645.2" x2="912.0" y2="650.0" stroke="#0F172A" stroke-width="1.9"/>
 <line x1="1289.2" y1="608.7" x2="1294.0" y2="618.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="1298.8" y1="608.7" x2="1294.0" y2="618.0" stroke="#1E293B" stroke-width="1.9"/>
-<rect x="1012.0" y="544.0" width="284.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
-<text x="1154.0" y="555.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">disableConstraintRule / bumpSystemGrantVersion</text>
+<rect x="1048.0" y="544.0" width="212.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<text x="1154.0" y="555.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">disableConstraintRule / 按归属更新版本</text>
 <line x1="1018.8" y1="691.3" x2="1014.0" y2="682.0" stroke="#1E293B" stroke-width="1.9"/>
 <line x1="1009.2" y1="691.3" x2="1014.0" y2="682.0" stroke="#1E293B" stroke-width="1.9"/>
-<rect x="999.5" y="743.0" width="309.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
-<text x="1154.0" y="754.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">enableConstraintRule [existingAssignmentsCompliant]</text>
+<rect x="1021.5" y="743.0" width="265.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<text x="1154.0" y="754.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">enableConstraintRule [存量授权与单角色闭包合规]</text>
 <line x1="1526.7" y1="654.8" x2="1536.0" y2="650.0" stroke="#B91C1C" stroke-width="1.9"/>
 <line x1="1526.7" y1="645.2" x2="1536.0" y2="650.0" stroke="#B91C1C" stroke-width="1.9"/>
-<rect x="1411.5" y="624.0" width="113.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="1413.5" y="624.0" width="109.0" height="16.0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
 <text x="1468.0" y="635.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#991B1B" text-anchor="middle">deleteDisabledRule</text>
 </svg>

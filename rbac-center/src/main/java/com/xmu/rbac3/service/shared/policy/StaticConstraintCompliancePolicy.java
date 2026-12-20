@@ -1,5 +1,6 @@
 package com.xmu.rbac3.service.shared.policy;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
 import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintEvaluationContext;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintViolationDetail;
@@ -59,6 +60,64 @@ public final class StaticConstraintCompliancePolicy {
             Long overrideRoleId,
             Set<Long> overrideDirectUiIds,
             BusinessErrorCode violationCode) {
+        RoleInheritanceExclusionPolicy inheritance = new RoleInheritanceExclusionPolicy(
+                candidateAdjacency, snapshot.roleCodes(), snapshot.enabledRoleIds());
+        inheritance.check(snapshot.globalRules(), snapshot.globalSwitches(), snapshot.enabledRoleIds(), violationCode);
+        ConstraintEvaluationContext users = evaluateGlobalRules(snapshot, candidateAdjacency, violationCode);
+
+        for (SystemStaticConstraintSnapshot system : snapshot.enabledSystems()) {
+            if (system.rules().isEmpty()) {
+                continue;
+            }
+            Map<Long, Set<Long>> directGrants = new HashMap<>(system.directGrantsByRole());
+            if (Objects.equals(overrideSystemId, system.systemId()) && overrideRoleId != null) {
+                directGrants.put(overrideRoleId, overrideDirectUiIds == null ? Set.of() : overrideDirectUiIds);
+            }
+            Map<Long, Set<Long>> roleEffectiveUi = new HashMap<>();
+            for (Long roleId : snapshot.enabledRoleIds()) {
+                Set<Long> closure = inheritance.closure(roleId);
+                Set<Long> rawUnion = new LinkedHashSet<>();
+                for (Long reachableRole : closure) {
+                    rawUnion.addAll(directGrants.getOrDefault(reachableRole, Set.of()));
+                }
+                roleEffectiveUi.put(roleId, RbacDerivationAlgorithms.computeEffectiveUiIds(rawUnion, system.uiNodes()));
+            }
+            Set<Long> activatable = new HashSet<>();
+            roleEffectiveUi.forEach((id, ui) -> {
+                if (!ui.isEmpty()) activatable.add(id);
+            });
+            inheritance.check(system.rules(), system.enabledSwitchCategories(), activatable, violationCode);
+            ConstraintEvaluationContext evalCtx = new ConstraintEvaluationContext(
+                    system.systemCode(),
+                    snapshot.enabledRoleIds(),
+                    users.staticUserClosures(),
+                    users.staticRoleHolderUsers(),
+                    roleEffectiveUi,
+                    Set.of(),
+                    Set.of());
+            List<ConstraintViolationDetail> violations = constraintRuleEngine.evaluateRules(
+                    system.enabledSwitchCategories(), system.rules(), EnforcementPhase.STATIC_MUTATION, evalCtx);
+            assertValid(violations, violationCode, system.systemCode());
+        }
+    }
+
+    /** 用户角色变更不改变继承图、系统授权或激活资格，仅需重算全局用户规则。 */
+    public void assertUserAssignmentsCompliant(
+            GlobalStaticComplianceSnapshot snapshot, Map<Long, Set<Long>> candidateAdjacency,
+            BusinessErrorCode violationCode) {
+        ConstraintEvaluationContext users = evaluateGlobalRules(snapshot, candidateAdjacency, violationCode);
+        // 自定义系统级 USER_ROLE 评估器仍可声明 STATIC_MUTATION，沿用相同的用户闭包。
+        for (SystemStaticConstraintSnapshot system : snapshot.enabledSystems()) {
+            var context = new ConstraintEvaluationContext(system.systemCode(), snapshot.enabledRoleIds(),
+                    users.staticUserClosures(), users.staticRoleHolderUsers(), Map.of(), Set.of(), Set.of());
+            assertValid(constraintRuleEngine.evaluateRules(system.enabledSwitchCategories(), system.rules(),
+                    EnforcementPhase.STATIC_MUTATION, context), violationCode, system.systemCode());
+        }
+    }
+
+    private ConstraintEvaluationContext evaluateGlobalRules(
+            GlobalStaticComplianceSnapshot snapshot, Map<Long, Set<Long>> candidateAdjacency,
+            BusinessErrorCode violationCode) {
         Map<Long, Set<Long>> staticUserClosures = new HashMap<>();
         Map<Long, Set<Long>> staticRoleHolders = new HashMap<>();
         for (UserDirectRoleSnapshot user : snapshot.nonDeletedUsers()) {
@@ -74,45 +133,19 @@ public final class StaticConstraintCompliancePolicy {
             }
         }
 
-        for (SystemStaticConstraintSnapshot system : snapshot.enabledSystems()) {
-            if (system.rules().isEmpty()) {
-                continue;
-            }
-            Map<Long, Set<Long>> directGrants = new HashMap<>(system.directGrantsByRole());
-            if (Objects.equals(overrideSystemId, system.systemId()) && overrideRoleId != null) {
-                directGrants.put(overrideRoleId, overrideDirectUiIds == null ? Set.of() : overrideDirectUiIds);
-            }
-            Map<Long, Set<Long>> roleEffectiveUi = new HashMap<>();
-            for (Long roleId : snapshot.enabledRoleIds()) {
-                Set<Long> closure = RbacDerivationAlgorithms.computeEnabledClosure(
-                        List.of(roleId), snapshot.enabledRoleIds(), candidateAdjacency);
-                Set<Long> rawUnion = new LinkedHashSet<>();
-                for (Long reachableRole : closure) {
-                    rawUnion.addAll(directGrants.getOrDefault(reachableRole, Set.of()));
-                }
-                roleEffectiveUi.put(roleId, RbacDerivationAlgorithms.computeEffectiveUiIds(rawUnion, system.uiNodes()));
-            }
-            ConstraintEvaluationContext evalCtx = new ConstraintEvaluationContext(
-                    system.systemCode(),
-                    snapshot.enabledRoleIds(),
-                    staticUserClosures,
-                    staticRoleHolders,
-                    roleEffectiveUi,
-                    Set.of(),
-                    Set.of());
-            List<ConstraintViolationDetail> violations = constraintRuleEngine.evaluateRules(
-                    system.enabledSwitchCategories(), system.rules(), EnforcementPhase.STATIC_MUTATION, evalCtx);
-            if (!violations.isEmpty()) {
-                ConstraintViolationDetail first = violations.get(0);
-                throw new BusinessException(
-                        violationCode,
-                        first.messageZh(),
-                        Map.of(
-                                "systemCode", system.systemCode(),
-                                "ruleCode", first.ruleCode(),
-                                "ruleName", first.ruleName(),
-                                "scope", first.key().scope()));
-            }
-        }
+        ConstraintEvaluationContext global = new ConstraintEvaluationContext(
+                ConstraintOwnership.GLOBAL, snapshot.enabledRoleIds(), staticUserClosures, staticRoleHolders,
+                Map.of(), Set.of(), Set.of());
+        assertValid(constraintRuleEngine.evaluateRules(snapshot.globalSwitches(), snapshot.globalRules(),
+                EnforcementPhase.STATIC_MUTATION, global), violationCode, ConstraintOwnership.GLOBAL);
+        return global;
+    }
+
+    private static void assertValid(List<ConstraintViolationDetail> violations, BusinessErrorCode code, String owner) {
+        if (violations.isEmpty()) return;
+        ConstraintViolationDetail first = violations.getFirst();
+        throw new BusinessException(code, first.messageZh(), Map.of(
+                "systemCode", owner, "ruleCode", first.ruleCode(),
+                "ruleName", first.ruleName(), "scope", first.key().scope()));
     }
 }

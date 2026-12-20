@@ -1410,6 +1410,201 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
     }
 
+    @Test
+    @Order(21)
+    void rejectUnusedAncestorOnEdgeAndSwitchReactivation() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long a = createTestRole(token, "QA_S_A");
+        long b = createTestRole(token, "QA_S_B");
+        long c = createTestRole(token, "QA_S_C");
+        long d = createTestRole(token, "QA_S_D");
+        String global = "/api/v1/systems/_global/constraints";
+        String local = "/api/v1/systems/rbac-center/constraints";
+        var rule = exclusion("SSD", a, b);
+        writeAdmin(post(local), token, rule).andExpect(status().isBadRequest());
+        writeAdmin(post(global), token, exclusion("DSD", a, b)).andExpect(status().isBadRequest());
+        JsonNode saved = adminData(writeAdmin(post(global), token, rule).andExpect(status().isCreated()));
+        mockMvc.perform(get(global).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.systemId").value(0))
+                .andExpect(jsonPath("$.data.switchVersions.USER_ROLE_MUTUAL_EXCLUSION").isNumber());
+        String rulePath = "/api/v1/constraints/" + saved.path("id").asLong();
+        addEdge(token, d, a).andExpect(status().isCreated());
+        addEdge(token, d, c).andExpect(status().isCreated());
+        addEdge(token, c, b).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.details.roleCode").value("QA_S_D"))
+                .andExpect(jsonPath("$.error.details.hitCount").value(2))
+                .andExpect(jsonPath("$.error.details.maxCount").value(1))
+                .andExpect(jsonPath("$.error.details.inheritancePaths[1].length()").value(3));
+        var edit = new java.util.HashMap<>(exclusion("SSD", a, c));
+        edit.remove("code");
+        edit.put("version", saved.path("version").asLong());
+        writeAdmin(put(rulePath), token, edit).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.details.roleCode").value("QA_S_D"));
+        String category = "USER_ROLE_MUTUAL_EXCLUSION";
+        String path = "/api/v1/systems/0/constraint-switches/" + category;
+        setConstraintSwitch(path, token, constraintSwitchVersion(0, category), false).andExpect(status().isOk());
+        addEdge(token, c, b).andExpect(status().isCreated());
+        long version = constraintSwitchVersion(0, category);
+        setConstraintSwitch(path, token, version, true).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.details.ruleCode").value("QA_SSD"));
+        assertThat(constraintSwitchVersion(0, category)).isEqualTo(version);
+        mockMvc.perform(delete("/api/v1/role-hierarchy/edges/" + c + "/" + b)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isNoContent());
+        setConstraintSwitch(path, token, version, true).andExpect(status().isOk());
+        long off = changeConstraintStatus(rulePath, token, saved.path("version").asLong(), "DISABLED", false);
+        addEdge(token, c, b).andExpect(status().isCreated());
+        writeAdmin(put(rulePath + "/status"), token, Map.of("version", off, "status", "ENABLED"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.details.ruleCode").value("QA_SSD"));
+        String rolePath = "/api/v1/roles/" + c + "/status";
+        long roleVersion = jdbcTemplate.queryForObject("SELECT version FROM sys_role WHERE id=?", Long.class, c);
+        writeAdmin(put(rolePath), token, Map.of("version", roleVersion, "status", "DISABLED"))
+                .andExpect(status().isOk());
+        changeConstraintStatus(rulePath, token, off, "ENABLED", true);
+        long disabled = jdbcTemplate.queryForObject("SELECT version FROM sys_role WHERE id=?", Long.class, c);
+        writeAdmin(put(rolePath), token, Map.of("version", disabled, "status", "ENABLED"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.details.roleCode").value("QA_S_D"));
+    }
+
+    @Test
+    @Order(22)
+    void dsdChecksOnlyActivatableRolesAndRejectsInheritedGrant() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long a = createTestRole(token, "QA_D_A");
+        long b = createTestRole(token, "QA_D_B");
+        long c = createTestRole(token, "QA_D_C");
+        addEdge(token, c, a).andExpect(status().isCreated());
+        addEdge(token, c, b).andExpect(status().isCreated());
+        writeAdmin(post("/api/v1/systems/rbac-center/constraints"), token, exclusion("DSD", a, b))
+                .andExpect(status().isCreated());
+        long login = jdbcTemplate.queryForObject("SELECT u.id FROM sys_ui_resource u JOIN sys_system s "
+                + "ON s.id=u.system_id WHERE s.code='rbac-center' AND u.code='LOGIN'", Long.class);
+        String grants = "/api/v1/roles/" + a + "/grants/rbac-center";
+        String tag = mockMvc.perform(get(grants).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        writeAdmin(put(grants).header(HttpHeaders.IF_MATCH, tag), token, Map.of("uiResourceIds", List.of(login)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.details.systemCode").value("rbac-center"))
+                .andExpect(jsonPath("$.error.details.roleCode").value("QA_D_C"))
+                .andExpect(jsonPath("$.error.details.ruleCode").value("QA_DSD"));
+        assertThat(mockMvc.perform(get(grants).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andReturn().getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(tag);
+        long auditor = jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE code='COURSE_AUDITOR'", Long.class);
+        long leader = jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE code='COURSE_LEADER'", Long.class);
+        writeAdmin(post("/api/v1/systems/course-project-management/constraints"), token, exclusion("DSD", auditor, leader))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.details.roleCode").value("COLLEGE_DEAN"));
+
+        String system = "course-project-management";
+        long systemId = jdbcTemplate.queryForObject("SELECT id FROM sys_system WHERE code=?", Long.class, system);
+        String statusPath = "/api/v1/systems/" + systemId + "/status";
+        long version = jdbcTemplate.queryForObject("SELECT version FROM sys_system WHERE id=?", Long.class, systemId);
+        writeAdmin(put(statusPath), token, Map.of("status", "DISABLED", "version", version)).andExpect(status().isOk());
+        JsonNode local = adminData(writeAdmin(post("/api/v1/systems/" + system + "/constraints"), token,
+                exclusion("DSD", auditor, leader)).andExpect(status().isCreated()));
+        version = jdbcTemplate.queryForObject("SELECT version FROM sys_system WHERE id=?", Long.class, systemId);
+        writeAdmin(put(statusPath), token, Map.of("status", "ENABLED", "version", version))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.details.systemCode").value(system));
+        changeConstraintStatus("/api/v1/constraints/" + local.path("id").asLong(), token,
+                local.path("version").asLong(), "DISABLED", false);
+        version = jdbcTemplate.queryForObject("SELECT version FROM sys_system WHERE id=?", Long.class, systemId);
+        writeAdmin(put(statusPath), token, Map.of("status", "ENABLED", "version", version)).andExpect(status().isOk());
+    }
+
+    @Test
+    @Order(23)
+    void dsdRechecksUiReactivationAndAtomicManifest() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String code = "qa-dsd-ui";
+        String path = "/api/v1/systems/" + code;
+        writeAdmin(post("/api/v1/systems"), token, Map.of("code", code, "name", code)).andExpect(status().isCreated());
+        long parent = createTestRole(token, "QA_UI_PARENT");
+        long child = createTestRole(token, "QA_UI_CHILD");
+        addEdge(token, parent, child).andExpect(status().isCreated());
+        JsonNode root = adminData(mockMvc.perform(get(path + "/resource-catalog")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))).path("uiNodes").get(0);
+        long login = root.path("id").asLong();
+        String grants = "/api/v1/roles/" + child + "/grants/" + code;
+        String tag = mockMvc.perform(get(grants).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        writeAdmin(put(grants).header(HttpHeaders.IF_MATCH, tag), token, Map.of("uiResourceIds", List.of(login)))
+                .andExpect(status().isOk());
+        String statusPath = "/api/v1/ui-resources/" + login + "/status";
+        JsonNode off = adminData(writeAdmin(put(statusPath), token,
+                Map.of("status", "DISABLED", "version", root.path("version").asLong())).andExpect(status().isOk()));
+        writeAdmin(post(path + "/constraints"), token, exclusion("DSD", parent, child)).andExpect(status().isCreated());
+        writeAdmin(put(statusPath), token, Map.of("status", "ENABLED", "version", off.path("version").asLong()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.details.roleCode").value("QA_UI_PARENT"));
+        var manifest = Map.of("uiResources", List.of(Map.of("code", "LOGIN", "labelZh", "新入口",
+                "type", "MENU", "status", "ENABLED")), "apiOperations", List.of());
+        writeAdmin(post(path + "/manifest/sync"), token, manifest).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.details.roleCode").value("QA_UI_PARENT"));
+        JsonNode unchanged = adminData(mockMvc.perform(get(path + "/resource-catalog")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))).path("uiNodes").get(0);
+        assertThat(unchanged.path("status").asText()).isEqualTo("DISABLED");
+        assertThat(unchanged.path("version")).isEqualTo(off.path("version"));
+        assertThat(unchanged.path("labelZh")).isEqualTo(root.path("labelZh"));
+    }
+
+    @Test
+    @Order(24)
+    void memberOnlyEditRejectsStaleVersionWithoutInvalidatingSystemSessions() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long a = createTestRole(token, "QA_EDIT_A");
+        long b = createTestRole(token, "QA_EDIT_B");
+        long c = createTestRole(token, "QA_EDIT_C");
+        String versions = "SELECT system_grant_version FROM sys_system ORDER BY id";
+        var before = jdbcTemplate.queryForList(versions, Long.class);
+        var body = new java.util.HashMap<>(exclusion("SSD", a, b));
+        body.put("code", "QA_MEMBER_VERSION");
+        JsonNode saved = adminData(writeAdmin(post("/api/v1/systems/_global/constraints"), token, body)
+                .andExpect(status().isCreated()));
+        String path = "/api/v1/constraints/" + saved.path("id").asLong();
+        body.remove("code");
+        long version = saved.path("version").asLong();
+        body.put("version", version);
+        body.put("memberRoleIds", List.of(a, c));
+        JsonNode updated = adminData(writeAdmin(put(path), token, body).andExpect(status().isOk()));
+        assertThat(updated.path("version").asLong()).isEqualTo(version + 1);
+        body.put("memberRoleIds", List.of(a, b));
+        writeAdmin(put(path), token, body).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+        assertThat(jdbcTemplate.queryForList(versions, Long.class)).isEqualTo(before);
+        addEdge(token, a, c).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.details.ruleCode").value("QA_MEMBER_VERSION"));
+    }
+
+    @Test
+    @Order(25)
+    void missingGlobalSwitchMustNotSilentlyDisableStaticRules() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String category = "USER_ROLE_MUTUAL_EXCLUSION";
+        String where = " WHERE system_id=0 AND category=?";
+        long version = constraintSwitchVersion(0, category);
+        boolean enabled = jdbcTemplate.queryForObject("SELECT enabled FROM sys_system_constraint_switch" + where,
+                Boolean.class, category);
+        long parent = createTestRole(token, "QA_MISSING_PARENT");
+        long child = createTestRole(token, "QA_MISSING_CHILD");
+        assertThat(jdbcTemplate.update("DELETE FROM sys_system_constraint_switch" + where, category)).isOne();
+        try {
+            addEdge(token, parent, child).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error.code").value("AUTHORIZATION_STATE_UNAVAILABLE"));
+        } finally {
+            jdbcTemplate.update("INSERT INTO sys_system_constraint_switch(system_id,category,enabled,version) "
+                    + "VALUES(0,?,?,?)", category, enabled, version);
+        }
+        addEdge(token, parent, child).andExpect(status().isCreated());
+    }
+
+    private Map<String, Object> exclusion(String scope, long a, long b) {
+        return Map.of("code", "QA_" + scope, "name", scope, "dimension", "USER_ROLE",
+                "kind", "MUTUAL_EXCLUSION", "scope", scope, "maxCount", 1, "memberRoleIds", List.of(a, b));
+    }
+
+    private ResultActions addEdge(String token, long senior, long junior) throws Exception {
+        return writeAdmin(post("/api/v1/role-hierarchy/edges"), token,
+                Map.of("seniorRoleId", senior, "juniorRoleId", junior));
+    }
+
     private ResultActions writeAdmin(MockHttpServletRequestBuilder request, String token, Map<String, ?> body)
             throws Exception {
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)

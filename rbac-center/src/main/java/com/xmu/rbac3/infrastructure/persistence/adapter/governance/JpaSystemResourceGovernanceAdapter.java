@@ -135,6 +135,7 @@ public class JpaSystemResourceGovernanceAdapter implements SystemResourcePersist
         sys.setSystemGrantVersion(1L);
         sys = systemRepo.saveAndFlush(sys);
 
+        switchRepo.insertOwner(sys.getId(), sys.getId());
         for (String cat : switchCategories) {
             SystemConstraintSwitchEntity sw = new SystemConstraintSwitchEntity();
             sw.setId(new SystemConstraintSwitchEntity.IdKey(sys.getId(), cat));
@@ -587,8 +588,10 @@ public class JpaSystemResourceGovernanceAdapter implements SystemResourcePersist
     /** 将系统实体及其资源/约束统计组装为摘要视图。 */
     private SystemSummaryItem toSystemSummary(SystemEntity sys) {
         Map<String, Boolean> switches = new LinkedHashMap<>();
+        Map<String, Long> versions = new LinkedHashMap<>();
         for (SystemConstraintSwitchEntity sw : switchRepo.findByIdSystemId(sys.getId())) {
             switches.put(sw.getId().getCategory(), sw.isEnabled());
+            versions.put(sw.getId().getCategory(), sw.getVersion());
         }
         return new SystemSummaryItem(
                 sys.getId(),
@@ -600,7 +603,7 @@ public class JpaSystemResourceGovernanceAdapter implements SystemResourcePersist
                 uiResourceRepo.findBySystemIdOrderByIdAsc(sys.getId()).size(),
                 apiOperationRepo.findBySystemIdOrderByIdAsc(sys.getId()).size(),
                 constraintRepo.findBySystemIdOrderByIdAsc(sys.getId()).size(),
-                Map.copyOf(switches));
+                Map.copyOf(switches), Map.copyOf(versions));
     }
 
     /** 判断 UI 节点祖先链是否存在停用节点。 */

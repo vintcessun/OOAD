@@ -113,7 +113,7 @@ public void updateUiMappings(Operator actor, long opId, Set<Long> uiIds) {
 
 === 正例
 
-定义三元键 `ConstraintKey(dimension, kind, scope)` 与策略接口 `ConstraintEvaluator`，由纯 JDK `ConstraintEvaluatorRegistry` 在构造期自动聚合全部 11 种内置评估器并校验键唯一性，数据库 `sys_constraint_rule.scope` 采用开放 `VARCHAR(40)`。如 `OcpExtensibilityAndFullPowerReattachTest` 所示，新增第 12 种约束评估器仅需注册一个新实现类，既有业务代码与表结构**零修改**。
+定义三元键 `ConstraintKey(dimension, kind, scope)` 与策略接口 `ConstraintEvaluator`，由纯 JDK `ConstraintEvaluatorRegistry` 在构造期自动聚合全部 11 种内置评估器并校验键唯一性，数据库 `sys_constraint_rule.scope` 采用开放 `VARCHAR(40)`。如 `OcpExtensibilityAndFullPowerReattachTest` 所示，新增系统级评估器可注册新的策略实现，保留既有调用方。新增全局类型还需同步更新归属校验及数据库约束。
 
 == 正反例四：消除公开契约、内部端口与切面注解的控制耦合
 

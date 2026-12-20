@@ -20,7 +20,7 @@
 | [领域模型设计说明 (`docs/rbac3/domain-model.adoc`)](docs/rbac3/domain-model.adoc) | RBAC0/1/2 概念领域模型、DDD 与 FullPower 聚合边界、六类约束矩阵与生命周期状态机 |
 | [概要设计说明书 (`docs/rbac3/overview-design.adoc`)](docs/rbac3/overview-design.adoc) | 六边形总体架构、四维范式对比、`com.xmu.rbac3` 包结构、课程中心集成边界与多存储概览 |
 | [详细设计说明书 (`docs/rbac3/detailed-design.adoc`)](docs/rbac3/detailed-design.adoc) | 锚定真实 Java 源码的类图/顺序图、粗细两级鉴权分层、OCP 约束引擎与 WebFlux+R2DBC 详细设计 |
-| [数据库与多存储设计 (`docs/rbac3/database-rbac3-final.adoc`)](docs/rbac3/database-rbac3-final.adoc) | 20 张权威关系表（26 条外键）+ 3 个 MongoDB 集合 + Redis 键空间与多存储 ER 图 |
+| [数据库与多存储设计 (`docs/rbac3/database-rbac3-final.adoc`)](docs/rbac3/database-rbac3-final.adoc) | 21 张权威关系表（28 条外键）+ 3 个 MongoDB 集合 + Redis 键空间与多存储 ER 图 |
 | [核心设计正反例精要 (`docs/rbac3/design-examples.adoc`)](docs/rbac3/design-examples.adoc) | 8 组高价值设计正反例（含 `Spring Security` 粗权限守门 vs `Service/Domain` 细权限边界） |
 | [需求-测试追踪与等价类说明 (`docs/rbac3/test-cases.adoc`)](docs/rbac3/test-cases.adoc) | 36 项需求全量有效/无效等价类、边界值分析与前后端自动化测试双向追踪 |
 | [OpenAPI 3.1 接口契约 (`docs/rbac3/openapi-rbac3.yaml`)](docs/rbac3/openapi-rbac3.yaml) | `/auth/*` 外部接入契约与 `/api/v1/*` 管理后台契约 |

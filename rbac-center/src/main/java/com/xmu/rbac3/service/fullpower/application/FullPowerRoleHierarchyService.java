@@ -12,6 +12,7 @@ import com.xmu.rbac3.service.port.role.RoleHierarchyGrantUseCase;
 import com.xmu.rbac3.service.port.security.OperatorContext;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -132,7 +133,7 @@ public class FullPowerRoleHierarchyService implements RoleHierarchyGrantUseCase 
      * @return 更新后的最新赋权视图与新 {@code ETag}
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "ROLE_UI_GRANTS_REPLACED", objectType = "ROLE_UI_GRANT")
     public RoleSystemGrantViewResult replaceRoleSystemGrants(ReplaceRoleUiGrantsCommand command) {

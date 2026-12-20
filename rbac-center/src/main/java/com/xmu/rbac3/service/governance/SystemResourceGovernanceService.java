@@ -1,5 +1,6 @@
 package com.xmu.rbac3.service.governance;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
 import com.xmu.rbac3.service.governance.port.SystemResourcePersistencePort;
 import com.xmu.rbac3.service.governance.port.SystemResourcePersistencePort.ApiOperationRecord;
 import com.xmu.rbac3.service.governance.port.SystemResourcePersistencePort.NewApiOperationSpec;
@@ -105,6 +106,9 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
         String code = requireNonBlank(command.code(), "系统编码不能为空");
         String name = requireNonBlank(command.name(), "系统中文名称不能为空");
+        if (ConstraintOwnership.GLOBAL.equalsIgnoreCase(code)) {
+            throw new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "系统编码 _global 保留给全局约束");
+        }
         if (persistencePort.findSystemByCode(code).isPresent()) {
             throw new BusinessException(BusinessErrorCode.CONFLICT, "业务系统编码已存在: " + code);
         }
@@ -257,6 +261,7 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
     @GrantMutation(eventType = "UI_RESOURCE_UPDATED", objectType = "UI_RESOURCE")
     public UiResourceCatalogItem updateUiResource(UpdateUiResourceCommand command) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        persistencePort.acquireGlobalCoordinationLock();
         UiResourceRecord entity = persistencePort.findUiResourceById(command.resourceId())
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.NOT_FOUND, "目标 UI 权限节点不存在"));
         assertExpectedVersion(entity.version(), command.expectedVersion(), "UI 权限节点已被并发修改，请刷新重试");
@@ -294,6 +299,9 @@ public class SystemResourceGovernanceService implements SystemResourceGovernance
                 labelZh,
                 trimToNull(command.frontendPath()),
                 blankToDefault(command.descriptionZh(), labelZh)));
+        compliancePolicy.assertAllEnabledSystemsCompliant(
+                persistencePort.loadGlobalStaticComplianceSnapshot(), persistencePort.loadGlobalAdjacency(),
+                null, null, null, BusinessErrorCode.ROLE_PERMISSION_EXISTING_VIOLATION);
         auditRecorder.recordMutation(
                 String.valueOf(entity.id()),
                 "更新 UI 权限节点 " + sys.code() + ":" + entity.code(),

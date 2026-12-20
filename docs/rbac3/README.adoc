@@ -32,7 +32,7 @@
 
 |link:database-rbac3-final.adoc[database-rbac3-final.adoc]
 |v2.2（2026-12-17）
-|**数据库与多存储物理设计说明**：权威关系数据库 **20 张表（26 条外键）** + **MongoDB 3 个日志集合** + **Redis 双层缓存键空间**，含 `sys_audit_log` 课程上下文列、三表 `HMAC-SHA256` 规范、死锁免疫三级锁顺序与多存储 ER 图（配 `diagrams/database-er-rbac3.*`）。
+|**数据库与多存储物理设计说明**：权威关系数据库 **21 张表（28 条外键）** + **MongoDB 3 个日志集合** + **Redis 双层缓存键空间**，含 `sys_audit_log` 课程上下文列、三表 `HMAC-SHA256` 规范、死锁免疫三级锁顺序与多存储 ER 图（配 `diagrams/database-er-rbac3.*`）。
 
 |link:design-examples.adoc[design-examples.adoc]
 |v3.0（2026-12-15）

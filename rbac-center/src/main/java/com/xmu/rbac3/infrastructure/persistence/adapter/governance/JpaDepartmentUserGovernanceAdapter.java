@@ -1,5 +1,6 @@
 package com.xmu.rbac3.infrastructure.persistence.adapter.governance;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.AfterCommitCacheEvictionSupport;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader;
@@ -120,7 +121,12 @@ public class JpaDepartmentUserGovernanceAdapter implements DepartmentUserPersist
     /** 获取 L3 全局协调悲观锁并推进协调序号。 */
     @Override
     public long acquireGlobalCoordinationLock() {
-        return snapshotLoader.lockAndBumpGlobalGrantVersion();
+        return snapshotLoader.lockExclusivelyAfterReadOnlyPrecheck();
+    }
+
+    @Override
+    public void shareGlobalCoordinationLock() {
+        snapshotLoader.shareAfterReadOnlyPrecheck();
     }
 
     /** 无锁预判指定用户当前有效角色闭包是否包含内置 {@code SUPER_ADMIN}（不提前装载 {@link UserEntity} 进一级缓存，确保后续 {@code findByIdForUpdate} 读取锁后最新实体状态）。 */
@@ -164,22 +170,16 @@ public class JpaDepartmentUserGovernanceAdapter implements DepartmentUserPersist
         }
     }
 
-    /** 查询全部启用业务系统中当前处于生效态的 {@code ROLE_HOLDER_COUNT} 规则目标角色 ID 升序集合。 */
+    /** 全局人数约束独立于各系统的会话基数开关和启停状态。 */
     @Override
     public Set<Long> loadActiveRoleHolderCountTargetRoleIds() {
+        if (!snapshotLoader.loadEnabledSwitchCategories(ConstraintOwnership.GLOBAL_ID).contains("USER_ROLE_CARDINALITY")) {
+            return Set.of();
+        }
         Set<Long> targets = new TreeSet<>();
-        for (SystemEntity sys : systemRepo.findAll()) {
-            if (!"ENABLED".equals(sys.getStatus())) {
-                continue;
-            }
-            Set<String> switches = snapshotLoader.loadEnabledSwitchCategories(sys.getId());
-            if (!switches.contains("USER_ROLE_CARDINALITY")) {
-                continue;
-            }
-            for (ConstraintRuleSpec spec : snapshotLoader.loadSystemConstraintSpecs(sys)) {
-                if (spec.enabled() && "ROLE_HOLDER_COUNT".equals(spec.scope()) && spec.targetRoleId() != null) {
-                    targets.add(spec.targetRoleId());
-                }
+        for (ConstraintRuleSpec spec : snapshotLoader.loadConstraintSpecs(snapshotLoader.constraintOwner(ConstraintOwnership.GLOBAL_ID))) {
+            if (spec.enabled() && "ROLE_HOLDER_COUNT".equals(spec.scope()) && spec.targetRoleId() != null) {
+                targets.add(spec.targetRoleId());
             }
         }
         return Set.copyOf(targets);
@@ -235,10 +235,10 @@ public class JpaDepartmentUserGovernanceAdapter implements DepartmentUserPersist
         return snapshotLoader.loadEnabledSystemUiGrantSnapshots();
     }
 
-    /** 加载全局静态合规评估快照。 */
+    /** 加载用户角色与全局规则快照。 */
     @Override
-    public GlobalStaticComplianceSnapshot loadGlobalStaticComplianceSnapshot() {
-        return snapshotLoader.loadGlobalStaticComplianceSnapshot();
+    public GlobalStaticComplianceSnapshot loadUserAssignmentSnapshot() {
+        return snapshotLoader.loadUserAssignmentSnapshot();
     }
 
     /** 使用数据库聚合分组计数组装单根组织部门树（消除 {@code userRepo.findAll()} 全表加载）。 */

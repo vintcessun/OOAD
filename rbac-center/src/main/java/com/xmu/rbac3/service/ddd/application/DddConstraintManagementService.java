@@ -8,7 +8,6 @@ import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintDimension;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintKind;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
-import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.log.GrantMutation;
 import com.xmu.rbac3.service.port.log.MutationAuditRecorder;
@@ -70,7 +69,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     public SystemConstraintsViewResult listSystemConstraints(String systemCode, String dimensionFilter) {
         DomainSystemConstraintsSnapshot snap = repository.loadSystemConstraintsSnapshot(systemCode, dimensionFilter);
         return new SystemConstraintsViewResult(
-                snap.systemId(), snap.systemCode(), snap.systemName(), snap.switches(), snap.rules());
+                snap.systemId(), snap.systemCode(), snap.systemName(), snap.switches(), snap.switchVersions(), snap.rules());
     }
 
     /**
@@ -101,7 +100,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
         ruleEngine.validateRuleDefinition(draft);
         repository.acquireGlobalGraphLock();
         ConstraintRuleSpec saved = repository.persistNewConstraint(draft);
-        if (ruleEngine.getRequired(saved.key()).phase() == EnforcementPhase.STATIC_MUTATION) {
+        if (ruleEngine.getRequired(saved.key()).requiresComplianceCheck()) {
             BusinessErrorCode err = dim == ConstraintDimension.ROLE_PERMISSION
                     ? BusinessErrorCode.ROLE_PERMISSION_EXISTING_VIOLATION
                     : BusinessErrorCode.CONSTRAINT_EXISTING_VIOLATION;
@@ -137,7 +136,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
         ConstraintRuleAggregate agg = repository.loadConstraintAggregate(command.constraintId());
         agg.assertVersionMatches(command.expectedVersion());
         ConstraintRuleSpec updated = repository.enableConstraintRule(command.constraintId());
-        if (ruleEngine.getRequired(updated.key()).phase() == EnforcementPhase.STATIC_MUTATION) {
+        if (ruleEngine.getRequired(updated.key()).requiresComplianceCheck()) {
             BusinessErrorCode err = updated.dimension() == ConstraintDimension.ROLE_PERMISSION
                     ? BusinessErrorCode.ROLE_PERMISSION_EXISTING_VIOLATION
                     : BusinessErrorCode.CONSTRAINT_EXISTING_VIOLATION;
@@ -168,6 +167,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     @GrantMutation(eventType = "CONSTRAINT_RULE_DISABLED", objectType = "CONSTRAINT_RULE")
     public ConstraintRuleSpec disableConstraint(ChangeConstraintStatusCommand command) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        repository.acquireGlobalGraphLock();
         ConstraintRuleAggregate agg = repository.loadConstraintAggregate(command.constraintId());
         agg.assertVersionMatches(command.expectedVersion());
         ConstraintRuleSpec updated = repository.disableConstraintRule(command.constraintId());
@@ -189,6 +189,7 @@ public class DddConstraintManagementService implements ConstraintManagementUseCa
     @GrantMutation(eventType = "CONSTRAINT_RULE_DELETED", objectType = "CONSTRAINT_RULE")
     public void deleteDisabledConstraint(long constraintId) {
         ceilingPolicy.assertRootOperatorAndSuperAdminProtection(operatorProvider.requireCurrentOperator(), false);
+        repository.acquireGlobalGraphLock();
         ConstraintRuleAggregate agg = repository.loadConstraintAggregate(constraintId);
         agg.assertDeletable();
         repository.removeDisabledConstraint(constraintId);

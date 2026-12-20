@@ -93,7 +93,7 @@
 <text x="920.0" y="725.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">Order(1-&gt;10-&gt;20-&gt;25) | AuditPersistence</text>
 <text x="1260.0" y="705.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#92400E" text-anchor="middle">R2DBC + Reactive Redis/Mongo 适配</text>
 <text x="1260.0" y="725.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">R2dbcFullPowerAdapter | ReactivePageAcc</text>
-<text x="260.0" y="813.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#1E3A8A" text-anchor="middle">权威关系数据库 (MySQL 8 / H2, 20 张表)</text>
+<text x="260.0" y="813.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#1E3A8A" text-anchor="middle">权威关系数据库 (MySQL 8 / H2, 21 张表)</text>
 <text x="260.0" y="838.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="normal" fill="#1E293B" text-anchor="middle">JPA (读写事务) 与 R2DBC (高频非阻塞只读) 共库</text>
 <text x="260.0" y="859.2" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="11" font-weight="normal" fill="#0F172A" text-anchor="middle">sys_user / sys_user_role / sys_role_ui_resource 逐行 HMAC</text>
 <text x="740.0" y="813.8" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="14" font-weight="bold" fill="#991B1B" text-anchor="middle">Redis 7 双层读缓存</text>

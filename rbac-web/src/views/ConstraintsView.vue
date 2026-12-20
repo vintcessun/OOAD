@@ -24,7 +24,7 @@ interface ScopeMeta {
   dimension: 'USER_ROLE' | 'ROLE_PERMISSION'
   kind: 'CARDINALITY' | 'MUTUAL_EXCLUSION' | 'CO_OCCURRENCE'
   label: string
-  phaseLabel: '静态变更拦截' | '会话激活拦截'
+  phaseLabel: '静态变更拦截' | '会话激活拦截' | '单角色预检与会话激活拦截'
   helpZh: string
 }
 
@@ -51,7 +51,7 @@ const SCOPE_METAS: ScopeMeta[] = [
     kind: 'CARDINALITY',
     label: '单会话激活角色数限额',
     phaseLabel: '会话激活拦截',
-    helpZh: '限制单次登录会话同时激活的有效角色数量。',
+    helpZh: '限制单次登录会话直接激活的角色数量，不计继承角色。',
   },
   {
     scope: 'SSD',
@@ -59,15 +59,15 @@ const SCOPE_METAS: ScopeMeta[] = [
     kind: 'MUTUAL_EXCLUSION',
     label: '静态职责分离互斥（SSD）',
     phaseLabel: '静态变更拦截',
-    helpZh: '禁止同一用户静态兼任超过上限数量的互斥角色（如不超过 1 个）。',
+    helpZh: '按全局有效角色计数。即使无人持有，单个角色通过继承超过上限也会被拒绝。',
   },
   {
     scope: 'DSD',
     dimension: 'USER_ROLE',
     kind: 'MUTUAL_EXCLUSION',
     label: '动态会话职责分离（DSD）',
-    phaseLabel: '会话激活拦截',
-    helpZh: '允许同一用户静态兼任多岗，但同一登录会话最多同时激活其中指定数量（如 1 个）。',
+    phaseLabel: '单角色预检与会话激活拦截',
+    helpZh: '按本系统会话的有效角色计数。若单独激活一个有权限的角色就会因继承超限，配置将被拒绝。',
   },
   {
     scope: 'STATIC_CO',
@@ -120,9 +120,9 @@ const SCOPE_METAS: ScopeMeta[] = [
 ]
 
 const SWITCH_LABELS: Record<string, { label: string; dimension: 'USER_ROLE' | 'ROLE_PERMISSION' }> = {
-  USER_ROLE_CARDINALITY: { label: '用户-角色基数约束开关', dimension: 'USER_ROLE' },
-  USER_ROLE_MUTUAL_EXCLUSION: { label: '用户-角色互斥（SSD/DSD）开关', dimension: 'USER_ROLE' },
-  USER_ROLE_CO_OCCURRENCE: { label: '用户-角色共现约束开关', dimension: 'USER_ROLE' },
+  USER_ROLE_CARDINALITY: { label: '会话激活角色数开关', dimension: 'USER_ROLE' },
+  USER_ROLE_MUTUAL_EXCLUSION: { label: '动态互斥（DSD）开关', dimension: 'USER_ROLE' },
+  USER_ROLE_CO_OCCURRENCE: { label: '动态角色共现开关', dimension: 'USER_ROLE' },
   ROLE_PERMISSION_CARDINALITY: { label: '角色-权限基数约束开关', dimension: 'ROLE_PERMISSION' },
   ROLE_PERMISSION_MUTUAL_EXCLUSION: { label: '角色-权限互斥约束开关', dimension: 'ROLE_PERMISSION' },
   ROLE_PERMISSION_CO_OCCURRENCE: { label: '角色-权限共现约束开关', dimension: 'ROLE_PERMISSION' },
@@ -135,7 +135,15 @@ const error = ref('')
 const feedback = ref('')
 
 const systems = ref<SystemSummaryVO[]>([])
+const GLOBAL = '_global'
+const GLOBAL_SCOPES = new Set(['ROLE_HOLDER_COUNT', 'USER_ROLE_COUNT', 'SSD', 'STATIC_CO'])
+const GLOBAL_LABELS: Record<string, string> = {
+  USER_ROLE_CARDINALITY: '角色持有人数和用户角色数',
+  USER_ROLE_MUTUAL_EXCLUSION: '静态互斥（SSD）',
+  USER_ROLE_CO_OCCURRENCE: '静态角色共现',
+}
 const selectedSystemCode = ref('course-project-management')
+const isGlobal = computed(() => selectedSystemCode.value === GLOBAL)
 const activeDimension = ref<'USER_ROLE' | 'ROLE_PERMISSION'>('USER_ROLE')
 const keyword = ref('')
 
@@ -190,7 +198,7 @@ const grantableUiOptions = computed(() =>
 )
 
 const dimensionScopes = computed(() =>
-  SCOPE_METAS.filter(s => s.dimension === activeDimension.value),
+  SCOPE_METAS.filter(s => s.dimension === activeDimension.value && GLOBAL_SCOPES.has(s.scope) === isGlobal.value),
 )
 
 const activeScopeMeta = computed(
@@ -203,7 +211,7 @@ const currentDimensionSwitches = computed(() => {
     .filter(([, meta]) => meta.dimension === activeDimension.value)
     .map(([category, meta]) => ({
       category,
-      label: meta.label,
+      label: isGlobal.value ? GLOBAL_LABELS[category] : meta.label,
       enabled: Boolean(switches[category]),
     }))
 })
@@ -294,7 +302,7 @@ async function loadAll() {
     ])
     systems.value = sysResp.data
     roles.value = hierResp.data.roles
-    if (!systems.value.some(s => s.code === selectedSystemCode.value) && systems.value[0]) {
+    if (!isGlobal.value && !systems.value.some(s => s.code === selectedSystemCode.value) && systems.value[0]) {
       selectedSystemCode.value = systems.value[0].code
     }
     await loadSystemConstraints()
@@ -305,26 +313,33 @@ async function loadAll() {
   }
 }
 
+let requestId = 0
 async function loadSystemConstraints() {
-  if (!selectedSystemCode.value) return
+  const current = ++requestId
+  const owner = selectedSystemCode.value
+  constraintView.value = null
+  uiNodes.value = []
   loading.value = true
   error.value = ''
   try {
     const [conResp, catResp] = await Promise.all([
-      rbac3Chain1Api.listSystemConstraints(selectedSystemCode.value),
-      rbac3AdminApi.getSystemResourceCatalog(selectedSystemCode.value),
+      rbac3Chain1Api.listSystemConstraints(owner),
+      owner === GLOBAL ? null : rbac3AdminApi.getSystemResourceCatalog(owner),
     ])
+    if (current !== requestId) return
     constraintView.value = conResp.data
-    uiNodes.value = catResp.data.uiNodes
+    uiNodes.value = catResp?.data.uiNodes ?? []
   } catch (cause) {
-    error.value = formatApiError(cause, '读取系统约束规则失败')
+    if (current === requestId) error.value = formatApiError(cause, '读取约束规则失败')
   } finally {
-    loading.value = false
+    if (current === requestId) loading.value = false
   }
 }
 
 function handleSystemChange(event: Event) {
   selectedSystemCode.value = (event.target as HTMLSelectElement).value
+  if (isGlobal.value) activeDimension.value = 'USER_ROLE'
+  keyword.value = ''
   feedback.value = ''
   void loadSystemConstraints()
 }
@@ -335,7 +350,7 @@ function switchDimension(dim: 'USER_ROLE' | 'ROLE_PERMISSION') {
 
 function openCreateModal() {
   editingRule.value = null
-  const defaultScope = activeDimension.value === 'USER_ROLE' ? 'DSD' : 'UI_MUTUAL_EXCLUSION'
+  const defaultScope = isGlobal.value ? 'SSD' : activeDimension.value === 'USER_ROLE' ? 'DSD' : 'UI_MUTUAL_EXCLUSION'
   form.code = ''
   form.name = ''
   form.description = ''
@@ -435,16 +450,17 @@ async function submitRuleForm() {
 function promptToggleSwitch(category: string, label: string, currentEnabled: boolean) {
   if (!constraintView.value) return
   const systemId = constraintView.value.systemId
+  const version = constraintView.value.switchVersions?.[category] ?? 0
   const next = !currentEnabled
   confirmDialog.value = {
     title: `${next ? '开启' : '关闭'}${label}`,
     description: next
       ? `重新开启「${label}」前，系统将自动复核当前存量授权数据是否满足该类别下全部已启用规则；若存在冲突将安全阻断。确认开启吗？`
-      : `关闭「${label}」后，本系统该类别的约束规则将暂时停止拦截，但规则定义会完整保留。确认关闭吗？`,
+      : `关闭「${label}」后，${isGlobal.value ? '全局' : '本系统'}该类别的约束规则将暂时停止拦截，但规则定义会完整保留。确认关闭吗？`,
     confirmText: next ? '确认开启' : '确认关闭',
     danger: !next,
     submit: async () => {
-      await rbac3Chain1Api.toggleSystemConstraintSwitch(systemId, category, next, 0)
+      await rbac3Chain1Api.toggleSystemConstraintSwitch(systemId, category, next, version)
       feedback.value = `已${next ? '开启' : '关闭'}「${label}」`
       await loadSystemConstraints()
     },
@@ -490,11 +506,11 @@ onMounted(() => {
   <div>
     <PageHeader
       title="访问约束"
-      description="按业务系统管理「用户与角色」及「角色与权限」两大维度共十一类职责分离、共现与基数约束规则。"
+      description="全局管理 4 种静态角色规则。选择业务系统可管理 3 种会话规则和 4 种角色权限规则。"
     >
       <template #actions>
         <span v-perm="'CONSTRAINT_EDIT'">
-          <NButton type="primary" data-testid="btn-create-constraint" @click="openCreateModal">
+          <NButton type="primary" :disabled="loading || !constraintView" data-testid="btn-create-constraint" @click="openCreateModal">
             新建访问约束
           </NButton>
         </span>
@@ -508,20 +524,21 @@ onMounted(() => {
     <section class="surface toolbar" style="justify-content: space-between; margin-bottom: 16px">
       <div class="row-actions" style="flex-wrap: wrap; gap: 12px">
         <label class="inline-picker">
-          <span>业务系统</span>
+          <span>配置范围</span>
           <select
-            aria-label="选择业务系统"
+            aria-label="选择约束配置范围"
             data-testid="constraint-system-select"
             :value="selectedSystemCode"
             @change="handleSystemChange"
           >
+            <option value="_global">全局角色约束（4 种）</option>
             <option v-for="sys in systems" :key="sys.id" :value="sys.code">
               {{ sys.name }} ({{ sys.code }})
             </option>
           </select>
         </label>
 
-        <div class="segmented-tabs" role="tablist" aria-label="约束维度切换">
+        <div v-if="!isGlobal" class="segmented-tabs" role="tablist" aria-label="约束维度切换">
           <button
             type="button"
             role="tab"
@@ -529,7 +546,7 @@ onMounted(() => {
             :class="{ 'is-active': activeDimension === 'USER_ROLE' }"
             @click="switchDimension('USER_ROLE')"
           >
-            用户与角色约束（7 种）
+            会话约束（3 种）
           </button>
           <button
             type="button"
@@ -572,7 +589,7 @@ onMounted(() => {
       v-if="loading || filteredRules.length === 0"
       :loading="loading"
       :empty="!loading && filteredRules.length === 0"
-      description="当前系统在此维度下暂无约束规则"
+      description="当前范围暂无约束规则"
     />
 
     <section v-else class="surface table-scroll">
@@ -600,7 +617,7 @@ onMounted(() => {
                 :bordered="false"
                 style="margin-top: 4px"
               >
-                {{ ['DSD', 'DYNAMIC_CO', 'SESSION_ROLE_COUNT'].includes(rule.scope) ? '会话激活时拦截' : '静态授权变更时拦截' }}
+                {{ rule.scope === 'DSD' ? '单角色预检与会话激活时拦截' : ['DYNAMIC_CO', 'SESSION_ROLE_COUNT'].includes(rule.scope) ? '会话激活时拦截' : '静态授权变更时拦截' }}
               </NTag>
             </td>
             <td>
@@ -650,7 +667,7 @@ onMounted(() => {
               id="con-code"
               v-model="form.code"
               :disabled="Boolean(editingRule)"
-              placeholder="例如：CPM_SSD_APPROVE"
+              placeholder="例如：APPROVAL_LIMIT"
               required
             />
           </div>

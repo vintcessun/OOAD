@@ -107,6 +107,11 @@ public final class RoleConstraintSessionJpaRepositories {
         /** 按主键升序查询指定业务系统的全部约束规则。 */
         List<ConstraintRuleEntity> findBySystemIdOrderByIdAsc(long systemId);
 
+        /** 只替换成员时 JPA 不会自动更新规则头，仍须按原版本做一次乐观锁更新。 */
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("update ConstraintRuleEntity c set c.version = c.version + 1 where c.id = :id and c.version = :version")
+        int bumpMemberVersion(@Param("id") long id, @Param("version") long version);
+
         /** 查询指定业务系统下特定状态的约束规则列表。 */
         List<ConstraintRuleEntity> findBySystemIdAndStatusOrderByIdAsc(long systemId, String status);
 

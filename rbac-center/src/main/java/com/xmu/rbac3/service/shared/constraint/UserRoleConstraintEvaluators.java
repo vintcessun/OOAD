@@ -220,6 +220,11 @@ public final class UserRoleConstraintEvaluators {
         }
     }
 
+    /** 多重继承按角色 ID 去重，供会话、用户指派和角色图预检共用。 */
+    public static long mutualExclusionHits(ConstraintRuleSpec rule, Set<Long> effectiveRoles) {
+        return rule.memberRoleIds().stream().filter(effectiveRoles::contains).count();
+    }
+
     /** 4/11: 静态职责分离 {@code SSD}（用户静态有效角色闭包互斥）。 */
     public static final class SsdMutualExclusionEvaluator implements ConstraintEvaluator {
         private static final ConstraintKey KEY = new ConstraintKey(
@@ -270,7 +275,7 @@ public final class UserRoleConstraintEvaluators {
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             List<ConstraintViolationDetail> out = new ArrayList<>();
             for (Map.Entry<Long, Set<Long>> e : ctx.staticUserClosures().entrySet()) {
-                long hit = e.getValue().stream().filter(rule.memberRoleIds()::contains).count();
+                long hit = mutualExclusionHits(rule, e.getValue());
                 if (hit > rule.maxCount()) {
                     out.add(new ConstraintViolationDetail(rule.code(), rule.name(), KEY, "user:" + e.getKey(),
                             "违反静态职责分离约束「" + rule.name() + "」：用户 #" + e.getKey() + " 同时有效拥有 " + hit + " 个互斥角色（上限 " + rule.maxCount() + "）"));
@@ -301,6 +306,12 @@ public final class UserRoleConstraintEvaluators {
             return EnforcementPhase.DYNAMIC_SESSION;
         }
 
+        /** 即使还没有会话，也不能让单个可激活角色因继承而必然冲突。 */
+        @Override
+        public boolean requiresComplianceCheck() {
+            return true;
+        }
+
         /**
          * 校验 DSD 互斥角色集合至少包含 2 个角色且 {@code 1 <= maxCount < 成员总数}。
          *
@@ -329,7 +340,7 @@ public final class UserRoleConstraintEvaluators {
         @Override
         public List<ConstraintViolationDetail> evaluate(ConstraintRuleSpec rule, ConstraintEvaluationContext ctx) {
             Set<Long> sessionEffective = ctx.sessionEffectiveRoleIds() == null ? Set.of() : ctx.sessionEffectiveRoleIds();
-            long hit = sessionEffective.stream().filter(rule.memberRoleIds()::contains).count();
+            long hit = mutualExclusionHits(rule, sessionEffective);
             if (hit > rule.maxCount()) {
                 return List.of(new ConstraintViolationDetail(rule.code(), rule.name(), KEY, "session",
                         "违反动态职责分离约束「" + rule.name() + "」：当前会话同时激活生效了 " + hit + " 个互斥角色（上限 " + rule.maxCount() + "）"));

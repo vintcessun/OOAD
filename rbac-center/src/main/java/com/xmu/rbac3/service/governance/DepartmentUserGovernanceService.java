@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -298,12 +299,9 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
         int affectedUsers = persistencePort.replaceAllowedRolesAndRevokeRemovedFromMembers(
                 departmentId, requested, removedRoles);
 
-        compliancePolicy.assertAllEnabledSystemsCompliant(
-                persistencePort.loadGlobalStaticComplianceSnapshot(),
+        compliancePolicy.assertUserAssignmentsCompliant(
+                persistencePort.loadUserAssignmentSnapshot(),
                 persistencePort.loadGlobalAdjacency(),
-                null,
-                null,
-                null,
                 BusinessErrorCode.CONSTRAINT_VIOLATION);
 
         auditRecorder.recordMutation(
@@ -496,7 +494,7 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
      * <p>GRASP：信息专家（Information Expert）。
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "USER_DISABLED", objectType = "USER")
     public UserAdminItem disableUser(long userId, long expectedVersion) {
@@ -519,12 +517,12 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
     }
 
     /**
-     * 逻辑删除用户账号：仅在持有 {@code SUPER_ADMIN} 时申请 L3 锁，否则申请 L2 用户锁 + 命中的 {@code ROLE_HOLDER_COUNT} 角色升序行锁。
+     * 逻辑删除用户账号：持有 {@code SUPER_ADMIN} 时使用独占协调锁，否则使用共享协调锁，再申请 L2 用户锁 + 命中的 {@code ROLE_HOLDER_COUNT} 角色升序行锁。
      *
      * <p>GRASP：信息专家（Information Expert）。
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "USER_DELETED", objectType = "USER")
     public void deleteUser(long userId) {
@@ -539,12 +537,9 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
         lockAffectedRoleHolderCountTargets(user.id(), Set.of());
         persistencePort.markUserDeletedAndClearRoles(user.id());
 
-        compliancePolicy.assertAllEnabledSystemsCompliant(
-                persistencePort.loadGlobalStaticComplianceSnapshot(),
+        compliancePolicy.assertUserAssignmentsCompliant(
+                persistencePort.loadUserAssignmentSnapshot(),
                 persistencePort.loadGlobalAdjacency(),
-                null,
-                null,
-                null,
                 BusinessErrorCode.CONSTRAINT_VIOLATION);
 
         auditRecorder.recordMutation(
@@ -555,12 +550,12 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
     }
 
     /**
-     * 跨部门调动用户至另一启用部门，清空原部门直接角色并作废旧会话（按细粒度 {@code L3(仅超管) -> L2(user) -> L2(role 升序)} 加锁）。
+     * 跨部门调动用户至另一启用部门，清空原部门直接角色并作废旧会话（按细粒度 {@code L3(普通共享，超管独占) -> L2(user) -> L2(role 升序)} 加锁）。
      *
      * <p>GRASP：控制器/用例协调者（Controller）与信息专家（Information Expert）。
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "USER_DEPARTMENT_MOVED", objectType = "USER")
     public UserAdminItem moveUserDepartment(long userId, long targetDepartmentId, long expectedVersion) {
@@ -591,12 +586,9 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
         lockAffectedRoleHolderCountTargets(user.id(), Set.of());
         persistencePort.moveUserToDepartmentAndClearRoles(user.id(), targetDept.id());
 
-        compliancePolicy.assertAllEnabledSystemsCompliant(
-                persistencePort.loadGlobalStaticComplianceSnapshot(),
+        compliancePolicy.assertUserAssignmentsCompliant(
+                persistencePort.loadUserAssignmentSnapshot(),
                 persistencePort.loadGlobalAdjacency(),
-                null,
-                null,
-                null,
                 BusinessErrorCode.CONSTRAINT_VIOLATION);
 
         auditRecorder.recordMutation(
@@ -609,12 +601,12 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
 
     /**
      * 为管辖范围内的活跃用户单条新增一个直接角色指派（{@code ID-06}）：
-     * 对普通用户**绝不申请 L3 全局锁**，仅锁定目标用户行（L2）并在命中 {@code ROLE_HOLDER_COUNT} 时按角色 ID 升序锁定受影响角色行（L2）。
+     * 对普通用户先共享锁定协调行，再锁定目标用户行（L2）并在命中 {@code ROLE_HOLDER_COUNT} 时按角色 ID 升序锁定受影响角色行（L2）。
      *
      * <p>GRASP：信息专家（Information Expert）。
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @GrantMutation(eventType = "USER_ROLE_ASSIGNED", objectType = "USER_ROLE")
     public UserAdminItem assignUserDirectRole(long userId, long roleId) {
         OperatorContext actor = operatorProvider.requireCurrentOperator();
@@ -631,12 +623,12 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
 
     /**
      * 单条撤销管辖范围内用户的指定直接角色指派（{@code ID-06}）：
-     * 仅当目标用户当前持有 {@code SUPER_ADMIN} 时前置申请 L3 全局锁，否则仅使用 L2 用户行锁 + 按需 L2 角色升序行锁。
+     * 仅当目标用户当前持有 {@code SUPER_ADMIN} 时前置申请 L3 全局锁，否则使用共享协调锁 + L2 用户行锁 + 按需 L2 角色升序行锁。
      *
      * <p>GRASP：信息专家（Information Expert）。
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "USER_ROLE_REVOKED", objectType = "USER_ROLE")
     public UserAdminItem revokeUserDirectRole(long userId, long roleId) {
@@ -657,12 +649,12 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
 
     /**
      * 成套原子替换管辖范围内用户的全部直接角色集合（支持 {@code STATIC_CO} 共现角色组成套指派或撤销，{@code ID-06}）：
-     * 严格遵循细粒度 {@code L3(仅超管缩权) -> L2(sys_user) -> L2(ROLE_HOLDER_COUNT 目标 sys_role 升序)} 并发隔离策略。
+     * 严格遵循细粒度 {@code L3(普通共享，超管独占) -> L2(sys_user) -> L2(ROLE_HOLDER_COUNT 目标 sys_role 升序)} 并发隔离策略。
      *
      * <p>GRASP：信息专家（Information Expert）。
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreserveOperableSuperAdmin
     @GrantMutation(eventType = "USER_ROLES_REPLACED", objectType = "USER_ROLE")
     public UserAdminItem replaceUserDirectRoles(long userId, Set<Long> roleIds) {
@@ -802,12 +794,9 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
                     user.id(), actor.userId(), existingRows, targetRoleIds, now);
         }
 
-        compliancePolicy.assertAllEnabledSystemsCompliant(
-                persistencePort.loadGlobalStaticComplianceSnapshot(),
+        compliancePolicy.assertUserAssignmentsCompliant(
+                persistencePort.loadUserAssignmentSnapshot(),
                 persistencePort.loadGlobalAdjacency(),
-                null,
-                null,
-                null,
                 BusinessErrorCode.CONSTRAINT_VIOLATION);
 
         auditRecorder.recordMutation(
@@ -818,18 +807,19 @@ public class DepartmentUserGovernanceService implements DepartmentUserGovernance
     }
 
     /**
-     * 若目标用户当前有效持有内置 {@code SUPER_ADMIN}，则在申请任何 L2 行锁之前先申请 L3 全局协调锁。
+     * 先锁协调行。超管缩权取独占锁，普通用户取共享锁，返回是否已取得独占锁。
      */
     private boolean acquireGlobalLockIfUserHoldsSuperAdmin(long userId) {
         if (persistencePort.doesUserCurrentlyHoldSuperAdmin(userId)) {
             persistencePort.acquireGlobalCoordinationLock();
             return true;
         }
+        persistencePort.shareGlobalCoordinationLock();
         return false;
     }
 
     /**
-     * 在未申请 L3 锁但已获取 L2 用户行锁后，复核该用户在加锁窗口内未并发获得 {@code SUPER_ADMIN}；若发生竞态变化则快速返回版本冲突重试。
+     * 在未申请 L3 独占锁但已获取 L2 用户行锁后，复核该用户在加锁窗口内未并发获得 {@code SUPER_ADMIN}；若发生竞态变化则快速返回版本冲突重试。
      */
     private void ensureSuperAdminDidNotAppearWithoutGlobalLock(long userId, boolean acquiredGlobalLock) {
         if (!acquiredGlobalLock && persistencePort.doesUserCurrentlyHoldSuperAdmin(userId)) {

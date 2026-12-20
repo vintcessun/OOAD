@@ -1,5 +1,7 @@
 # RBAC3 与课程中心的六节点部署
 
+已有数据库发布前须停写、备份，按[数据库升级说明](../docs/rbac3/database-rbac3-final.adoc)执行 V3 迁移。仅新建空库使用生成的初始化 DDL。
+
 2026-12-16 在已有 Swarm 上使用 `rbac3` 栈。管理节点是 `package`，Docker 20.10.21。六台均为 2 vCPU、约 1800 MiB 内存。没有执行 Swarm 重建。每个服务一个副本，使用节点名约束和本地卷，管理节点、数据库均为单点。节点断开时需恢复原节点或迁移数据后再改约束。
 
 | 节点 | RBAC3 服务 | 用途 |
@@ -46,7 +48,7 @@ python3 verify.py
 ```bash
 bash init-secrets.sh
 MVC_REPLICAS=0 READ_REPLICAS=0 COURSE_REPLICAS=0 WEB_REPLICAS=0 docker stack deploy --resolve-image never -c rbac3-swarm.yml rbac3
-# 等待 MySQL 20 张表、MongoDB 和两个 Redis 就绪
+# 等待 MySQL 21 张表、MongoDB 和两个 Redis 就绪
 docker service scale rbac3_rbac-backend=1 rbac3_rbac-reactive=1 rbac3_course-backend=1
 # 等待 MVC 自举与课程 Flyway 完成。仅对新建的教学库执行一次 course-demo-roster.sql
 docker stack deploy --resolve-image never -c rbac3-swarm.yml rbac3

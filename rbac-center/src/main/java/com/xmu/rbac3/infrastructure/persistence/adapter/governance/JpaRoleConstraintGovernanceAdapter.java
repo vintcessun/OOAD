@@ -1,5 +1,8 @@
 package com.xmu.rbac3.infrastructure.persistence.adapter.governance;
 
+import com.xmu.rbac3.service.port.error.BusinessErrorCode;
+import com.xmu.rbac3.service.port.error.BusinessException;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader.ConstraintOwner;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRoleMemberEntity;
@@ -224,9 +227,9 @@ public class JpaRoleConstraintGovernanceAdapter implements RoleConstraintGoverna
     @Override
     public Optional<ConstraintHeaderRecord> findConstraintHeaderById(long constraintId) {
         return constraintRepo.findById(constraintId).map(e -> {
-            SystemEntity sys = systemRepo.findById(e.getSystemId()).orElseThrow();
+            ConstraintOwner sys = snapshotLoader.constraintOwner(e.getSystemId());
             return new ConstraintHeaderRecord(
-                    e.getId(), sys.getId(), sys.getCode(), e.getCode(), e.getStatus(), e.getVersion());
+                    e.getId(), sys.id(), sys.code(), e.getCode(), e.getStatus(), e.getVersion());
         });
     }
 
@@ -248,6 +251,10 @@ public class JpaRoleConstraintGovernanceAdapter implements RoleConstraintGoverna
         entity.setMinCount(draft.minCount());
         entity.setMaxCount(draft.maxCount());
         constraintRepo.saveAndFlush(entity);
+        if (entity.getVersion() == draft.version()
+                && constraintRepo.bumpMemberVersion(constraintId, draft.version()) != 1) {
+            throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束成员已变更，请刷新重试");
+        }
 
         constraintRoleMemberRepo.deleteByConstraintId(constraintId);
         constraintUiMemberRepo.deleteByConstraintId(constraintId);
@@ -278,7 +285,7 @@ public class JpaRoleConstraintGovernanceAdapter implements RoleConstraintGoverna
         }
         constraintRoleMemberRepo.flush();
         constraintUiMemberRepo.flush();
-        systemRepo.incrementSystemGrantVersion(systemId);
+        snapshotLoader.constraintChanged(systemId);
     }
 
     /** 重新读取并返回更新后的完整约束规则规约。 */

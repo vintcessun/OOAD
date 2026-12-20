@@ -20,6 +20,10 @@
 * 配套 link:detailed-design.adoc[详细设计说明书（`detailed-design.adoc`）] 在此基础上按**同一代表写 API 并排比较三套实现**、按**同一高频读 API 剖析 `FullPower` 函数式响应式链路**，并专章分析**七大面向对象设计原则（SRP / OCP / LSP / DIP / ISP / LoD / CRP）与 GRASP** 的源码证据。
 ====
 
+== 约束的归属与加载
+
+全局静态角色规则和系统规则分别保存开关。用户指派校验全局静态规则，保留系统级自定义用户规则的扩展入口。变更角色图、规则、角色状态或 UI 授权时，统一策略额外检查全局单角色 SSD 及每个启用系统的单角色 DSD 和角色权限规则。Servlet 与 WebFlux 的会话读路径按系统加载动态规则。全局静态规则变更无需清空会话缓存，系统规则推进本系统授权版本，继承图和角色授权变更推进受影响角色闭包版本。
+
 == 1. 设计依据与总体目标
 
 === 1.1 参考资料与约束基线
@@ -46,7 +50,7 @@
 . **统一多系统认证与全局跨系统角色继承**：支持同一用户在不同接入系统建立相互隔离的会话，支持全局角色有向无环图（DAG）跨业务系统传递权限闭包，严格遵循“只向角色授予界面节点、经 `UI ↔ API` 映射唯一自动推导受控接口权限”的单轨赋权原则。
 . **单一工程承载三套后端范式控制变量切换**：在单一 Maven 模块 `rbac-center` 内共享 HTTP 协议层、入站用例契约（`service.port`）、纯 JDK 领域策略核（`service.shared`）与多存储底座，通过 `app.backend-strategy=structured|ddd|fullpower` 无感切换实现。
 . **满血模型双平面读写分离与连接池韧性**：在 `fullpower` 模式下，写事务与低频管理操作运行于 Servlet MVC + JPA（HikariCP）平面，9 项高频只读业务接口运行于独立的 WebFlux + R2DBC（`r2dbc-pool`）非阻塞平面；双平面连接池寿命与空闲回收阈值严格小于 Swarm IPVS 900 秒空闲超时，底层数据库资源故障统一映射为 `503 AUTHORIZATION_STATE_UNAVAILABLE`（Fail-closed）。
-. **细粒度三级并发锁与精确缓存失效**：普通用户角色赋权仅锁目标用户行（L2）及命中 `ROLE_HOLDER_COUNT` 的目标角色行（按角色主键升序加锁），不同普通用户并发赋权零全局锁争用；仅全局继承图拓扑变更、静态/权限角色数约束收紧与缩减 `SUPER_ADMIN` 操作按死锁免疫顺序申请 `sys_grant_version(id=1)`（L3），并按受影响角色祖先链增量推进 `closure_version`。
+. **细粒度三级并发锁与精确缓存失效**：普通用户角色赋权先共享锁定协调行，再锁目标用户行（L2）及命中 `ROLE_HOLDER_COUNT` 的目标角色行（按角色主键升序加锁），普通用户之间可以并发赋权；继承图拓扑变更、规则收紧、角色及资源启用和超管缩权等操作先独占锁定 `sys_grant_version(id=1)`（L3），并按受影响角色祖先链增量推进 `closure_version`。
 
 == 2. 总体结构与分层职责
 
@@ -140,7 +144,7 @@ image::diagrams/package-paradigms-rbac3.png[RBAC3 三种后端实现包依赖并
 |全局角色继承与跨系统树赋权
 |`RoleHierarchyGrantController`
 |`RoleHierarchyGrantUseCase`
-|**［三范式并列实现］** 全局无环角色继承 DAG 读取、加边（成环/上界/全系统静态与角色权限约束联检）、删边；基于强 `ETag`/`If-Match`（`412`）与关系 `HMAC` 的按系统界面树赋权及 `UI -> API` 自动推导（覆盖 `ROLE-02`、`ROLE-03`）。
+|**［三范式并列实现］** 全局无环角色继承 DAG 读取、加边（成环/上界/全局静态与各系统单角色 DSD、角色权限约束联检）、删边；基于强 `ETag`/`If-Match`（`412`）与关系 `HMAC` 的按系统界面树赋权及 `UI -> API` 自动推导（覆盖 `ROLE-02`、`ROLE-03`）。
 
 |RBAC2 双维度多态约束引擎
 |`ConstraintRuleController`
@@ -192,7 +196,7 @@ image::diagrams/package-paradigms-rbac3.png[RBAC3 三种后端实现包依赖并
 
 === 5.1 三存储分工与双平面连接池防 Swarm IPVS 断连配置
 
-1. **权威关系数据库（MySQL 8 / H2，20 张表、26 条外键）**：Servlet JPA 平面与 FullPower R2DBC 平面共享同一关系库。针对 Linux Docker Swarm overlay 网络 IPVS 默认 `900s`（15 分钟）空闲 TCP 会话回收特性，双平面显式收敛连接池参数以根治跨空闲窗口连接半开重置：
+1. **权威关系数据库（MySQL 8 / H2，21 张表、28 条外键）**：Servlet JPA 平面与 FullPower R2DBC 平面共享同一关系库。针对 Linux Docker Swarm overlay 网络 IPVS 默认 `900s`（15 分钟）空闲 TCP 会话回收特性，双平面显式收敛连接池参数以根治跨空闲窗口连接半开重置：
    * **Servlet HikariCP（`application.yml`）**：`maximum-pool-size=8`、`minimum-idle=2`、`idle-timeout=300000`（5m）、`max-lifetime=600000`（10m `< 900s`）、`keepalive-time=180000`（3m）、`connection-timeout=5000`；
    * **WebFlux `r2dbc-pool`（`application-reactive.yml`）**：`initial-size=2`、`max-size=8`、`max-idle-time=8m`、`max-life-time=12m`（`< 15m`）、`max-acquire-time=5s`、`validation-depth=remote`（借出连接前执行远端 `SELECT 1` 探活）；MySQL 服务端同步设置 `--wait-timeout=900`。
 2. **默认拒绝的数据资源与防篡改错误边界（Fail-closed `503`）**：
@@ -219,15 +223,15 @@ image::diagrams/package-paradigms-rbac3.png[RBAC3 三种后端实现包依赖并
 |① **普通用户直接角色新增/撤销/整组替换**（不涉及 `SUPER_ADMIN` 缩权）； +
 ② **普通角色系统 UI 赋权替换**（目标系统未开启 `PERMISSION_ROLE_COUNT`）； +
 ③ **当前会话激活角色在线切换**
-|① 先锁目标 `sys_user FOR UPDATE`，再对变更角色闭包对称差集中命中启用态 `ROLE_HOLDER_COUNT` 的角色**按 `role_id` 升序**锁 `sys_role FOR UPDATE`； +
-② 校验 `If-Match` 强 `ETag`（失配返 `412`）+ 锁目标 `sys_role FOR UPDATE`； +
+|① 先共享锁定协调行，再锁目标 `sys_user FOR UPDATE`，再对变更角色闭包对称差集中命中启用态 `ROLE_HOLDER_COUNT` 的角色**按 `role_id` 升序**锁 `sys_role FOR UPDATE`； +
+② 共享锁定协调行后校验 `If-Match` 强 `ETag`（失配返 `412`）+ 锁目标 `sys_role FOR UPDATE`； +
 ③ 锁当前 `sys_session FOR UPDATE`
-|① **不同普通用户的角色指派并发双成功且不触碰 `sys_grant_version`**，同时彻底阻断同一用户并发破 `SSD` / `STATIC_CO` 写偏序及跨用户争抢 `ROLE_HOLDER_COUNT` 最后席位超员； +
+|① **不同普通用户的角色指派可并发成功且不递增 `sys_grant_version`**，同时彻底阻断同一用户并发破 `SSD` / `STATIC_CO` 写偏序及跨用户争抢 `ROLE_HOLDER_COUNT` 最后席位超员； +
 ② 阻断多人编辑角色权限静默覆盖与同角色 `UI_MUTUAL_EXCLUSION` 写偏序。
 
 |**L3 全局条件协调锁**
 |① 全局角色继承图加边/删边； +
-② 启用或收紧系统静态约束 / `PERMISSION_ROLE_COUNT` 约束； +
+② 启用或收紧全局静态、系统 DSD 或角色权限约束； +
 ③ 触及 `PERMISSION_ROLE_COUNT` 的跨角色 UI 赋权； +
 ④ 缩减有效 `SUPER_ADMIN` 持有人（撤销超管角色、停用/删除/调动超管用户、停用角色）
 |严格遵守全局唯一加锁偏序： +
@@ -235,7 +239,7 @@ image::diagrams/package-paradigms-rbac3.png[RBAC3 三种后端实现包依赖并
 |彻底消除并发反向加边（`A->B` 与 `B->A`）成环、跨两行不同 `sys_user` 并发撤销最后两位 `SUPER_ADMIN` 归零、以及两角色并发抢占 `PERMISSION_ROLE_COUNT(maxCount=1)` 最后席位三类跨行写偏序，且固定偏序保证 **100% 死锁免疫**。
 |===
 
-上述 7 类真实双线程并发竞态（含普通双用户并发赋权 `sys_grant_version` 零递增断言）均已由 `ConcurrencyWriteSkewTest` 实测固化。
+上述 7 类操作及新增 SSD 与继承边、DSD 与首次授权两类竞争（含普通双用户并发赋权 `sys_grant_version` 零递增断言）均已由 `ConcurrencyWriteSkewTest` 实测固化。
 
 === 5.3 四层有序 AOP 事务代理与内外双层 HTTP API 边界
 

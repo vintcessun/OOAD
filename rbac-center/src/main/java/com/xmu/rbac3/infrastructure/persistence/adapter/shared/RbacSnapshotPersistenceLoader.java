@@ -1,5 +1,6 @@
 package com.xmu.rbac3.infrastructure.persistence.adapter.shared;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
 import com.xmu.rbac3.infrastructure.persistence.entity.ApiOperationEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRoleMemberEntity;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRuleEntity;
@@ -54,6 +55,7 @@ import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms;
 import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.ApiMappingSpec;
 import com.xmu.rbac3.service.shared.role.RbacDerivationAlgorithms.UiNodeSpec;
 import com.xmu.rbac3.service.shared.role.RoleGrantVersionTagCalculator;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -103,6 +105,7 @@ public class RbacSnapshotPersistenceLoader {
     ) {
     }
 
+    private final EntityManager entityManager;
     private final SystemJpaRepository systemRepo;
     private final SystemConstraintSwitchJpaRepository switchRepo;
     private final DepartmentJpaRepository departmentRepo;
@@ -140,10 +143,12 @@ public class RbacSnapshotPersistenceLoader {
      * @param uiResourceRepo           系统 UI 权限树仓储
      * @param apiOperationRepo         后端受控 API 登记仓储
      * @param uiApiMappingRepo         UI-API 映射关系仓储
+     * @param entityManager            隔离锁前预判读取的实体
      * @param grantVersionRepo         全局协调锁单行表仓储
      * @param hmacSupport              三表 HMAC 验签与解密辅助组件
      */
     public RbacSnapshotPersistenceLoader(
+            EntityManager entityManager,
             SystemJpaRepository systemRepo,
             SystemConstraintSwitchJpaRepository switchRepo,
             DepartmentJpaRepository departmentRepo,
@@ -160,6 +165,7 @@ public class RbacSnapshotPersistenceLoader {
             UiApiMappingJpaRepository uiApiMappingRepo,
             GrantVersionJpaRepository grantVersionRepo,
             HmacIntegrityPersistenceSupport hmacSupport) {
+        this.entityManager = entityManager;
         this.systemRepo = systemRepo;
         this.switchRepo = switchRepo;
         this.departmentRepo = departmentRepo;
@@ -176,6 +182,48 @@ public class RbacSnapshotPersistenceLoader {
         this.uiApiMappingRepo = uiApiMappingRepo;
         this.grantVersionRepo = grantVersionRepo;
         this.hmacSupport = hmacSupport;
+    }
+
+    /** 独立约束配置空间，避免给全局规则创建可登录的虚拟业务系统。 */
+    public record ConstraintOwner(long id, String code, String name) {
+        private static final ConstraintOwner GLOBAL = new ConstraintOwner(
+                ConstraintOwnership.GLOBAL_ID, ConstraintOwnership.GLOBAL, "全局角色约束");
+
+        private static ConstraintOwner from(SystemEntity system) {
+            return new ConstraintOwner(system.getId(), system.getCode(), system.getName());
+        }
+    }
+
+    public ConstraintOwner constraintOwner(String code) {
+        if (ConstraintOwnership.GLOBAL.equals(code)) return ConstraintOwner.GLOBAL;
+        return systemRepo.findByCode(code).map(ConstraintOwner::from).orElseThrow(
+                () -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "业务系统不存在: " + code));
+    }
+
+    public ConstraintOwner constraintOwner(long id) {
+        if (id == ConstraintOwnership.GLOBAL_ID) return ConstraintOwner.GLOBAL;
+        return systemRepo.findById(id).map(ConstraintOwner::from).orElseThrow(
+                () -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "业务系统不存在"));
+    }
+
+    /** 未完成 V3 的存量库不能将缺失的全局开关误判为管理员主动关闭。 */
+    private List<SystemConstraintSwitchEntity> loadSwitchRows(long ownerId) {
+        List<SystemConstraintSwitchEntity> rows = switchRepo.findByIdSystemId(ownerId);
+        if (ownerId == ConstraintOwnership.GLOBAL_ID && rows.size() != 3) {
+            throw new BusinessException(BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE,
+                    "全局约束开关不完整，请检查 V3 数据库迁移");
+        }
+        return rows;
+    }
+
+    public Map<String, Long> loadSwitchVersions(long ownerId) {
+        return loadSwitchRows(ownerId).stream().collect(Collectors.toUnmodifiableMap(
+                sw -> sw.getId().getCategory(), SystemConstraintSwitchEntity::getVersion));
+    }
+
+    /** 只有系统内规则影响会话缓存。静态全局规则在写入时直接读取。 */
+    public void constraintChanged(long ownerId) {
+        if (ownerId != ConstraintOwnership.GLOBAL_ID) systemRepo.incrementSystemGrantVersion(ownerId);
     }
 
     /**
@@ -195,19 +243,32 @@ public class RbacSnapshotPersistenceLoader {
         return row.getVersion();
     }
 
-    /**
-     * 判断整组替换指定角色在目标系统的直接 UI 授权时是否需要先申请 L3 全局协调锁：
-     * 当目标角色涉及内置 {@code SUPER_ADMIN}（或其下级继承角色），或目标系统当前开启了跨角色权限基数约束（{@code PERMISSION_ROLE_COUNT}）时返回 {@code true}。
-     *
-     * <p>职责：使不同普通角色在无跨角色权限人数约束的系统上仅申请各自 L2 角色行锁并行执行，
-     * 而在命中 {@code PERMISSION_ROLE_COUNT} 或超管权限保护时严格按 {@code L3 -> L2(role)} 顺序加锁防写偏斜与死锁。
-     * <p>GRASP：信息专家（Information Expert）。
-     *
-     * @param system 目标业务系统实体
-     * @param roleId 待更新直接授权的角色主键 ID
-     * @return 需要前置获取 L3 全局协调锁时返回 {@code true}
-     */
-    public boolean requiresGlobalLockForRoleSystemGrants(SystemEntity system, long roleId) {
+    /** 只在写入前调用。清除无锁预判所加载的 JPA 实体，锁内再读取最新状态。 */
+    public void shareAfterReadOnlyPrecheck() {
+        entityManager.clear();
+        grantVersionRepo.shareSingleton().orElseThrow(() -> new BusinessException(
+                BusinessErrorCode.AUTHORIZATION_STATE_UNAVAILABLE, "sys_grant_version(id=1) 未初始化"));
+    }
+
+    /** 和共享锁一样隔离预读对象，独占锁还要推进协调版本。 */
+    public long lockExclusivelyAfterReadOnlyPrecheck() {
+        entityManager.clear();
+        return lockAndBumpGlobalGrantVersion();
+    }
+
+    /** 先锁协调行，再锁角色。若等待期间变成需要独占锁，拒绝并重试，避免共享锁升级死锁。 */
+    public void lockForRoleSystemGrants(SystemEntity system, long roleId) {
+        if (requiresGlobalLockForRoleSystemGrants(system, roleId)) {
+            lockExclusivelyAfterReadOnlyPrecheck();
+            return;
+        }
+        shareAfterReadOnlyPrecheck();
+        if (requiresGlobalLockForRoleSystemGrants(system, roleId)) {
+            throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "授权保护范围已变化，请刷新重试");
+        }
+    }
+
+    private boolean requiresGlobalLockForRoleSystemGrants(SystemEntity system, long roleId) {
         Optional<RoleEntity> targetOpt = roleRepo.findById(roleId);
         if (targetOpt.isPresent() && (targetOpt.get().isBuiltin() || "SUPER_ADMIN".equals(targetOpt.get().getCode()))) {
             return true;
@@ -261,7 +322,7 @@ public class RbacSnapshotPersistenceLoader {
      * @return 已开启的约束类别名集合
      */
     public Set<String> loadEnabledSwitchCategories(long systemId) {
-        return switchRepo.findByIdSystemId(systemId).stream()
+        return loadSwitchRows(systemId).stream()
                 .filter(SystemConstraintSwitchEntity::isEnabled)
                 .map(s -> s.getId().getCategory())
                 .collect(Collectors.toUnmodifiableSet());
@@ -274,7 +335,11 @@ public class RbacSnapshotPersistenceLoader {
      * @return 不可变的约束规则规约列表
      */
     public List<ConstraintRuleSpec> loadSystemConstraintSpecs(SystemEntity system) {
-        List<ConstraintRuleEntity> rules = constraintRepo.findBySystemIdOrderByIdAsc(system.getId());
+        return loadConstraintSpecs(ConstraintOwner.from(system));
+    }
+
+    public List<ConstraintRuleSpec> loadConstraintSpecs(ConstraintOwner owner) {
+        List<ConstraintRuleEntity> rules = constraintRepo.findBySystemIdOrderByIdAsc(owner.id());
         if (rules.isEmpty()) {
             return List.of();
         }
@@ -288,7 +353,7 @@ public class RbacSnapshotPersistenceLoader {
         List<ConstraintRuleSpec> specs = new ArrayList<>(rules.size());
         for (ConstraintRuleEntity rule : rules) {
             specs.add(toRuleSpec(
-                    system.getCode(),
+                    owner.code(),
                     rule,
                     roleMembers.getOrDefault(rule.getId(), List.of()),
                     uiMembers.getOrDefault(rule.getId(), List.of())));
@@ -434,6 +499,14 @@ public class RbacSnapshotPersistenceLoader {
      * @return 经完整 HMAC 验签的全局静态合规评估快照
      */
     public GlobalStaticComplianceSnapshot loadGlobalStaticComplianceSnapshot() {
+        return loadComplianceSnapshot(true);
+    }
+
+    public GlobalStaticComplianceSnapshot loadUserAssignmentSnapshot() {
+        return loadComplianceSnapshot(false);
+    }
+
+    private GlobalStaticComplianceSnapshot loadComplianceSnapshot(boolean includeSystemGrants) {
         List<RoleEntity> allRoles = roleRepo.findAllByOrderByIdAsc();
         Set<Long> enabledRoleIds = allRoles.stream()
                 .filter(r -> "ENABLED".equals(r.getStatus()))
@@ -457,15 +530,19 @@ public class RbacSnapshotPersistenceLoader {
             if (!"ENABLED".equals(system.getStatus())) {
                 continue;
             }
+            List<ConstraintRuleSpec> rules = loadSystemConstraintSpecs(system);
+            if (!includeSystemGrants) {
+                rules = rules.stream().filter(rule -> rule.dimension() == ConstraintDimension.USER_ROLE).toList();
+            }
+            if (rules.isEmpty()) continue;
             systemSnapshots.add(new SystemStaticConstraintSnapshot(
-                    system.getId(),
-                    system.getCode(),
-                    loadEnabledSwitchCategories(system.getId()),
-                    loadSystemConstraintSpecs(system),
-                    loadSystemUiNodes(system.getId()),
-                    hmacSupport.loadVerifiedDirectGrantsBySystem(system.getId())));
+                    system.getId(), system.getCode(), loadEnabledSwitchCategories(system.getId()), rules,
+                    includeSystemGrants ? loadSystemUiNodes(system.getId()) : Map.of(),
+                    includeSystemGrants ? hmacSupport.loadVerifiedDirectGrantsBySystem(system.getId()) : Map.of()));
         }
-        return new GlobalStaticComplianceSnapshot(allRoleIds, enabledRoleIds, userSnapshots, systemSnapshots);
+        return new GlobalStaticComplianceSnapshot(allRoleIds, enabledRoleIds, userSnapshots, systemSnapshots,
+                loadEnabledSwitchCategories(ConstraintOwnership.GLOBAL_ID), loadConstraintSpecs(ConstraintOwner.GLOBAL),
+                allRoles.stream().collect(Collectors.toMap(RoleEntity::getId, RoleEntity::getCode)));
     }
 
     /**

@@ -98,14 +98,14 @@
 2. **显式四层 AOP 代理嵌套顺序**：
    * `@Order(1)` `MongoLayerLoggingAspect`（事务外采集全链路耗时与回滚异常写 MongoDB `rbac_operation_logs`） `->` `order = 10` `@EnableTransactionManagement`（开启关系库 ACID 事务） `->` `@Order(20)` `GrantMutationAspect`（读取 `MutationAuditRecorder` 同事务写 `sys_audit_log`） `->` `@Order(25)` `OperableSuperAdminAspect`（事务内拦截 `@PreserveOperableSuperAdmin` 缩权方法核验最后一位有效 `SUPER_ADMIN`）。
 3. **死锁免疫三级锁顺序与 `503` 默认拒绝（Fail-closed）边界**：
-   * 凡涉及多把悲观锁的写路径，全库强制遵守唯一加锁偏序：**`L3 sys_grant_version(id=1) -> L2 sys_user -> L2 sys_role（按主键升序）`**；普通用户角色指派不申请 L3 锁（仅锁目标 `sys_user` 及变更闭包对称差集中命中启用态 `ROLE_HOLDER_COUNT` 的 `sys_role` 升序行），实现不同普通用户并发赋权零全局锁争用；
+   * 凡涉及多把悲观锁的写路径，全库强制遵守唯一加锁偏序：**`L3 sys_grant_version(id=1) -> L2 sys_user -> L2 sys_role（按主键升序）`**；普通用户角色指派共享锁定协调行（再锁目标 `sys_user` 及变更闭包对称差集中命中启用态 `ROLE_HOLDER_COUNT` 的 `sys_role` 升序行），实现不同普通用户并发赋权零全局锁争用；
    * 三表（`sys_user` / `sys_user_role` / `sys_role_ui_resource`）逐行 `HMAC-SHA256` 失配立即返回 `503 DATA_INTEGRITY_UNAVAILABLE`；关系数据库连接重置、池借出超时或驱动报 `08*` 连接异常时，双平面统一经 `DataResourceExceptionDiagnostics` 记录底层驱动异常类名与 `SQLSTATE`，对外返回 `503 AUTHORIZATION_STATE_UNAVAILABLE`。
 
 ---
 
 == 2. 三种后端设计范式按同一写 API 并排深度对比
 
-为在严格控制变量（相同 HTTP 控制器、相同入站契约、相同 20 张关系表与相同共享契约测试集）的前提下揭示三种面向对象设计范式的职责分配差异，本章选取业务规则最密集的 **`POST /api/v1/role-hierarchy/edges`（`ROLE-03` 添加全局角色继承边）**作为主案例，并辅以 **`PUT /api/v1/roles/{roleId}/grants/{systemCode}`（`ROLE-02` 整组替换角色系统 UI 授权）**作为补充写案例。
+为在严格控制变量（相同 HTTP 控制器、相同入站契约、相同 21 张关系表与相同共享契约测试集）的前提下揭示三种面向对象设计范式的职责分配差异，本章选取业务规则最密集的 **`POST /api/v1/role-hierarchy/edges`（`ROLE-03` 添加全局角色继承边）**作为主案例，并辅以 **`PUT /api/v1/roles/{roleId}/grants/{systemCode}`（`ROLE-02` 整组替换角色系统 UI 授权）**作为补充写案例。
 
 === 2.1 主案例：`POST /api/v1/role-hierarchy/edges`（`ROLE-03` 添加全局角色继承边）
 
@@ -116,9 +116,15 @@
 1. **① 自环零 I/O 快检（Fail-fast）**：若 `seniorRoleId == juniorRoleId`，在开启任何数据库锁或查询前立即拒绝（`409 ROLE_CYCLE`）。
 2. **② 操作者资格守卫、L3 全局图锁获取与数据装载**：校验当前操作者具备根部门全局写资格（触及内置角色需有效 `SUPER_ADMIN`），锁定 `sys_grant_version(id=1)`（防止并发反向加边 `A->B` 与 `B->A` 写偏序成环），校验上下级角色真实存在。
 3. **③ 重复边拦截与有向图可达性判环**：若边已存在抛 `409 ROLE_EDGE_EXISTS`；若沿当前全局邻接表从 `juniorRoleId` 出发可达 `seniorRoleId`，说明加边后将形成有向环，抛 `409 ROLE_CYCLE`。
-4. **④ 跨系统操作者权限上界与全系统静态/角色权限约束联检**：验证加边使 `seniorRoleId`（及其上游祖先）新增继承的各系统 UI 权限不超出当前操作者自身会话上界（否则抛 `403 PRIVILEGE_CEILING_EXCEEDED`），且在所有已启用业务系统中均不违背静态用户—角色约束（如 `SSD`、`STATIC_CO`、`ROLE_HOLDER_COUNT`）与角色—权限约束（如 `UI_MUTUAL_EXCLUSION`、`PERMISSION_ROLE_COUNT`）（否则抛 `409 CONSTRAINT_VIOLATION` / `ROLE_PERMISSION_CONSTRAINT_VIOLATION`）。
+4. **④ 跨系统操作者权限上界与全局静态与各系统单角色 DSD、角色权限约束联检**：验证加边使 `seniorRoleId`（及其上游祖先）新增继承的各系统 UI 权限不超出当前操作者自身会话上界（否则抛 `403 PRIVILEGE_CEILING_EXCEEDED`），且满足全局用户静态规则、单角色 SSD、各启用系统的单角色 DSD 和角色—权限约束（如 `UI_MUTUAL_EXCLUSION`、`PERMISSION_ROLE_COUNT`）（否则抛 `409 CONSTRAINT_VIOLATION` / `ROLE_PERMISSION_CONSTRAINT_VIOLATION`）。
 5. **⑤ 持久化新边并增量推进受影响祖先 `closure_version`**：插入 `sys_role_hierarchy(seniorRoleId, juniorRoleId)`，沿反向邻接表找出 `seniorRoleId` 及其全部上级祖先角色递增 `closure_version`（使且仅使包含这些角色的在线会话缓存平滑重算，无关角色会话缓存 100% 命中）。
 6. **⑥ 同事务业务审计落库**：通过 `MutationAuditRecorder` 登记变更前后快照，由 `@Order(20)` `GrantMutationAspect` 在同一本地关系库事务内写入 `sys_audit_log`。
+
+.第④步怎样判定单个角色是否可用
+`StaticConstraintCompliancePolicy` 使用候选邻接表和本次拟替换的授权。每次检查创建一个 `RoleInheritanceExclusionPolicy`，按角色复用有效闭包。对规则成员沿反向边查祖先，再沿正向边展开，经过停用节点时截断。SSD 覆盖全部启用角色。DSD 先用与登录相同的 `computeEffectiveUiIds` 判定能否激活，再对完整闭包按角色 ID 去重计数。超过上限时广度优先回溯各命中成员的一条最短有效路径，返回 `error.details`，事务回滚。
+
+例如 D 继承 A 和 C，C 继承 B。若 A、B 互斥且上限为 1，D 会同时命中两者。全局 SSD 直接拒绝该结构。仅有某系统 DSD 时，D 在该系统没有有效 UI 则可保留结构，一旦给 A 授予 LOGIN 使 D 可激活，该笔授权会被拒绝。
+
 
 #### 2.1.2 三套实现的协作类图并排对照
 
@@ -198,7 +204,7 @@ image::diagrams/seq-hierarchy-fullpower.png[范式三 fullpower 满血模型添�
 |**纯内存聚合根 `RoleHierarchyGraph#addEdge(s, j)`（信息专家）** 独立校验存在性、重复边与可达性无环，返回 `affectedAncestors`
 |**满血聚合根 `FullPowerRoleHierarchy`（信息专家）** 在自身邻接状态上执行无环不变量校验并推导 `affectedAncestors`
 
-|**④ 跨系统委派上界与全系统静态/角色权限约束** +
+|**④ 跨系统委派上界与全局静态与各系统单角色 DSD、角色权限约束** +
 （新边落库前）
 |Service 依次调用 `OperatorPrivilegeCeilingPolicy` 与 `StaticConstraintCompliancePolicy#assertAllEnabledSystemsCompliant`
 |应用服务将 `graph.adjacencySnapshot()` 传入上述两个跨聚合 `«Domain Policy»` 完成联检
@@ -225,7 +231,7 @@ image::diagrams/seq-hierarchy-fullpower.png[范式三 fullpower 满血模型添�
 
 继承图案例聚焦全局 DAG 拓扑，而 `ROLE-02` 进一步展示了**基于 HTTP 强 `ETag`/`If-Match` 的跨请求乐观并发控制、条件升级的 `L3 -> L2(role)` 悲观锁、关系行 `HMAC-SHA256` 签名与单轨 `UI -> API` 权限推导**：
 
-1. **前置快检与条件锁顺序**：入口先快检 `If-Match` 请求头非空（缺失立即返回 `412 PRECONDITION_FAILED`，不申请任何数据库锁）；随后检查本次赋权是否触及内置 `SUPER_ADMIN` 或目标系统当前启用了跨角色基数约束 `PERMISSION_ROLE_COUNT`——若是则先申请 `L3 sys_grant_version(id=1)` 再申请 `L2 roleRepo.findByIdForUpdate(roleId)`，否则仅申请单角色 L2 行锁（`ConcurrencyWriteSkewTest#concurrentPermissionRoleCountLastSlotRace` 实测双角色抢占 `maxCount=1` 权限席位严格 1 笔 `200`、1 笔 `409`）。
+1. **前置快检与条件锁顺序**：入口先快检 `If-Match` 请求头非空（缺失立即返回 `412 PRECONDITION_FAILED`，不申请任何数据库锁）；随后检查本次赋权是否触及内置 `SUPER_ADMIN` 或目标系统当前启用了跨角色基数约束 `PERMISSION_ROLE_COUNT`——若是则先申请 `L3 sys_grant_version(id=1)` 再申请 `L2 roleRepo.findByIdForUpdate(roleId)`，普通授权先共享锁定协调行，再锁定目标角色。加锁前清除预判阶段加载的实体，锁内重新读取保护范围，若此时需要独占锁，返回 `409 VERSION_CONFLICT` 提示重试（`ConcurrencyWriteSkewTest#concurrentPermissionRoleCountLastSlotRace` 实测双角色抢占 `maxCount=1` 权限席位严格 1 笔 `200`、1 笔 `409`）。
 2. **三范式在 `If-Match`、`DIRECTORY` 禁选与落库上的分工对照**：
    * **`structured`**：`StructuredRoleHierarchyGrantService#replaceRoleSystemGrants` 直接调 `RoleGrantVersionTagCalculator.computeStrongEtag(...)` 比对 `If-Match`（失配抛 `412`），遍历 `UiResourceEntity` 拒绝 `DIRECTORY` 目录节点与内置超管核心节点移除，调用上界与静态合规策略后经 `HmacIntegrityPersistenceSupport#buildSignedRoleUiGrant` 逐行签名保存并重算最新有效 `UI -> API` 视图；
    * **`ddd`**：由 `DddRoleHierarchyRepository#loadRoleSystemGrantAggregate` 重建纯内存聚合 `RoleSystemGrantAggregate`，由聚合方法 `assertIfMatchSatisfied(ifMatch)` 与 `validateTargetSelection(uiNodes)` 守护版本与结构节点不变量，应用服务完成跨聚合合规校验后交由仓储落库；
@@ -355,7 +361,7 @@ return loadCurrentSessionReactive()
 
 #### 4.2.2 开闭原则（OCP：Open-Closed Principle）
 
-* **设计决定**：面对 RBAC2 双维度（`USER_ROLE` / `ROLE_PERMISSION`）× 三语义（基数 / 互斥 / 共现）共 11 种内置约束作用域及未来可能持续扩展的自定义企业合规约束，系统将“约束分派引擎”对修改封闭，将“新增约束评估策略”对扩展完全开放。`sys_constraint_rule.scope` 列定义为开放 `VARCHAR(40)` 而非封闭数据库枚举，`ConstraintEvaluatorRegistry` 在构造期将 Spring 容器发现的全部 `ConstraintEvaluator` 索引为不可变 `Map<ConstraintKey, ConstraintEvaluator>`，运行期按 `rule.key()` O(1) 多态查找，全链路零 `if-else / switch` 硬编码分支。
+* **设计决定**：面对 RBAC2 双维度（`USER_ROLE` / `ROLE_PERMISSION`）× 三语义（基数 / 互斥 / 共现）共 11 种内置约束作用域及未来可能持续扩展的自定义企业合规约束，系统将“约束分派引擎”对修改封闭，将“新增约束评估策略”对扩展完全开放。`sys_constraint_rule.scope` 列定义为开放 `VARCHAR(40)` 而非封闭数据库枚举，`ConstraintEvaluatorRegistry` 在构造期将 Spring 容器发现的全部 `ConstraintEvaluator` 索引为不可变 `Map<ConstraintKey, ConstraintEvaluator>`，运行期按 `rule.key()` O(1) 多态查找，单角色互斥预检独立于常规评估器分派。新增全局作用域须同步调整配置归属及数据库校验。
 
 image::diagrams/class-ocp-constraint-engine.png[RBAC2 多态约束引擎 UML 类图（达成 OCP 开闭原则）,width=920]
 

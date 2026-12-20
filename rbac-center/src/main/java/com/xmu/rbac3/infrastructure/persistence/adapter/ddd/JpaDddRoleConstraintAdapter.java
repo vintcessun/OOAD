@@ -1,5 +1,7 @@
 package com.xmu.rbac3.infrastructure.persistence.adapter.ddd;
 
+import com.xmu.rbac3.service.shared.constraint.ConstraintOwnership;
+import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader.ConstraintOwner;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.HmacIntegrityPersistenceSupport;
 import com.xmu.rbac3.infrastructure.persistence.adapter.shared.RbacSnapshotPersistenceLoader;
 import com.xmu.rbac3.infrastructure.persistence.entity.ConstraintRoleMemberEntity;
@@ -190,9 +192,7 @@ public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, 
     @Override
     public RoleSystemGrantAggregate loadRoleSystemGrantForUpdate(long roleId, String systemCode) {
         SystemEntity system = requireSystem(systemCode);
-        if (snapshotLoader.requiresGlobalLockForRoleSystemGrants(system, roleId)) {
-            snapshotLoader.lockAndBumpGlobalGrantVersion();
-        }
+        snapshotLoader.lockForRoleSystemGrants(system, roleId);
         RoleEntity role = roleRepo.findByIdForUpdate(roleId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.ROLE_NOT_FOUND, "角色不存在"));
         Map<Long, Set<Long>> direct = hmacSupport.loadVerifiedDirectGrantsBySystem(system.getId());
@@ -257,9 +257,9 @@ public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, 
     public ConstraintRuleAggregate loadConstraintAggregate(long constraintId) {
         ConstraintRuleEntity entity = constraintRepo.findById(constraintId)
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.CONSTRAINT_NOT_FOUND, "约束规则不存在"));
-        SystemEntity system = systemRepo.findById(entity.getSystemId()).orElseThrow();
+        ConstraintOwner system = snapshotLoader.constraintOwner(entity.getSystemId());
         return new ConstraintRuleAggregate(snapshotLoader.toRuleSpec(
-                system.getCode(),
+                system.code(),
                 entity,
                 constraintRoleMemberRepo.findByIdConstraintId(constraintId),
                 constraintUiMemberRepo.findByIdConstraintId(constraintId)));
@@ -273,13 +273,14 @@ public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, 
      */
     @Override
     public ConstraintRuleSpec persistNewConstraint(ConstraintRuleSpec draft) {
-        SystemEntity system = requireSystem(draft.systemCode());
-        validateMembersExist(system.getId(), draft);
-        if (constraintRepo.findBySystemIdAndCode(system.getId(), draft.code()).isPresent()) {
-            throw new BusinessException(BusinessErrorCode.CONFLICT, "同系统约束编码已存在: " + draft.code());
+        ConstraintOwner system = snapshotLoader.constraintOwner(draft.systemCode());
+        ConstraintOwnership.requireScope(system.id(), draft.scope());
+        validateMembersExist(system.id(), draft);
+        if (constraintRepo.findBySystemIdAndCode(system.id(), draft.code()).isPresent()) {
+            throw new BusinessException(BusinessErrorCode.CONFLICT, "同一配置范围内约束编码已存在: " + draft.code());
         }
         ConstraintRuleEntity e = new ConstraintRuleEntity();
-        e.setSystemId(system.getId());
+        e.setSystemId(system.id());
         e.setCode(draft.code());
         e.setName(draft.name());
         e.setDescription(draft.description());
@@ -307,20 +308,20 @@ public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, 
             constraintRoleMemberRepo.flush();
         } else {
             if (draft.targetUiResourceId() != null) {
-                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.getId(), draft.targetUiResourceId(), "TARGET"));
+                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.id(), draft.targetUiResourceId(), "TARGET"));
             }
             for (Long uid : draft.memberUiResourceIds()) {
-                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.getId(), uid, "MEMBER"));
+                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.id(), uid, "MEMBER"));
             }
             if (draft.antecedentUiResourceId() != null) {
-                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.getId(), draft.antecedentUiResourceId(), "ANTECEDENT"));
+                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.id(), draft.antecedentUiResourceId(), "ANTECEDENT"));
             }
             for (Long uid : draft.consequentUiResourceIds()) {
-                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.getId(), uid, "CONSEQUENT"));
+                constraintUiMemberRepo.save(new ConstraintUiMemberEntity(e.getId(), system.id(), uid, "CONSEQUENT"));
             }
             constraintUiMemberRepo.flush();
         }
-        systemRepo.incrementSystemGrantVersion(system.getId());
+        snapshotLoader.constraintChanged(system.id());
         return loadConstraintAggregate(e.getId()).spec();
     }
 
@@ -375,18 +376,17 @@ public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, 
             String category,
             boolean targetEnabled,
             long expectedVersion) {
-        SystemEntity system = systemRepo.findById(systemId)
-                .orElseThrow(() -> new BusinessException(BusinessErrorCode.SYSTEM_NOT_FOUND, "业务系统不存在"));
+        ConstraintOwner system = snapshotLoader.constraintOwner(systemId);
         SystemConstraintSwitchEntity sw = switchRepo
-                .findById(new SystemConstraintSwitchEntity.IdKey(system.getId(), category))
+                .findById(new SystemConstraintSwitchEntity.IdKey(system.id(), category))
                 .orElseThrow(() -> new BusinessException(BusinessErrorCode.INVALID_ARGUMENT, "未知约束开关类别"));
         if (sw.getVersion() != expectedVersion) {
             throw new BusinessException(BusinessErrorCode.VERSION_CONFLICT, "约束开关版本冲突");
         }
         sw.setEnabled(targetEnabled);
         switchRepo.saveAndFlush(sw);
-        systemRepo.incrementSystemGrantVersion(system.getId());
-        return loadSwitches(system.getId());
+        snapshotLoader.constraintChanged(system.id());
+        return loadSwitches(system.id());
     }
 
     /**
@@ -398,13 +398,13 @@ public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, 
      */
     @Override
     public DomainSystemConstraintsSnapshot loadSystemConstraintsSnapshot(String systemCode, String dimensionFilter) {
-        SystemEntity system = requireSystem(systemCode);
-        List<ConstraintRuleSpec> rules = snapshotLoader.loadSystemConstraintSpecs(system).stream()
+        ConstraintOwner system = snapshotLoader.constraintOwner(systemCode);
+        List<ConstraintRuleSpec> rules = snapshotLoader.loadConstraintSpecs(system).stream()
                 .filter(r -> dimensionFilter == null || dimensionFilter.isBlank()
                         || r.dimension().name().equalsIgnoreCase(dimensionFilter.trim()))
                 .toList();
         return new DomainSystemConstraintsSnapshot(
-                system.getId(), system.getCode(), system.getName(), loadSwitches(system.getId()), rules);
+                system.id(), system.code(), system.name(), loadSwitches(system.id()), snapshotLoader.loadSwitchVersions(system.id()), rules);
     }
 
     /**
@@ -435,7 +435,7 @@ public class JpaDddRoleConstraintAdapter implements DddRoleHierarchyRepository, 
         ConstraintRuleEntity entity = constraintRepo.findById(constraintId).orElseThrow();
         entity.setStatus(statusColumn);
         constraintRepo.saveAndFlush(entity);
-        systemRepo.incrementSystemGrantVersion(entity.getSystemId());
+        snapshotLoader.constraintChanged(entity.getSystemId());
         return loadConstraintAggregate(constraintId).spec();
     }
 

@@ -50,7 +50,12 @@ public final class SystemOrgUserJpaRepositories {
     public interface SystemConstraintSwitchJpaRepository
             extends JpaRepository<SystemConstraintSwitchEntity, SystemConstraintSwitchEntity.IdKey> {
 
-        /** 查询指定业务系统的全部 6 类约束总开关记录。 */
+        /** 0 为独立的全局约束空间，其他 ID 由外键绑定真实业务系统。 */
+        @Modifying(flushAutomatically = true)
+        @Query(value = "INSERT INTO sys_constraint_owner(id, business_system_id) VALUES (:id, :businessId)", nativeQuery = true)
+        void insertOwner(@Param("id") long id, @Param("businessId") Long businessId);
+
+        /** 读取全局三类或指定系统六类开关。 */
         List<SystemConstraintSwitchEntity> findByIdSystemId(long systemId);
     }
 
@@ -220,5 +225,10 @@ public final class SystemOrgUserJpaRepositories {
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         @Query("select g from GrantVersionEntity g where g.id = 1")
         Optional<GrantVersionEntity> lockSingleton();
+
+        /** 普通授权可并行，但需和修改角色图、约束规则的写事务互斥。 */
+        @Lock(LockModeType.PESSIMISTIC_READ)
+        @Query("select g from GrantVersionEntity g where g.id = 1")
+        Optional<GrantVersionEntity> shareSingleton();
     }
 }

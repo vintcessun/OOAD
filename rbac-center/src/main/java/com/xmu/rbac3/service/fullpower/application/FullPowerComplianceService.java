@@ -4,7 +4,6 @@ import com.xmu.rbac3.service.fullpower.domain.FullPowerComplianceGateway;
 import com.xmu.rbac3.service.fullpower.domain.FullPowerRolePersistencePort;
 import com.xmu.rbac3.service.port.constraint.ConstraintRuleEngine;
 import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.ConstraintRuleSpec;
-import com.xmu.rbac3.service.port.constraint.Rbac2ConstraintContracts.EnforcementPhase;
 import com.xmu.rbac3.service.port.error.BusinessErrorCode;
 import com.xmu.rbac3.service.port.security.OperatorContext;
 import com.xmu.rbac3.service.shared.policy.OperatorPrivilegeCeilingPolicy;
@@ -62,17 +61,17 @@ public class FullPowerComplianceService implements FullPowerComplianceGateway {
     }
 
     /**
-     * 判断给定约束规则是否在静态变更期立即生效。
+     * 判断规则生效时是否需要复核存量数据或角色图。
      *
      * <p>职责：查询规则键绑定的强制生效阶段是否为 {@code STATIC_MUTATION}。
      * <p>GRASP：信息专家（Information Expert）。
      *
      * @param spec 约束规则规约
-     * @return 静态变更期规则返回 {@code true}
+     * @return 静态规则或 DSD 规则返回 {@code true}
      */
     @Override
-    public boolean isStaticMutationRule(ConstraintRuleSpec spec) {
-        return constraintRuleEngine.getRequired(spec.key()).phase() == EnforcementPhase.STATIC_MUTATION;
+    public boolean requiresComplianceCheck(ConstraintRuleSpec spec) {
+        return constraintRuleEngine.getRequired(spec.key()).requiresComplianceCheck();
     }
 
     /**

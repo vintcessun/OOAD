@@ -33,7 +33,8 @@ public interface SystemResourceGovernanceUseCase {
             int uiResourceCount,
             int apiOperationCount,
             int constraintRuleCount,
-            Map<String, Boolean> switches
+            Map<String, Boolean> switches,
+            Map<String, Long> switchVersions
     ) {
     }
 

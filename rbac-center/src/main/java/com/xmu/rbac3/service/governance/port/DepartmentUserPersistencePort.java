@@ -136,6 +136,9 @@ public interface DepartmentUserPersistencePort {
     /** 获取 L3 全局协调悲观锁（{@code sys_grant_version(id=1) FOR UPDATE}）并推进协调版本号。 */
     long acquireGlobalCoordinationLock();
 
+    /** 普通指派与其他普通指派共享协调锁，防止与规则收紧相互漏检。 */
+    void shareGlobalCoordinationLock();
+
     /** 判断指定用户当前有效角色闭包是否持有内置 {@code SUPER_ADMIN}（无锁预检，供决定是否前置申请 L3 全局锁）。 */
     boolean doesUserCurrentlyHoldSuperAdmin(long userId);
 
@@ -145,7 +148,7 @@ public interface DepartmentUserPersistencePort {
     /** 按角色主键升序依次对给定角色集合申请 L2 行级悲观写锁（{@code sys_role FOR UPDATE}），消除 {@code ROLE_HOLDER_COUNT} 名额竞争且防止死锁。 */
     void lockRolesInAscendingOrder(Collection<Long> roleIds);
 
-    /** 查询跨全部启用系统当前生效的 {@code ROLE_HOLDER_COUNT} 约束所锁定的目标角色 ID 集合（按升序排列）。 */
+    /** 查询全局当前生效的 {@code ROLE_HOLDER_COUNT} 约束所锁定的目标角色 ID 集合（按升序排列）。 */
     Set<Long> loadActiveRoleHolderCountTargetRoleIds();
 
     /** 读取非删除态用户并执行行级 HMAC 验签（只读无锁）。 */
@@ -169,8 +172,8 @@ public interface DepartmentUserPersistencePort {
     /** 加载全部启用业务系统的 UI 树与角色直接授权快照（供委派上界核验）。 */
     List<SystemUiGrantSnapshot> loadEnabledSystemUiGrantSnapshots();
 
-    /** 加载经三表 HMAC 验签的全局静态合规评估快照。 */
-    GlobalStaticComplianceSnapshot loadGlobalStaticComplianceSnapshot();
+    /** 加载用户角色与全局规则快照。 */
+    GlobalStaticComplianceSnapshot loadUserAssignmentSnapshot();
 
     /** 组装单根组织部门树节点列表（使用数据库分组统计计数，避免全表加载用户）。 */
     List<DepartmentTreeNodeItem> assembleDepartmentTree(OperatorContext actor);

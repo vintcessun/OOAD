@@ -477,7 +477,8 @@ paths:
     put:
       tags: [AdminSystem]
       operationId: toggleSystemConstraintSwitch
-      summary: 独立切换指定系统的某类 RBAC2 约束开关（ID-01）
+      summary: 按范围切换 RBAC2 约束类别（ID-01）
+      description: systemId 为 0 时仅可切换三个 USER_ROLE 类别，正数表示系统内六类。version 取自 switchVersions 对应类别。
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: systemId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -1006,7 +1007,8 @@ paths:
     get:
       tags: [AdminConstraint]
       operationId: listSystemConstraints
-      summary: 查询指定系统的双维度六类（11 种 scope）约束规则列表（CON-01, CON-02）
+      summary: 按配置范围查询约束规则（CON-01, CON-02）
+      description: systemCode 为 _global 时返回全局四种静态规则，真实系统编码返回三种会话规则和四种权限规则。data 包括 categorySwitches 和 switchVersions。
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: systemCode, in: path, required: true, schema: { type: string } }
@@ -1016,7 +1018,11 @@ paths:
     post:
       tags: [AdminConstraint]
       operationId: createConstraintRule
-      summary: 创建 RBAC2 约束规则（经 ConstraintEvaluatorRegistry 多态校验，满足 OCP）
+      summary: 按指定范围创建 RBAC2 约束规则
+      description: |
+        _global 仅接受 ROLE_HOLDER_COUNT、USER_ROLE_COUNT、SSD 和 STATIC_CO，其余七种在业务系统配置。
+        归属错误返回 400。单角色互斥冲突返回 409，error.details 提供 ruleCode、ruleName、scope、systemCode、
+        roleId、roleCode、memberRoleIds、memberRoleCodes、inheritancePaths、hitCount、maxCount。
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: systemCode, in: path, required: true, schema: { type: string } }
@@ -1035,7 +1041,7 @@ paths:
     patch:
       tags: [AdminConstraint]
       operationId: updateConstraintRule
-      summary: 编辑约束规则定义与成员（CON-01, CON-02）
+      summary: 编辑约束规则定义与成员，保持配置范围不变（CON-01, CON-02）
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: constraintId, in: path, required: true, schema: { type: integer, format: int64 } }

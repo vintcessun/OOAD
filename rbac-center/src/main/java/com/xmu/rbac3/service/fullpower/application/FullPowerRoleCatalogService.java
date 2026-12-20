@@ -217,7 +217,7 @@ public class FullPowerRoleCatalogService {
         FullPowerSystemConstraintsSnapshot snap =
                 persistencePort.querySystemConstraintsSnapshot(systemCode, dimensionFilter);
         return new ConstraintManagementUseCase.SystemConstraintsViewResult(
-                snap.systemId(), snap.systemCode(), snap.systemName(), snap.switches(), snap.rules());
+                snap.systemId(), snap.systemCode(), snap.systemName(), snap.switches(), snap.switchVersions(), snap.rules());
     }
 
     /**
@@ -230,6 +230,7 @@ public class FullPowerRoleCatalogService {
      * @return 已附加协作者的满血约束规则对象
      */
     public FullPowerConstraintRule loadConstraint(long constraintId) {
+        persistencePort.lockGlobalGraph();
         return loader.loadConstraint(constraintId).reattachCollaborators(collaborators);
     }
 
@@ -261,7 +262,7 @@ public class FullPowerRoleCatalogService {
         complianceGateway.validateConstraintDefinition(draft);
         persistencePort.lockGlobalGraph();
         ConstraintRuleSpec saved = persistencePort.insertNewConstraint(draft);
-        if (complianceGateway.isStaticMutationRule(saved)) {
+        if (complianceGateway.requiresComplianceCheck(saved)) {
             BusinessErrorCode err = dim == ConstraintDimension.ROLE_PERMISSION
                     ? BusinessErrorCode.ROLE_PERMISSION_EXISTING_VIOLATION
                     : BusinessErrorCode.CONSTRAINT_EXISTING_VIOLATION;
