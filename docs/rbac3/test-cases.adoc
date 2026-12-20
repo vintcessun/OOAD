@@ -9,13 +9,15 @@
 :icons: font
 :source-highlighter: rouge
 
-版本 1.0（完整覆盖 `requirements.adoc` v5.0 全部 36 项稳定需求 ID 的有效等价类、无效等价类、边界值与自动化测试双向追踪） · 2026-12-15 · 厦门大学面向对象分析与设计课程设计（3-1 组）
+版本 1.0（对应 `requirements.adoc` 的 36 项需求编号，记录代表性等价类、边界值与测试证据） · 2026-12-15 · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
 == 1. 测试设计方法与自动化验证架构
 
 本文档对齐 link:requirements.adoc[需求规格说明书 v5.0] 中的 **30 项功能需求 + 6 项非功能需求（共 36 项稳定需求 ID）**，采用**等价类划分法**（正常有效等价类 / 异常无效等价类）与**边界值分析法**设计功能与架构验收用例，并建立到仓库自动化测试套件的精确追踪：
 
-* **三范式统一黑盒契约测试基类**：`AbstractThreeParadigmEquivalenceContractTest`（分别由 `StructuredEquivalenceContractTest`、`DddEquivalenceContractTest`、`FullPowerMvcEquivalenceContractTest` 在真实嵌入式 TCP MongoDB 与真实 RESP Redis 下完整执行三遍，确保三套范式外部可观测行为 100% 等价）。
+本轮的用例步骤、逐项执行证据与实际偏差见 link:test-cases/black-box-review.adoc[黑盒用例与逐条核对]。需要测试账号、真实服务或部署人员协助的项目见 link:test-cases/manual-acceptance.adoc[人工验收清单]。
+
+* **三范式统一黑盒契约测试基类** `AbstractThreeParadigmEquivalenceContractTest`，由 `StructuredEquivalenceContractTest`、`DddEquivalenceContractTest`、`FullPowerMvcEquivalenceContractTest` 分别执行，验证用例所列的外部行为。三套实现使用各自的 H2 数据库和 Redis 测试数据库。
 * **`FullPower` 专属 WebFlux + R2DBC 契约测试**：`FullPowerReactiveWebFluxR2dbcContractTest`（验证零阻塞 `DataSource`/`EntityManagerFactory`、9 项高频只读业务接口、R2DBC 三表防篡改 `503`、Reactive Redis 缓存与 Reactive MongoDB 日志）。
 * **开闭原则（OCP）与满血重附加白盒测试**：`OcpExtensibilityAndFullPowerReattachTest`。
 * **并发防写偏斜工程测试**：`ConcurrencyWriteSkewTest`。
@@ -35,21 +37,21 @@
 |注册唯一编码新系统并自动初始化 `LOGIN` 根节点与 6 类开启开关；关闭某类开关跳过该类校验；存量数据合规时重新开启静态开关（`200`）
 |重复系统编码（`409`）；停用核心系统 `rbac-center`（`409`）；存量数据违背已启用静态规则时重开全局静态开关（`409 CONSTRAINT_VIOLATION`）
 |6 类开关逐一独立启停边界；静态开关从 `false -> true` 时存在 1 条违规存量数据 vs 0 条违规存量数据
-|`AbstractThreeParadigmEquivalenceContractTest#id01SystemRegistryLifecycle` 验证默认 LOGIN 与开关、重复编码、更新版本和系统启停。`constraintCategorySwitchesRejectStaleVersions` 验证两种约束维度开关的版本保护。`governance-views.spec.ts` 验证登记失败时保留表单、编辑时锁定编码及启停版本传递。
+|`AbstractThreeParadigmEquivalenceContractTest#id01SystemRegistryLifecycle` 验证默认 LOGIN 与开关、重复编码、更新版本和系统启停。`id01SwitchVersionCanBeReadBackForSuccessiveChanges` 验证前端可读到当前类别开关版本，以及旧版本拒绝和新版本恢复。`governance-views.spec.ts` 验证登记、编辑及启停交互。
 
 |`ID-02`
 |多系统统一口令认证与失败锁定
 |活动账号 + 正确口令 + 启用目标系统（支持 `systems: ["course-project-management"]` 或 `systemCode`）签发不含权限列表的最小化令牌（`200`）；第 1～4 次失败后第 5 次输入正确口令清零失败计数
 |密码错误（`401`）；账号停用或已删除（`403`/`401`）；目标系统不存在或已停用（`403`/`404`）；账号处于锁定期内即使输对密码仍拒绝（`423`/`403`）；用户行完整性被篡改（`503`）
 |密码 UTF-8 长度 `8` 字符下界、`72` 字节上界通过 vs `73` 字节（如 25 个汉字 = 75 字节）拒绝（`400`）；连续失败 `4` 次未锁 vs 第 `5` 次触发 `15` 分钟锁定
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_loginLockout_72ByteGuard_dsdSessionRecovery_directory_and_audit`。`StructuredIdentitySessionServiceTest` 覆盖必填目标系统、唯一目标、账号状态与口令长度边界。`identity-views.spec.ts` 核对登录锁定提示和失败后的密码清空。
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_bcrypt72ByteGuard_fiveStrikeLockout_logoutJtiRevocation_andMongoLogs` 验证失败计数和锁定。`id02ContractRejectsOverlengthLoginAsInvalidArgument` 是登录长度的待修契约。`identity-views.spec.ts` 核对登录锁定提示和失败后的密码清空。
 
 |`ID-03`
 |当前身份解析、本人改密与登出
 |`GET /auth/me` 返回目标系统有效角色与 `UI + API` 权限并集；本人校验旧密码后修改新密码，撤销该用户全部在途会话；`POST /auth/logout` 仅撤销当前单会话
 |旧密码错误（`401`/`400`）；新密码违背长度或 72 字节上限（`400`）；已登出或改密前的旧令牌再次访问受保护接口（`401`）
 |同一用户同时登录 `rbac-center` 与 `course-project-management`：单系统登出不影响另一系统会话 (`1` 撤 `1` 留)；本人改密使 `2` 个会话全部失效
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_*`、`rbac-web/tests/auth-router-guard.spec.ts`。`identity-views.spec.ts` 验证个人改密失败保留当前会话，成功后清理登录状态并跳转登录。
+|`AbstractThreeParadigmEquivalenceContractTest#id03CrossSystemLogoutAndPasswordChange` 验证单会话退出及跨系统改密失效。`identity-views.spec.ts` 验证个人改密失败保留当前会话，成功后清理登录状态并跳转登录。相同密码和复杂度见待修契约。
 
 |`ID-04`
 |用户生命周期与个人信息保护
@@ -125,9 +127,9 @@
 |`ROLE-02`
 |角色分系统界面资源授权与并发版本校验
 |`GET /api/v1/roles/{id}/grants/{sys}` 获取强 `ETag` 与多路径溯源；携带最新 `If-Match` 整组替换 `MENU`/`BUTTON` 直接授权并自动推导 `effectiveApiOperationIds`
-|缺失 `If-Match`（`428`/`400`）或携带过期 `ETag`（`412 PRECONDITION_FAILED`）；勾选 `DIRECTORY` 结构节点（`400`）；违背 `ROLE_PERMISSION` 四种约束（`409`）；剥夺内置 `SUPER_ADMIN` 核心受保护资源（`409`）
+|缺失或空白 `If-Match`、携带过期标签均返回 `412 PRECONDITION_FAILED`。勾选 `DIRECTORY` 返回 `400`。违反角色权限约束或剥夺内置 `SUPER_ADMIN` 核心受保护资源返回 `409`。
 |并发双管理员基于同一初始 `ETag` 提交：第 `1` 笔 `200` 并产出新 `ETag`，第 `2` 笔必返 `412`；授权集从空集 `[]` 到全量叶子节点边界
-|`AbstractThreeParadigmEquivalenceContractTest#chain1_*`；前端 `rbac-web/tests/permission-tree-and-grants.spec.ts`（`纯函数核验：LOGIN 根层级展开、关键字搜索保留完整父链、父链缺失补齐、取消父级影响与保存前差异摘要`、`角色授权视图：目录节点不渲染勾选框、区分有效与断开继承路径、412 冲突一键重载保留草稿`）
+|link:test-cases/ROLE-02/cases.adoc[ROLE-02 授权版本黑盒用例]，`ConcurrencyWriteSkewTest#concurrentRoleGrantReplacementWithSameEtagPreservesTheFirstCommit` 验证双线程同版本提交。前端 `permission-tree-and-grants.spec.ts` 和 `rbac-web/e2e/rbac3-acceptance.spec.ts` 的 `UI-03` 核对目录禁选、停用断路及 412 重载。
 
 |`ROLE-03`
 |全局跨系统角色继承图维护
@@ -159,7 +161,7 @@
 
 |`CON-01`
 |用户—角色维度三类（7 种作用域）约束管理
-|创建、启停及停用后删除 `ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SESSION_ROLE_COUNT`、`SSD`、`DSD`、`STATIC_CO`、`DYNAMIC_CO` 共 7 种规则；`DSD`/`DYNAMIC_CO` 允许静态并存指派仅在会话激活期拦截
+|全局管理 `ROLE_HOLDER_COUNT`、`USER_ROLE_COUNT`、`SSD`、`STATIC_CO`，在指定业务系统管理 `SESSION_ROLE_COUNT`、`DSD`、`DYNAMIC_CO`。支持创建、启停及停用后删除。单个直接角色展开后触发 DSD 的候选配置被拒绝，多岗只有在合用时才冲突则由会话校验拦截。
 |互斥集角色数 `< 2`（`400`）；共现规则缺少先决集或依赖集（`400`）；直接删除处于 `ENABLED` 态的规则（`409`）；存量用户角色闭包违背拟启用的静态规则（`409`）
 |互斥集恰好 `2` 个角色下界；基数上限 `maxCount = 1` 边界；停用并物理删除规则后同系统立即复用相同 `code` 创建新规则（`201`）
 |`AbstractThreeParadigmEquivalenceContractTest#chain1_*`、`OcpExtensibilityAndFullPowerReattachTest`。白盒 `ConstraintEvaluatorBoundaryTest` 覆盖角色数上下限、仅设单边界、非法基数定义，以及动态共现时缺少必配角色和继承后满足规则的场景。前端 `rbac-web/tests/constraints-view.spec.ts` 核对规则筛选、基数表单校验、停用时的版本冲突与重载。
@@ -211,7 +213,7 @@
 |`/auth/login`、`/auth/me`、`/auth/api-permissions`、`/auth/api-permissions/{operationId}`（原样回显 `operationId`）、`/auth/permissions/{permission}` 全部返回顶层无包裹 JSON；`CourseIntegrationProxyFilter` 拦截课程 80 路由校验权限并剥离伪造密钥头
 |无效/过期/已撤销 Bearer 令牌返回顶层 `{ code: "UNAUTHORIZED", message }`（`401`）；越权访问课程受控路由返回 `403`；通过代理访问 `POST /api/login` 返回 `404`
 |中心撤销角色权限后，下一笔 `/auth/api-permissions/{operationId}` 与课程代理请求 `0` 秒延迟即刻变为 `allowed: false` / `403`
-|`AbstractThreeParadigmEquivalenceContractTest#order8`、`Rbac3ArchitectureRedlineTest#courseIntegrationProxyFilter_*`、`course-integration/tests/real-environment.test.mjs`
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_courseProjectMgtLogin_minimalJwt_diamondMe_andEchoApiPermission`、`FullPowerReactiveWebFluxR2dbcContractTest`；课程测试启动器的环境隔离见 `course-integration/tests/real-environment.test.mjs`。
 
 |`EXT-02`
 |外部启用态组织架构与在职用户目录契约
@@ -223,7 +225,7 @@
 |`EXT-03`
 |外部业务系统幂等集中审计写入与范围查询
 |`POST /auth/audit-logs` 首次 `requestId` 写入返 `201 Created` 并自动提取 `termId`/`courseId`/`classId`；相同 `requestId` 且同载荷幂等重放返 `200 OK`；拥有 `AV` 权限调用 `GET /auth/audit-logs` 按课程上下文精确过滤
-|相同 `requestId` 但篡改审计载荷重复提交（`409 CONFLICT`）；缺少 `requestId` 或 `type`（`400`）；无 `AV` 权限查询外部审计列表（`403`）
+|相同 `requestId` 但业务载荷不同返回 `400 AUDIT_DUPLICATE_CONFLICT`。缺少必要字段返回 `400`，无 `AV` 权限查询外部审计列表返回 `403`。
 |同一 `requestId` 连续提交 `2` 次：数据库 `sys_audit_log` 严格只增长 `1` 行，第 `1` 次 `201`、第 `2` 次 `200` 且返回相同审计 `id`
 |`AbstractThreeParadigmEquivalenceContractTest#chain2_courseCenterIntegration_idempotentExternalAudit_trustedServiceEndpoints_andAdminAuditQuery`。`TransactionalAuditPersistenceSupportTest` 核对请求标识的 64／65 字符边界、学期课程班级标识补齐和重放时只投影一次。
 

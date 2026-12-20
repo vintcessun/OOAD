@@ -22,6 +22,10 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.core.env.Environment;
@@ -1074,6 +1078,75 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
                 String.class, String.valueOf(id))).containsExactly("USER_UPDATED", "USER_PASSWORD_RESET");
     }
 
+    @ParameterizedTest(name = "ROLE-02-V01 [{index}] 缺失或空白标签")
+    @NullAndEmptySource
+    @Order(10)
+    void role02V01_missingOrEmptyIfMatchLeavesGrantsUnchanged(String ifMatch) throws Exception {
+        Role02Fixture fixture = createRole02Fixture();
+        MvcResult before = readRole02Grants(fixture.path(), fixture.token());
+
+        replaceRole02Grants(fixture.path(), fixture.token(), ifMatch, List.of(fixture.loginUiId()))
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(jsonPath("$.error.code").value("PRECONDITION_FAILED"));
+
+        assertRole02Grants(fixture.path(), fixture.token(), etagOf(before), List.of());
+    }
+
+    @Test
+    @Order(11)
+    @DisplayName("ROLE-02-V02 过期标签返回 412 并保留已写入授权")
+    void role02V02_staleIfMatchLeavesCurrentGrantsUnchanged() throws Exception {
+        Role02Fixture fixture = createRole02Fixture();
+        String oldTag = etagOf(readRole02Grants(fixture.path(), fixture.token()));
+        String newTag = etagOf(replaceRole02Grants(
+                        fixture.path(), fixture.token(), oldTag, List.of(fixture.loginUiId()))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(newTag).isNotEqualTo(oldTag);
+
+        replaceRole02Grants(fixture.path(), fixture.token(), oldTag, List.of())
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(jsonPath("$.error.code").value("PRECONDITION_FAILED"));
+
+        assertRole02Grants(fixture.path(), fixture.token(), newTag, List.of(fixture.loginUiId()));
+    }
+
+    @Test
+    @Order(12)
+    @DisplayName("ROLE-02-V03 最新标签允许保存并返回新标签")
+    void role02V03_currentIfMatchPersistsGrantsAndReturnsNewEtag() throws Exception {
+        Role02Fixture fixture = createRole02Fixture();
+        String oldTag = etagOf(readRole02Grants(fixture.path(), fixture.token()));
+
+        String newTag = etagOf(replaceRole02Grants(
+                        fixture.path(), fixture.token(), oldTag, List.of(fixture.loginUiId()))
+                .andExpect(status().isOk()).andReturn());
+
+        assertThat(newTag).isNotEqualTo(oldTag);
+        assertRole02Grants(fixture.path(), fixture.token(), newTag, List.of(fixture.loginUiId()));
+    }
+
+    @Test
+    @Order(13)
+    @DisplayName("ROLE-02-V04 两个编辑会话用同一旧版本提交不同授权集")
+    void role02V04_twoEditorSessionsCannotOverwriteFirstSave() throws Exception {
+        Role02Fixture fixture = createRole02Fixture();
+        String secondToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        assertThat(secondToken).isNotEqualTo(fixture.token());
+        String firstTag = etagOf(readRole02Grants(fixture.path(), fixture.token()));
+        String secondTag = etagOf(readRole02Grants(fixture.path(), secondToken));
+        assertThat(secondTag).isEqualTo(firstTag);
+
+        String committedTag = etagOf(replaceRole02Grants(
+                        fixture.path(), fixture.token(), firstTag, List.of(fixture.loginUiId()))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(committedTag).isNotEqualTo(firstTag);
+        replaceRole02Grants(fixture.path(), secondToken, secondTag, List.of())
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(jsonPath("$.error.code").value("PRECONDITION_FAILED"));
+
+        assertRole02Grants(fixture.path(), secondToken, committedTag, List.of(fixture.loginUiId()));
+    }
+
     @Test
     @Order(14)
     @DisplayName("CON-02：角色权限基数规则校验存量，支持停用、重新启用和删除")
@@ -2124,6 +2197,211 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
                 Map.of("seniorRoleId", senior, "juniorRoleId", junior));
     }
 
+    @Test
+    @Order(30)
+    @DisplayName("ID-03：退出只撤销当前会话，本人改密同时撤销两个系统的会话")
+    void id03CrossSystemLogoutAndPasswordChange() throws Exception {
+        String username = "qa-cross-system-session";
+        String oldPassword = "QaOld-2026!";
+        String newPassword = "QaNew-2026!";
+        String subject = createIdentityFixture(username, "QA_CROSS_SYSTEM_SESSION", oldPassword);
+
+        String center = loginForToken(username, oldPassword, null, "rbac-center");
+        String course = loginForToken(username, oldPassword, null, "course-project-management");
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + center))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.subject").value(subject));
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + course))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.subject").value(subject));
+        mockMvc.perform(post("/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + course))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + course))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + center))
+                .andExpect(status().isOk());
+
+        String secondCourse = loginForToken(username, oldPassword, null, "course-project-management");
+        writeAdmin(put("/auth/me/password"), center, Map.of("oldPassword", "QaWrong-2026!", "newPassword", newPassword))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + secondCourse))
+                .andExpect(status().isOk());
+        writeAdmin(put("/auth/me/password"), center, Map.of("oldPassword", oldPassword, "newPassword", newPassword))
+                .andExpect(status().isNoContent());
+        for (String oldSession : List.of(center, secondCourse)) {
+            mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + oldSession))
+                    .andExpect(status().isUnauthorized());
+        }
+        String newSession = loginForToken(username, newPassword, null, "course-project-management");
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + newSession))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.subject").value(subject));
+    }
+
+    @Test
+    @Order(31)
+    @DisplayName("ID-01：系统登记页可读到当前开关版本，重复切换与过期提交结果正确")
+    void id01SwitchVersionCanBeReadBackForSuccessiveChanges() throws Exception {
+        String admin = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String code = "qa-switch-read-back";
+        String category = "USER_ROLE_CO_OCCURRENCE";
+        String systems = "/api/v1/systems";
+        JsonNode created = adminData(writeAdmin(post(systems), admin, Map.of("code", code, "name", "开关版本测试"))
+                .andExpect(status().isCreated()));
+        long id = created.path("id").asLong();
+        JsonNode first = registeredSystem(admin, code);
+        long initialVersion = first.path("switchVersions").path(category).asLong(-1);
+        assertThat(initialVersion).isGreaterThanOrEqualTo(0);
+        String switchPath = systems + "/" + id + "/constraint-switches/" + category;
+        setConstraintSwitch(switchPath, admin, initialVersion, false).andExpect(status().isOk());
+
+        JsonNode stopped = registeredSystem(admin, code);
+        assertThat(stopped.path("switches").path(category).asBoolean()).isFalse();
+        long changedVersion = stopped.path("switchVersions").path(category).asLong(-1);
+        assertThat(changedVersion).isGreaterThan(initialVersion);
+        setConstraintSwitch(switchPath, admin, initialVersion, true)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+        assertThat(registeredSystem(admin, code).path("switches").path(category).asBoolean()).isFalse();
+
+        setConstraintSwitch(switchPath, admin, changedVersion, true).andExpect(status().isOk());
+        JsonNode resumed = registeredSystem(admin, code);
+        assertThat(resumed.path("switches").path(category).asBoolean()).isTrue();
+        assertThat(resumed.path("switchVersions").path(category).asLong(-1)).isGreaterThan(changedVersion);
+    }
+
+    private JsonNode registeredSystem(String admin, String code) throws Exception {
+        JsonNode systems = adminData(mockMvc.perform(get("/api/v1/systems")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin)).andExpect(status().isOk()));
+        for (JsonNode system : systems) {
+            if (code.equals(system.path("code").asText())) {
+                return system;
+            }
+        }
+        throw new AssertionError("系统登记结果未找到 " + code);
+    }
+
+    @Test
+    @Order(32)
+    @EnabledIfSystemProperty(named = "rbac3.verifyKnownContractGaps", matches = "true")
+    @DisplayName("待修契约 ID-02：超过 72 字节应在登录参数校验时返回 400")
+    void id02ContractRejectsOverlengthLoginAsInvalidArgument() throws Exception {
+        String username = "qa-login-length";
+        createIdentityFixture(username, "QA_BAD_LOGIN_LENGTH", "QaOld-2026!");
+        String rejected = "Aa1!" + "课".repeat(23);
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", username, "password", rejected,
+                                "systemCode", "rbac-center"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"QaOld-2026!", "qanonumber!"})
+    @Order(33)
+    @EnabledIfSystemProperty(named = "rbac3.verifyKnownContractGaps", matches = "true")
+    @DisplayName("待修契约 ID-03：本人改密拒绝相同或缺少规定字符类型的新密码")
+    void id03ContractRejectsPasswordReuseAndInsufficientComplexity(String proposed) throws Exception {
+        String oldPassword = "QaOld-2026!";
+        String caseName = proposed.equals(oldPassword) ? "REUSE" : "COMPLEXITY";
+        String username = "qa-policy-" + caseName.toLowerCase(java.util.Locale.ROOT);
+        createIdentityFixture(username, "QA_POLICY_" + caseName, oldPassword);
+        String token = loginForToken(username, oldPassword, null, "rbac-center");
+        writeAdmin(put("/auth/me/password"), token, Map.of("oldPassword", oldPassword, "newPassword", proposed))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isOk());
+    }
+
+    @Test
+    @Order(34)
+    @DisplayName("ORG-03：停用叶部门仅含一条逻辑删除的用户记录时，仍不得物理删除")
+    void org03RejectsDepartmentDeletionWithOneHistoricalMember() throws Exception {
+        String admin = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long root = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE parent_id IS NULL", Long.class);
+        String depts = "/api/v1/departments";
+        String code = "QA_HISTORICAL_MEMBER";
+        JsonNode dept = adminData(writeAdmin(post(depts), admin, Map.of("parentId", root, "code", code, "name", "历史成员测试"))
+                .andExpect(status().isCreated()));
+        long departmentId = dept.path("id").asLong();
+        JsonNode member = adminData(writeAdmin(post("/api/v1/users"), admin, Map.of(
+                "username", "qa-historical-member", "name", "测试成员", "departmentId", departmentId,
+                "initialPassword", "QaFixture-2026!", "mustChangePassword", false)).andExpect(status().isCreated()));
+        mockMvc.perform(delete("/api/v1/users/" + member.path("id").asLong())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin))
+                .andExpect(status().isNoContent());
+        String path = depts + "/" + departmentId;
+        writeAdmin(put(path + "/status"), admin, Map.of("status", "DISABLED", "version", dept.path("version").asLong()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + admin))
+                .andExpect(status().isConflict());
+        JsonNode tree = adminData(mockMvc.perform(get(depts + "/tree")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin)).andExpect(status().isOk()));
+        JsonNode retained = findNodeByCode(tree, code);
+        assertThat(retained.path("status").asText()).isEqualTo("DISABLED");
+        assertThat(retained.path("activeUserCount").asInt(-1)).isZero();
+        assertThat(retained.path("totalUserCount").asInt(-1)).isEqualTo(1);
+    }
+
+    @Test
+    @Order(35)
+    @DisplayName("RES-01：停用父菜单立即截断按钮许可，恢复后原会话重新可用")
+    void res01ParentStatusChangesDerivedApiPermissionOnExistingSession() throws Exception {
+        String admin = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String system = "qa-parent-status";
+        String systemPath = "/api/v1/systems/" + system;
+        writeAdmin(post("/api/v1/systems"), admin, Map.of("code", system, "name", "父级权限状态测试"))
+                .andExpect(status().isCreated());
+        JsonNode catalog = adminData(mockMvc.perform(get(systemPath + "/resource-catalog")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin)).andExpect(status().isOk()));
+        long loginId = findNodeByCode(catalog.path("uiNodes"), "LOGIN").path("id").asLong();
+        JsonNode menu = adminData(writeAdmin(post(systemPath + "/ui-resources"), admin,
+                Map.of("parentId", loginId, "type", "MENU", "code", "QA_REPORTS", "labelZh", "测试报表"))
+                .andExpect(status().isCreated()));
+        long menuId = menu.path("id").asLong();
+        JsonNode button = adminData(writeAdmin(post(systemPath + "/ui-resources"), admin,
+                Map.of("parentId", menuId, "type", "BUTTON", "code", "QA_READ", "labelZh", "查看报表"))
+                .andExpect(status().isCreated()));
+        String operation = "qaReadReport";
+        writeAdmin(post(systemPath + "/api-operations"), admin, Map.of(
+                "operationId", operation, "method", "GET", "pathTemplate", "/qa/reports", "accessPolicy", "PROTECTED",
+                "boundUiResourceIds", List.of(button.path("id").asLong()))).andExpect(status().isCreated());
+
+        String username = "qa-resource-member";
+        String password = "QaFixture-2026!";
+        long root = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE parent_id IS NULL", Long.class);
+        JsonNode member = adminData(writeAdmin(post("/api/v1/users"), admin, Map.of(
+                "username", username, "name", "资源权限测试成员", "departmentId", root,
+                "initialPassword", password, "mustChangePassword", false)).andExpect(status().isCreated()));
+        long role = createTestRole(admin, "QA_RESOURCE_MEMBER");
+        grantSystemUiCodes(admin, role, system, List.of("LOGIN", "QA_REPORTS", "QA_READ"));
+        writeAdmin(put("/api/v1/users/" + member.path("id").asLong() + "/roles"), admin, Map.of("roleIds", List.of(role)))
+                .andExpect(status().isOk());
+        String session = loginForToken(username, password, null, system);
+        String check = "/auth/api-permissions/" + operation;
+        mockMvc.perform(get(check).header(HttpHeaders.AUTHORIZATION, "Bearer " + session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(true));
+
+        String statusPath = "/api/v1/ui-resources/" + menuId + "/status";
+        JsonNode disabled = adminData(writeAdmin(put(statusPath), admin,
+                Map.of("status", "DISABLED", "version", menu.path("version").asLong())).andExpect(status().isOk()));
+        mockMvc.perform(get(check).header(HttpHeaders.AUTHORIZATION, "Bearer " + session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(false));
+        writeAdmin(put(statusPath), admin, Map.of("status", "ENABLED", "version", disabled.path("version").asLong()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(check).header(HttpHeaders.AUTHORIZATION, "Bearer " + session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(true));
+    }
+
+    private String createIdentityFixture(String username, String roleCode, String password) throws Exception {
+        String admin = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long root = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE parent_id IS NULL", Long.class);
+        JsonNode account = adminData(writeAdmin(post("/api/v1/users"), admin,
+                Map.of("username", username, "name", "身份契约测试账号", "departmentId", root,
+                        "initialPassword", password, "mustChangePassword", false)).andExpect(status().isCreated()));
+        long role = createTestRole(admin, roleCode);
+        grantSystemUiCodes(admin, role, "rbac-center", List.of("LOGIN"));
+        grantSystemUiCodes(admin, role, "course-project-management", List.of("LOGIN"));
+        writeAdmin(put("/api/v1/users/" + account.path("id").asLong() + "/roles"), admin,
+                Map.of("roleIds", List.of(role))).andExpect(status().isOk());
+        return account.path("subject").asText();
+    }
+
     private ResultActions writeAdmin(MockHttpServletRequestBuilder request, String token, Map<String, ?> body)
             throws Exception {
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -2132,6 +2410,51 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
 
     private JsonNode adminData(ResultActions response) throws Exception {
         return objectMapper.readTree(response.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).path("data");
+    }
+
+    private record Role02Fixture(String path, String token, long loginUiId) {}
+
+    private Role02Fixture createRole02Fixture() throws Exception {
+        String token = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        String code = "ROLE02_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        long roleId = createTestRole(token, code);
+        long loginUiId = jdbcTemplate.queryForObject(
+                "SELECT u.id FROM sys_ui_resource u JOIN sys_system s ON s.id = u.system_id "
+                        + "WHERE s.code = ? AND u.code = ?",
+                Long.class, "rbac-center", "LOGIN");
+        return new Role02Fixture("/api/v1/roles/" + roleId + "/grants/rbac-center", token, loginUiId);
+    }
+
+    private MvcResult readRole02Grants(String path, String token) throws Exception {
+        return mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+    }
+
+    private ResultActions replaceRole02Grants(String path, String token, String ifMatch, List<Long> ids)
+            throws Exception {
+        MockHttpServletRequestBuilder request = put(path)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("uiResourceIds", ids)));
+        if (ifMatch != null) request.header(HttpHeaders.IF_MATCH, ifMatch);
+        return mockMvc.perform(request);
+    }
+
+    private String etagOf(MvcResult result) {
+        String etag = result.getResponse().getHeader(HttpHeaders.ETAG);
+        assertThat(etag).isNotBlank();
+        return etag;
+    }
+
+    private void assertRole02Grants(String path, String token, String expectedTag, List<Long> expectedIds)
+            throws Exception {
+        MvcResult result = readRole02Grants(path, token);
+        assertThat(etagOf(result)).isEqualTo(expectedTag);
+        JsonNode grantIds = objectMapper.readTree(result.getResponse().getContentAsString())
+                .path("data").path("directUiResourceIds");
+        assertThat(grantIds.isArray()).isTrue();
+        assertThat(grantIds).extracting(JsonNode::longValue).containsExactlyElementsOf(expectedIds);
     }
 
     private long createTestRole(String token, String code) throws Exception {
