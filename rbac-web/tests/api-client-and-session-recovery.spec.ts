@@ -521,9 +521,10 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
     expect(wrapper.get('[data-testid="activatable-role-COURSE_AUDITOR"]').classes()).not.toContain('is-conflict-highlight')
   })
 
-  it('鉴权排查视图：快速判定 503 失败时仍独立保留五步路径解释并展示失败 TraceId，且用户选择器支持远端关键词搜索突破首批 100 人限制', async () => {
+  it.each([false, true])('鉴权排查视图：远端搜索用户后仅在双平面追加快速判定，单侧 503 保留解释和追踪号（双平面=%s）', async dualPlane => {
     vi.useFakeTimers()
     const searchedKeywords: Array<string | undefined> = []
+    const diagnosisRequests: string[] = []
 
     rbac3Client.defaults.adapter = vi.fn(async config => {
       const url = config.url ?? ''
@@ -532,7 +533,7 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
         return {
           status: 200,
           statusText: 'OK',
-          headers: {},
+          headers: dualPlane ? { 'x-rbac3-evaluation-plane': 'fullpower-reactive' } : {},
           config,
           data: {
             traceId: 'tr-sys',
@@ -607,6 +608,7 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
         }
       }
       if (url === '/api/v1/authorization/evaluations' && method === 'POST') {
+        diagnosisRequests.push('evaluations')
         return Promise.reject({
           config,
           response: {
@@ -620,6 +622,7 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
         })
       }
       if (url === '/api/v1/authorization/explanations' && method === 'POST') {
+        diagnosisRequests.push('explanations')
         return {
           status: 200,
           statusText: 'OK',
@@ -664,13 +667,16 @@ describe('RBAC3 统一 API 客户端、双平面分流路由与全局会话激�
       userSelect.vm.$emit('update:value', 150)
       await flushPromises()
 
-      // 2. 点击「执行鉴权诊断与路径解释」：快速判定 503 失败，MVC 五步路径解释 200 成功
+      // 2. 单 MVC 只需一次推导，双平面要独立展示 WebFlux 失败和 MVC 成功。
       await wrapper.get('[data-testid="btn-run-authz-diagnosis"]').trigger('click')
       await flushPromises()
 
-      // 3. 右侧必须同时展示失败的快速判定追踪号 69e56ab51d364fe2 与完整成功的五步路径解释 71f6223c862f4821！
-      expect(wrapper.get('[data-testid="authz-eval-error"]').text()).toContain('授权状态存储暂时不可用')
-      expect(wrapper.get('[data-testid="authz-eval-error"]').text()).toContain('69e56ab51d364fe2')
+      expect(diagnosisRequests.sort()).toEqual(dualPlane ? ['evaluations', 'explanations'] : ['explanations'])
+      expect(wrapper.find('[data-testid="authz-fast-eval-panel"]').exists()).toBe(dualPlane)
+      if (dualPlane) {
+        expect(wrapper.get('[data-testid="authz-eval-error"]').text()).toContain('授权状态存储暂时不可用')
+        expect(wrapper.get('[data-testid="authz-eval-error"]').text()).toContain('69e56ab51d364fe2')
+      }
       expect(wrapper.get('[data-testid="authz-verdict-banner"]').text()).toContain('允许访问（ALLOW）')
       expect(wrapper.get('[data-testid="authz-verdict-banner"]').text()).toContain('目标接口 CR 经有效按钮 MCOR 映射推导放行')
       expect(wrapper.text()).toContain('71f6223c862f4821')

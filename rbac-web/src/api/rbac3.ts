@@ -537,6 +537,7 @@ export interface AuthorizationExplanationVO {
 export interface AdminEnvelopeResponse<T> {
   data: T
   traceId: string
+  reactiveEvaluation?: boolean
 }
 
 interface AdminErrorBody {
@@ -684,6 +685,10 @@ async function requestAdmin<T>(config: AxiosRequestConfig): Promise<AdminEnvelop
     if (resp.status === 204) {
       const headerTrace = typeof resp.headers?.['x-trace-id'] === 'string' ? resp.headers['x-trace-id'] : ''
       return { data: undefined as T, traceId: headerTrace }
+    }
+    if (config.url === '/api/v1/systems' && config.method === 'GET'
+        && resp.headers?.['x-rbac3-evaluation-plane'] === 'fullpower-reactive') {
+      return { ...resp.data, reactiveEvaluation: true }
     }
     return resp.data
   } catch (error) {

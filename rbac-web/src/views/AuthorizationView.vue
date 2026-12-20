@@ -44,6 +44,7 @@ const form = reactive({
   uiPermissionCode: 'MCOR',
 })
 
+const reactiveEvaluation = ref(false)
 const evalResult = ref<AuthorizationEvaluationVO | null>(null)
 const evalError = ref('')
 const evalErrorTraceId = ref('')
@@ -106,6 +107,7 @@ async function loadMetadata() {
       rbac3AdminApi.searchUsers({ page: 1, pageSize: 50 }),
     ])
     systems.value = sysResp.data
+    reactiveEvaluation.value = sysResp.reactiveEvaluation === true
     users.value = userResp.data.items
     if (!systems.value.some(s => s.code === form.systemCode) && systems.value[0]) {
       form.systemCode = systems.value[0].code
@@ -209,13 +211,14 @@ async function runDiagnosis() {
       apiOperationId: form.targetType === 'API' ? form.apiOperationId : undefined,
       uiPermissionCode: form.targetType === 'UI' ? form.uiPermissionCode : undefined,
     }
+    // 单 MVC 的解释已包含判定结论，仅在独立 WebFlux 平面上追加对照。
     const [evalSettled, expSettled] = await Promise.allSettled([
-      rbac3Chain2Api.evaluateAuthorization(payload),
+      reactiveEvaluation.value ? rbac3Chain2Api.evaluateAuthorization(payload) : null,
       rbac3Chain2Api.explainAuthorization(payload),
     ])
 
     if (evalSettled.status === 'fulfilled') {
-      evalResult.value = evalSettled.value.data
+      evalResult.value = evalSettled.value?.data ?? null
     } else {
       evalResult.value = null
       evalError.value = formatApiError(evalSettled.reason, '高频快速鉴权判定失败')
@@ -366,7 +369,7 @@ onBeforeUnmount(() => {
 
         <div v-else class="record-form">
           <!-- 1. 高频快速判定结果或单侧失败追踪号 -->
-          <div class="plane-result-card" data-testid="authz-fast-eval-panel">
+          <div v-if="reactiveEvaluation" class="plane-result-card" data-testid="authz-fast-eval-panel">
             <div class="plane-result-head">
               <strong>高频快速判定（WebFlux / R2DBC 平面）</strong>
               <NTag v-if="evalResult" size="small" :type="evalResult.allowed ? 'success' : 'error'" :bordered="false">
