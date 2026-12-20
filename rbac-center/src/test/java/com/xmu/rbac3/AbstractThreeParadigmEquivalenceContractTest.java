@@ -1595,6 +1595,525 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
         addEdge(token, parent, child).andExpect(status().isCreated());
     }
 
+    /**
+     * ID-05 跨部门调动全分支契约验证：
+     * 核验跨子树越权调动拒绝（403）、停用或不存在目标部门拒绝（409/404）、过期乐观锁版本拒绝（409）、
+     * 最后一位可用超级管理员调动失权保护（409 LAST_SUPER_ADMIN）、同部门幂等保持，
+     * 以及合法跨部门调动后清空原部门直接角色并使调动前会话令牌即刻失效（401）。
+     */
+    @Test
+    @Order(26)
+    void id05MoveUserDepartmentLifecycleAndBoundaries() throws Exception {
+        String adminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long rootDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU'", Long.class);
+        long adminUserId = jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE username = 'admin'", Long.class);
+
+        JsonNode deptA = adminData(writeAdmin(post("/api/v1/departments"), adminToken,
+                Map.of("parentId", rootDeptId, "code", "QA_MOVE_A", "name", "调动源部门A")).andExpect(status().isCreated()));
+        JsonNode deptB = adminData(writeAdmin(post("/api/v1/departments"), adminToken,
+                Map.of("parentId", rootDeptId, "code", "QA_MOVE_B", "name", "调动目标部门B")).andExpect(status().isCreated()));
+        JsonNode deptOff = adminData(writeAdmin(post("/api/v1/departments"), adminToken,
+                Map.of("parentId", rootDeptId, "code", "QA_MOVE_OFF", "name", "已停用调入部门")).andExpect(status().isCreated()));
+        long deptAId = deptA.path("id").asLong();
+        long deptBId = deptB.path("id").asLong();
+        long deptOffId = deptOff.path("id").asLong();
+        writeAdmin(put("/api/v1/departments/" + deptOffId + "/status"), adminToken,
+                Map.of("status", "DISABLED", "version", deptOff.path("version").asLong())).andExpect(status().isOk());
+
+        long subMgrRole = createTestRole(adminToken, "QA_MOVE_SUB_MGR");
+        grantSystemUiCodes(adminToken, subMgrRole, "rbac-center", List.of("LOGIN", "USER_VIEW", "USER_EDIT", "DEPT_VIEW"));
+        long staffRole = createTestRole(adminToken, "QA_MOVE_STAFF");
+        grantSystemUiCodes(adminToken, staffRole, "course-project-management", List.of("LOGIN"));
+
+        writeAdmin(put("/api/v1/departments/" + deptAId + "/allowed-roles"), adminToken,
+                Map.of("roleIds", List.of(subMgrRole, staffRole))).andExpect(status().isOk());
+        writeAdmin(put("/api/v1/departments/" + deptBId + "/allowed-roles"), adminToken,
+                Map.of("roleIds", List.of(staffRole))).andExpect(status().isOk());
+
+        JsonNode mgrUser = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_move_mgr_a", "initialPassword", "Rbac3@2026", "name", "源部门管理员",
+                "departmentId", deptAId, "mustChangePassword", false)).andExpect(status().isCreated()));
+        writeAdmin(post("/api/v1/users/" + mgrUser.path("id").asLong() + "/roles"), adminToken,
+                Map.of("roleId", subMgrRole)).andExpect(status().isOk());
+        String subMgrToken = loginForToken("qa_move_mgr_a", "Rbac3@2026", null, "rbac-center");
+
+        JsonNode mover = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_mover_staff", "initialPassword", "Rbac3@2026", "name", "待调动教职工",
+                "departmentId", deptAId, "mustChangePassword", false)).andExpect(status().isCreated()));
+        long moverId = mover.path("id").asLong();
+        writeAdmin(post("/api/v1/users/" + moverId + "/roles"), adminToken,
+                Map.of("roleId", staffRole)).andExpect(status().isOk());
+
+        JsonNode externalUserB = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_other_dept_b", "initialPassword", "Rbac3@2026", "name", "邻院教职工",
+                "departmentId", deptBId, "mustChangePassword", false)).andExpect(status().isCreated()));
+
+        String moverOldToken = loginForToken("qa_mover_staff", "Rbac3@2026", List.of("course-project-management"), null);
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + moverOldToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[0]").value("QA_MOVE_STAFF"));
+
+        long moverVersion = adminData(mockMvc.perform(get("/api/v1/users/" + moverId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)).andExpect(status().isOk()))
+                .path("version").asLong();
+
+        // 1. 仅管辖源部门A的子树管理员尝试把人员调出至部门B，或把部门B人员调入部门A -> 均 403 拒绝且原会话不受损
+        writeAdmin(put("/api/v1/users/" + moverId + "/department"), subMgrToken,
+                Map.of("targetDepartmentId", deptBId, "version", moverVersion))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        writeAdmin(put("/api/v1/users/" + externalUserB.path("id").asLong() + "/department"), subMgrToken,
+                Map.of("targetDepartmentId", deptAId, "version", externalUserB.path("version").asLong()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + moverOldToken))
+                .andExpect(status().isOk());
+
+        // 2. 调入已停用部门（409）、不存在部门（404）、过期版本（409 VERSION_CONFLICT）与唯一超管失权保护（409 LAST_SUPER_ADMIN）
+        writeAdmin(put("/api/v1/users/" + moverId + "/department"), adminToken,
+                Map.of("targetDepartmentId", deptOffId, "version", moverVersion))
+                .andExpect(status().isConflict());
+        writeAdmin(put("/api/v1/users/" + moverId + "/department"), adminToken,
+                Map.of("targetDepartmentId", 999999L, "version", moverVersion))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("DEPARTMENT_NOT_FOUND"));
+        writeAdmin(put("/api/v1/users/" + moverId + "/department"), adminToken,
+                Map.of("targetDepartmentId", deptBId, "version", moverVersion + 50))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+
+        long adminVersion = jdbcTemplate.queryForObject("SELECT version FROM sys_user WHERE id = ?", Long.class, adminUserId);
+        writeAdmin(put("/api/v1/users/" + adminUserId + "/department"), adminToken,
+                Map.of("targetDepartmentId", deptBId, "version", adminVersion))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("LAST_SUPER_ADMIN"));
+
+        // 3. 同部门幂等调动保持原有直接角色不变
+        JsonNode sameDept = adminData(writeAdmin(put("/api/v1/users/" + moverId + "/department"), adminToken,
+                Map.of("targetDepartmentId", deptAId, "version", moverVersion)).andExpect(status().isOk()));
+        assertThat(sameDept.path("departmentId").asLong()).isEqualTo(deptAId);
+        assertThat(sameDept.path("directRoles")).hasSize(1);
+
+        // 4. 合法跨部门调动至启用部门B：清空原部门直接角色，且调动前签发的旧 JWT 即刻返回 401
+        JsonNode moved = adminData(writeAdmin(put("/api/v1/users/" + moverId + "/department"), adminToken,
+                Map.of("targetDepartmentId", deptBId, "version", sameDept.path("version").asLong()))
+                .andExpect(status().isOk()));
+        assertThat(moved.path("departmentId").asLong()).isEqualTo(deptBId);
+        assertThat(moved.path("directRoles")).isEmpty();
+
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + moverOldToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * ROLE-04 角色物理删除与六表引用完整性边界验证：
+     * 核验不存在角色（404）、内置超管角色（409）、启用态角色（409）以及停用后仍残留部门准入、用户指派、继承边、
+     * 系统直接 UI 授权或约束成员任一单条引用时一律拒绝删除（409），全部解除且处于停用态后物理删除成功（204 -> 再查 404）。
+     */
+    @Test
+    @Order(27)
+    void role04DeleteDisabledZeroReferenceRoleAndRejectRemainingReferences() throws Exception {
+        String adminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long superAdminRoleId = jdbcTemplate.queryForObject("SELECT id FROM sys_role WHERE code = 'SUPER_ADMIN'", Long.class);
+        long rootDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU'", Long.class);
+
+        mockMvc.perform(delete("/api/v1/roles/999999").header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("ROLE_NOT_FOUND"));
+
+        mockMvc.perform(delete("/api/v1/roles/" + superAdminRoleId).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PROTECTED_CORE_MODIFICATION_FORBIDDEN"));
+
+        long targetRole = createTestRole(adminToken, "QA_ROLE04_TARGET");
+        long peerRole = createTestRole(adminToken, "QA_ROLE04_PEER");
+
+        // 启用态直接删除 -> 409 拒绝
+        mockMvc.perform(delete("/api/v1/roles/" + targetRole).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+
+        JsonNode tempDept = adminData(writeAdmin(post("/api/v1/departments"), adminToken,
+                Map.of("parentId", rootDeptId, "code", "QA_ROLE04_DEPT", "name", "角色删除引用测试系"))
+                .andExpect(status().isCreated()));
+        long tempDeptId = tempDept.path("id").asLong();
+        writeAdmin(put("/api/v1/departments/" + tempDeptId + "/allowed-roles"), adminToken,
+                Map.of("roleIds", List.of(targetRole))).andExpect(status().isOk());
+
+        JsonNode holder = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_role04_holder", "initialPassword", "Rbac3@2026", "name", "角色引用持有者",
+                "departmentId", tempDeptId, "mustChangePassword", false)).andExpect(status().isCreated()));
+        long holderId = holder.path("id").asLong();
+        writeAdmin(post("/api/v1/users/" + holderId + "/roles"), adminToken, Map.of("roleId", targetRole))
+                .andExpect(status().isOk());
+
+        // 停用目标角色后逐类验证单条残留引用对物理删除的阻断
+        long roleVer = jdbcTemplate.queryForObject("SELECT version FROM sys_role WHERE id = ?", Long.class, targetRole);
+        writeAdmin(put("/api/v1/roles/" + targetRole + "/status"), adminToken,
+                Map.of("status", "DISABLED", "version", roleVer)).andExpect(status().isOk());
+
+        // 引用 1：仍有部门角色准入与用户指派 -> 409；先移除部门准入（同步回收该部门成员直接指派）验证仅剩用户/准入解除
+        mockMvc.perform(delete("/api/v1/roles/" + targetRole).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+
+        // 先保留用户指派（直接验证单独 sys_user_role 引用阻断：用另一已清空准入但先把用户移除前对比）
+        // 此处先单独清空用户角色，验证仅残留部门准入（引用 1）仍返回 409
+        writeAdmin(put("/api/v1/users/" + holderId + "/roles"), adminToken, Map.of("roleIds", List.of()))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/roles/" + targetRole).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+        writeAdmin(put("/api/v1/departments/" + tempDeptId + "/allowed-roles"), adminToken, Map.of("roleIds", List.of()))
+                .andExpect(status().isOk());
+
+        // 引用 2：仅残留一条继承边（peerRole -> targetRole）-> 409
+        addEdge(adminToken, peerRole, targetRole).andExpect(status().isCreated());
+        mockMvc.perform(delete("/api/v1/roles/" + targetRole).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/v1/role-hierarchy/edges/" + peerRole + "/" + targetRole)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        // 引用 3：仅残留一条系统 UI 直接赋权 -> 409
+        grantSystemUiCodes(adminToken, targetRole, "course-project-management", List.of("LOGIN"));
+        mockMvc.perform(delete("/api/v1/roles/" + targetRole).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+        grantSystemUiCodes(adminToken, targetRole, "course-project-management", List.of());
+
+        // 引用 4：仅残留一条约束成员引用 -> 409
+        Map<String, Object> ssdBody = new java.util.LinkedHashMap<>(exclusion("SSD", targetRole, peerRole));
+        ssdBody.put("code", "QA_ROLE04_SSD_REF");
+        JsonNode ssdRule = adminData(writeAdmin(post("/api/v1/systems/_global/constraints"), adminToken, ssdBody)
+                .andExpect(status().isCreated()));
+        mockMvc.perform(delete("/api/v1/roles/" + targetRole).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+        long ssdId = ssdRule.path("id").asLong();
+        writeAdmin(put("/api/v1/constraints/" + ssdId + "/status"), adminToken,
+                Map.of("status", "DISABLED", "version", ssdRule.path("version").asLong())).andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/constraints/" + ssdId).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        // 停用态且全库零引用：物理删除返回 204，随后回查返回 404
+        mockMvc.perform(delete("/api/v1/roles/" + targetRole).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/roles/" + targetRole + "/provenance/rbac-center")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("ROLE_NOT_FOUND"));
+    }
+
+    /**
+     * ORG-04 部门角色准入预览/替换一致性与 ID-06 整组替换用户角色原子回滚验证：
+     * 核验准入移除预览的受影响成员与实际替换回收 100% 一致并使受影响成员旧令牌失效，
+     * 缩减准入引发静态共现违约时事务回滚，以及整组替换用户角色遇非准入角色（403）或 SSD/STATIC_CO 冲突（409）时原授权毫发无损。
+     */
+    @Test
+    @Order(28)
+    void org04AndId06DepartmentAllowedRolePreviewRevocationAndBatchUserRoleRollback() throws Exception {
+        String adminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long rootDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU'", Long.class);
+
+        JsonNode dept = adminData(writeAdmin(post("/api/v1/departments"), adminToken,
+                Map.of("parentId", rootDeptId, "code", "QA_ORG04_DEPT", "name", "准入与批量赋权测试系"))
+                .andExpect(status().isCreated()));
+        long deptId = dept.path("id").asLong();
+
+        long roleKeep = createTestRole(adminToken, "QA_ORG04_KEEP");
+        long roleDrop = createTestRole(adminToken, "QA_ORG04_DROP");
+        long roleOutside = createTestRole(adminToken, "QA_ORG04_OUTSIDE");
+        long roleMutex1 = createTestRole(adminToken, "QA_ID06_MUTEX1");
+        long roleMutex2 = createTestRole(adminToken, "QA_ID06_MUTEX2");
+        long roleAnt = createTestRole(adminToken, "QA_ID06_ANT");
+        long roleCon = createTestRole(adminToken, "QA_ID06_CON");
+        long deptOpRole = createTestRole(adminToken, "QA_ID06_DEPT_OP");
+
+        grantSystemUiCodes(adminToken, roleKeep, "course-project-management", List.of("LOGIN"));
+        grantSystemUiCodes(adminToken, roleDrop, "course-project-management", List.of("LOGIN"));
+        grantSystemUiCodes(adminToken, deptOpRole, "rbac-center", List.of("LOGIN", "USER_VIEW", "USER_ROLE_EDIT"));
+
+        writeAdmin(put("/api/v1/departments/" + deptId + "/allowed-roles"), adminToken,
+                Map.of("roleIds", List.of(roleKeep, roleDrop, roleMutex1, roleMutex2, roleAnt, roleCon, deptOpRole)))
+                .andExpect(status().isOk());
+
+        JsonNode u1 = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_org04_u1", "initialPassword", "Rbac3@2026", "name", "成员甲",
+                "departmentId", deptId, "mustChangePassword", false)).andExpect(status().isCreated()));
+        JsonNode u2 = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_org04_u2", "initialPassword", "Rbac3@2026", "name", "成员乙",
+                "departmentId", deptId, "mustChangePassword", false)).andExpect(status().isCreated()));
+        JsonNode deptOpUser = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_id06_op", "initialPassword", "Rbac3@2026", "name", "系部角色管理员",
+                "departmentId", deptId, "mustChangePassword", false)).andExpect(status().isCreated()));
+        long u1Id = u1.path("id").asLong();
+        long u2Id = u2.path("id").asLong();
+
+        writeAdmin(put("/api/v1/users/" + u1Id + "/roles"), adminToken,
+                Map.of("roleIds", List.of(roleKeep, roleDrop))).andExpect(status().isOk());
+        writeAdmin(put("/api/v1/users/" + u2Id + "/roles"), adminToken,
+                Map.of("roleIds", List.of(roleKeep))).andExpect(status().isOk());
+        writeAdmin(put("/api/v1/users/" + deptOpUser.path("id").asLong() + "/roles"), adminToken,
+                Map.of("roleIds", List.of(deptOpRole))).andExpect(status().isOk());
+
+        String u1OldToken = loginForToken("qa_org04_u1", "Rbac3@2026", List.of("course-project-management"), null);
+        String deptOpToken = loginForToken("qa_id06_op", "Rbac3@2026", null, "rbac-center");
+
+        // 1. ORG-04 预览移除 roleDrop：仅成员甲命中受影响列表，成员乙不受影响
+        List<Long> shrunkAllowed = List.of(roleKeep, roleMutex1, roleMutex2, roleAnt, roleCon, deptOpRole);
+        JsonNode preview = adminData(writeAdmin(post("/api/v1/departments/" + deptId + "/allowed-roles/preview"),
+                adminToken, Map.of("roleIds", shrunkAllowed)).andExpect(status().isOk()));
+        assertThat(preview.path("removedRoles")).extracting(n -> n.path("code").asText())
+                .containsExactly("QA_ORG04_DROP");
+        assertThat(preview.path("affectedMembers")).hasSize(1);
+        assertThat(preview.path("affectedMembers").get(0).path("username").asText()).isEqualTo("qa_org04_u1");
+        assertThat(preview.path("affectedMembers").get(0).path("revokedRoleCodes"))
+                .extracting(JsonNode::asText).containsExactly("QA_ORG04_DROP");
+
+        // 执行替换后，成员甲实际剩余直接角色与预览严格一致（仅剩 QA_ORG04_KEEP），旧令牌失效返 401
+        writeAdmin(put("/api/v1/departments/" + deptId + "/allowed-roles"), adminToken,
+                Map.of("roleIds", shrunkAllowed)).andExpect(status().isOk());
+        assertThat(directRoleCodesOfUser(adminToken, u1Id)).containsExactly("QA_ORG04_KEEP");
+        assertThat(directRoleCodesOfUser(adminToken, u2Id)).containsExactly("QA_ORG04_KEEP");
+        mockMvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + u1OldToken))
+                .andExpect(status().isUnauthorized());
+
+        // 2. 配置全局 SSD 与 STATIC_CO，验证 ID-06 成套合法替换成功、非法组合提交后原授权完全不变，以及 ORG-04 缩减引发静态共现违约回滚
+        Map<String, Object> ssdBody = new java.util.LinkedHashMap<>(exclusion("SSD", roleMutex1, roleMutex2));
+        ssdBody.put("code", "QA_ID06_BATCH_SSD");
+        JsonNode ssdRule = adminData(writeAdmin(post("/api/v1/systems/_global/constraints"), adminToken, ssdBody)
+                .andExpect(status().isCreated()));
+        JsonNode coRule = adminData(writeAdmin(post("/api/v1/systems/_global/constraints"), adminToken, Map.of(
+                "code", "QA_ID06_BATCH_CO", "name", "静态共现对", "dimension", "USER_ROLE",
+                "kind", "CO_OCCURRENCE", "scope", "STATIC_CO",
+                "antecedentRoleId", roleAnt, "consequentRoleIds", List.of(roleCon)))
+                .andExpect(status().isCreated()));
+
+        try {
+            // 非法组合 A：同时提交 SSD 互斥双角色 -> 409，u1 原有 [QA_ORG04_KEEP] 不变
+            writeAdmin(put("/api/v1/users/" + u1Id + "/roles"), adminToken,
+                    Map.of("roleIds", List.of(roleKeep, roleMutex1, roleMutex2)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("CONSTRAINT_VIOLATION"));
+            assertThat(directRoleCodesOfUser(adminToken, u1Id)).containsExactly("QA_ORG04_KEEP");
+
+            // 非法组合 B：仅提交先决角色 roleAnt 缺少伴随 roleCon -> 409，u1 原有 [QA_ORG04_KEEP] 不变
+            writeAdmin(put("/api/v1/users/" + u1Id + "/roles"), adminToken,
+                    Map.of("roleIds", List.of(roleKeep, roleAnt)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("CONSTRAINT_VIOLATION"));
+            assertThat(directRoleCodesOfUser(adminToken, u1Id)).containsExactly("QA_ORG04_KEEP");
+
+            // 非法组合 C：系部非超管操作者尝试授予未列入部门白名单的 roleOutside -> 403，u1 原授权不变
+            writeAdmin(put("/api/v1/users/" + u1Id + "/roles"), deptOpToken,
+                    Map.of("roleIds", List.of(roleOutside)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+            assertThat(directRoleCodesOfUser(adminToken, u1Id)).containsExactly("QA_ORG04_KEEP");
+
+            // 合法成套替换：成员乙一次性整组授予 {roleKeep, roleAnt, roleCon} 成功
+            writeAdmin(put("/api/v1/users/" + u2Id + "/roles"), adminToken,
+                    Map.of("roleIds", List.of(roleKeep, roleAnt, roleCon))).andExpect(status().isOk());
+            assertThat(directRoleCodesOfUser(adminToken, u2Id))
+                    .containsExactlyInAnyOrder("QA_ORG04_KEEP", "QA_ID06_ANT", "QA_ID06_CON");
+
+            // ORG-04 缩减部门准入仅移除伴随角色 roleCon 导致成员乙违背 STATIC_CO -> 409 原子回滚，成员乙原有三角色不变
+            writeAdmin(put("/api/v1/departments/" + deptId + "/allowed-roles"), adminToken,
+                    Map.of("roleIds", List.of(roleKeep, roleMutex1, roleMutex2, roleAnt, deptOpRole)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("CONSTRAINT_VIOLATION"));
+            assertThat(directRoleCodesOfUser(adminToken, u2Id))
+                    .containsExactlyInAnyOrder("QA_ORG04_KEEP", "QA_ID06_ANT", "QA_ID06_CON");
+        } finally {
+            writeAdmin(put("/api/v1/users/" + u2Id + "/roles"), adminToken, Map.of("roleIds", List.of()))
+                    .andExpect(status().isOk());
+            for (JsonNode r : List.of(ssdRule, coRule)) {
+                long cid = r.path("id").asLong();
+                writeAdmin(put("/api/v1/constraints/" + cid + "/status"), adminToken,
+                        Map.of("status", "DISABLED", "version", r.path("version").asLong())).andExpect(status().isOk());
+                mockMvc.perform(delete("/api/v1/constraints/" + cid)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                        .andExpect(status().isNoContent());
+            }
+        }
+    }
+
+    /**
+     * ROLE-01 全局角色编辑乐观锁保护与 ROLE-05 用户有效权限菱形多路径（含断路）溯源验证：
+     * 核验角色修改名称描述后版本号递增、旧版本重复提交返回 409 VERSION_CONFLICT；
+     * 核验用户有效权限查询同时保留直接授予与两条菱形继承路径（共 3 条来源）、中间角色停用后保留断路原因且另一支路维持权限与推导 API 有效，
+     * 以及跨部门子树越权查询他人有效权限返回 403。
+     */
+    @Test
+    @Order(29)
+    void role01AndRole05UpdateRoleVersionGuardAndDiamondEffectivePermissions() throws Exception {
+        String adminToken = loginForToken("admin", "Rbac3@2026", null, "rbac-center");
+        long rootDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU'", Long.class);
+        long infoDeptId = jdbcTemplate.queryForObject("SELECT id FROM sys_department WHERE code = 'XMU-INFO'", Long.class);
+
+        // 1. ROLE-01 编辑角色与乐观锁版本冲突拦截
+        long editableRole = createTestRole(adminToken, "QA_ROLE01_EDIT");
+        long initVersion = jdbcTemplate.queryForObject("SELECT version FROM sys_role WHERE id = ?", Long.class, editableRole);
+        JsonNode updatedRole = adminData(writeAdmin(put("/api/v1/roles/" + editableRole), adminToken,
+                Map.of("name", "已修订全局角色", "description", "更新后的职责说明", "version", initVersion))
+                .andExpect(status().isOk()));
+        assertThat(updatedRole.path("name").asText()).isEqualTo("已修订全局角色");
+        assertThat(updatedRole.path("description").asText()).isEqualTo("更新后的职责说明");
+        assertThat(updatedRole.path("version").asLong()).isEqualTo(initVersion + 1);
+
+        writeAdmin(put("/api/v1/roles/" + editableRole), adminToken,
+                Map.of("name", "过期版本覆盖尝试", "description", "不应生效", "version", initVersion))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
+        assertThat(jdbcTemplate.queryForObject("SELECT name FROM sys_role WHERE id = ?", String.class, editableRole))
+                .isEqualTo("已修订全局角色");
+
+        // 2. ROLE-05 构造独立业务系统与菱形继承图 TOP -> {LEFT, RIGHT} -> LEAF，核验直接+双菱形共 3 条来源路径及中间停用断路溯源
+        String sysCode = "qa-role05-sys";
+        writeAdmin(post("/api/v1/systems"), adminToken, Map.of("code", sysCode, "name", "多路径溯源测试系统"))
+                .andExpect(status().isCreated());
+        JsonNode loginNode = adminData(mockMvc.perform(get("/api/v1/systems/" + sysCode + "/resource-catalog")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)).andExpect(status().isOk()))
+                .path("uiNodes").get(0);
+        long loginId = loginNode.path("id").asLong();
+        JsonNode reportMenu = adminData(writeAdmin(post("/api/v1/systems/" + sysCode + "/ui-resources"), adminToken,
+                Map.of("parentId", loginId, "type", "MENU", "code", "QA_REPORT_MENU",
+                        "labelZh", "报表中心", "frontendPath", "/reports")).andExpect(status().isCreated()));
+        JsonNode exportBtn = adminData(writeAdmin(post("/api/v1/systems/" + sysCode + "/ui-resources"), adminToken,
+                Map.of("parentId", reportMenu.path("id").asLong(), "type", "BUTTON", "code", "QA_EXPORT_BTN",
+                        "labelZh", "导出报表")).andExpect(status().isCreated()));
+        writeAdmin(post("/api/v1/systems/" + sysCode + "/api-operations"), adminToken,
+                Map.of("operationId", "qaExportReport", "method", "GET", "pathTemplate", "/api/qa-reports/export",
+                        "accessPolicy", "PROTECTED", "boundUiResourceIds", List.of(exportBtn.path("id").asLong())))
+                .andExpect(status().isCreated());
+
+        long topRole = createTestRole(adminToken, "QA_R05_TOP");
+        long leftRole = createTestRole(adminToken, "QA_R05_LEFT");
+        long rightRole = createTestRole(adminToken, "QA_R05_RIGHT");
+        long leafRole = createTestRole(adminToken, "QA_R05_LEAF");
+        addEdge(adminToken, topRole, leftRole).andExpect(status().isCreated());
+        addEdge(adminToken, topRole, rightRole).andExpect(status().isCreated());
+        addEdge(adminToken, leftRole, leafRole).andExpect(status().isCreated());
+        addEdge(adminToken, rightRole, leafRole).andExpect(status().isCreated());
+
+        grantSystemUiCodes(adminToken, leafRole, sysCode, List.of("LOGIN", "QA_REPORT_MENU", "QA_EXPORT_BTN"));
+        grantSystemUiCodes(adminToken, topRole, sysCode, List.of("LOGIN", "QA_REPORT_MENU", "QA_EXPORT_BTN"));
+
+        List<Long> infoAllowed = jdbcTemplate.queryForList(
+                "SELECT role_id FROM sys_department_allowed_role WHERE department_id = ?", Long.class, infoDeptId);
+        List<Long> expandedAllowed = new java.util.ArrayList<>(infoAllowed);
+        expandedAllowed.add(topRole);
+        writeAdmin(put("/api/v1/departments/" + infoDeptId + "/allowed-roles"), adminToken,
+                Map.of("roleIds", expandedAllowed)).andExpect(status().isOk());
+
+        JsonNode subjectUser = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_role05_user", "initialPassword", "Rbac3@2026", "name", "多路径被查用户",
+                "departmentId", infoDeptId, "mustChangePassword", false)).andExpect(status().isCreated()));
+        long subjectUserId = subjectUser.path("id").asLong();
+        writeAdmin(post("/api/v1/users/" + subjectUserId + "/roles"), adminToken, Map.of("roleId", topRole))
+                .andExpect(status().isOk());
+
+        JsonNode effBefore = adminData(mockMvc.perform(
+                        get("/api/v1/users/" + subjectUserId + "/effective-permissions/" + sysCode)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk()));
+        assertThat(effBefore.path("effectiveRoles")).extracting(n -> n.path("code").asText())
+                .containsExactlyInAnyOrder("QA_R05_TOP", "QA_R05_LEFT", "QA_R05_RIGHT", "QA_R05_LEAF");
+        assertThat(effBefore.path("derivedApis")).extracting(n -> n.path("operationId").asText())
+                .containsExactly("qaExportReport");
+
+        JsonNode exportNodeBefore = findNodeByCode(effBefore.path("uiNodes"), "QA_EXPORT_BTN");
+        assertThat(exportNodeBefore.path("effectivelyGranted").asBoolean()).isTrue();
+        assertThat(exportNodeBefore.path("paths")).hasSize(3);
+        assertThat(exportNodeBefore.path("paths")).allMatch(p -> p.path("effective").asBoolean());
+
+        // 停用左支路角色 QA_R05_LEFT：左支路保留断路原因（effective=false），直接路径与右支路维持权限及推导接口有效
+        long leftVer = jdbcTemplate.queryForObject("SELECT version FROM sys_role WHERE id = ?", Long.class, leftRole);
+        writeAdmin(put("/api/v1/roles/" + leftRole + "/status"), adminToken,
+                Map.of("status", "DISABLED", "version", leftVer)).andExpect(status().isOk());
+
+        JsonNode effAfter = adminData(mockMvc.perform(
+                        get("/api/v1/users/" + subjectUserId + "/effective-permissions/" + sysCode)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk()));
+        assertThat(effAfter.path("effectiveRoles")).extracting(n -> n.path("code").asText())
+                .containsExactlyInAnyOrder("QA_R05_TOP", "QA_R05_RIGHT", "QA_R05_LEAF");
+        JsonNode exportNodeAfter = findNodeByCode(effAfter.path("uiNodes"), "QA_EXPORT_BTN");
+        assertThat(exportNodeAfter.path("effectivelyGranted").asBoolean()).isTrue();
+        assertThat(exportNodeAfter.path("paths")).hasSize(3);
+        assertThat(exportNodeAfter.path("paths")).filteredOn(p -> !p.path("effective").asBoolean())
+                .hasSize(1)
+                .allSatisfy(p -> assertThat(p.path("brokenReasonZh").asText()).contains("QA_R05_LEFT"));
+        assertThat(effAfter.path("derivedApis")).extracting(n -> n.path("operationId").asText())
+                .containsExactly("qaExportReport");
+
+        // 3. 跨子树管理员越权查询 XMU-INFO 用户有效权限 -> 403，以及不存在用户/系统 -> 404
+        JsonNode sideDept = adminData(writeAdmin(post("/api/v1/departments"), adminToken,
+                Map.of("parentId", rootDeptId, "code", "QA_R05_SIDE", "name", "旁系独立学院"))
+                .andExpect(status().isCreated()));
+        long sideViewerRole = createTestRole(adminToken, "QA_R05_VIEWER");
+        grantSystemUiCodes(adminToken, sideViewerRole, "rbac-center", List.of("LOGIN", "USER_VIEW"));
+        writeAdmin(put("/api/v1/departments/" + sideDept.path("id").asLong() + "/allowed-roles"), adminToken,
+                Map.of("roleIds", List.of(sideViewerRole))).andExpect(status().isOk());
+        JsonNode sideUser = adminData(writeAdmin(post("/api/v1/users"), adminToken, Map.of(
+                "username", "qa_role05_side_viewer", "initialPassword", "Rbac3@2026", "name", "旁系查看员",
+                "departmentId", sideDept.path("id").asLong(), "mustChangePassword", false)).andExpect(status().isCreated()));
+        writeAdmin(post("/api/v1/users/" + sideUser.path("id").asLong() + "/roles"), adminToken,
+                Map.of("roleId", sideViewerRole)).andExpect(status().isOk());
+        String sideToken = loginForToken("qa_role05_side_viewer", "Rbac3@2026", null, "rbac-center");
+
+        mockMvc.perform(get("/api/v1/users/" + subjectUserId + "/effective-permissions/" + sysCode)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + sideToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+        mockMvc.perform(get("/api/v1/users/999999/effective-permissions/" + sysCode)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("USER_NOT_FOUND"));
+        mockMvc.perform(get("/api/v1/users/" + subjectUserId + "/effective-permissions/non-existent-sys")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("SYSTEM_NOT_FOUND"));
+    }
+
+    /** 按 UI 编码在目标系统资源目录中解析 ID 集合并以最新 ETag 赋权给指定角色。 */
+    private void grantSystemUiCodes(String adminToken, long roleId, String systemCode, List<String> uiCodes)
+            throws Exception {
+        JsonNode catalog = adminData(mockMvc.perform(get("/api/v1/systems/" + systemCode + "/resource-catalog")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)).andExpect(status().isOk()));
+        Set<String> targetCodes = Set.copyOf(uiCodes);
+        List<Long> uiIds = new java.util.ArrayList<>();
+        for (JsonNode n : catalog.path("uiNodes")) {
+            if (targetCodes.contains(n.path("code").asText())) {
+                uiIds.add(n.path("id").asLong());
+            }
+        }
+        assertThat(uiIds).hasSameSizeAs(targetCodes);
+        String grantPath = "/api/v1/roles/" + roleId + "/grants/" + systemCode;
+        String etag = mockMvc.perform(get(grantPath).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        writeAdmin(put(grantPath).header(HttpHeaders.IF_MATCH, etag), adminToken, Map.of("uiResourceIds", uiIds))
+                .andExpect(status().isOk());
+    }
+
+    /** 读取指定用户详情中当前持有的直接角色编码列表。 */
+    private List<String> directRoleCodesOfUser(String token, long userId) throws Exception {
+        JsonNode detail = adminData(mockMvc.perform(get("/api/v1/users/" + userId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isOk()));
+        List<String> codes = new java.util.ArrayList<>();
+        for (JsonNode r : detail.path("directRoles")) {
+            codes.add(r.path("code").asText());
+        }
+        return codes;
+    }
+
+    /** 在有效权限溯源节点数组中按 UI 编码精确定位节点。 */
+    private static JsonNode findNodeByCode(JsonNode nodesArray, String uiCode) {
+        for (JsonNode n : nodesArray) {
+            if (uiCode.equals(n.path("code").asText())) {
+                return n;
+            }
+        }
+        throw new AssertionError("未找到目标 UI 溯源节点: " + uiCode);
+    }
+
     private Map<String, Object> exclusion(String scope, long a, long b) {
         return Map.of("code", "QA_" + scope, "name", scope, "dimension", "USER_ROLE",
                 "kind", "MUTUAL_EXCLUSION", "scope", scope, "maxCount", 1, "memberRoleIds", List.of(a, b));
@@ -1612,7 +2131,7 @@ public abstract class AbstractThreeParadigmEquivalenceContractTest {
     }
 
     private JsonNode adminData(ResultActions response) throws Exception {
-        return objectMapper.readTree(response.andReturn().getResponse().getContentAsString()).path("data");
+        return objectMapper.readTree(response.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).path("data");
     }
 
     private long createTestRole(String token, String code) throws Exception {

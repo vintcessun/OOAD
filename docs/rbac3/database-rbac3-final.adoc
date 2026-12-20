@@ -641,9 +641,9 @@ image::diagrams/database-er-rbac3.png[RBAC3 21 表关系数据库与多存储 ER
 . 日志系统由 `Spring Data MongoDB` 统一承载（`rbac_operation_logs`、`rbac_security_logs`、`rbac_audit_log_views`），高频读缓存由 `Spring Cache` + 作用域 `closure_version` 快照承载，彻底消除全局锁热点与全库缓存雪崩。
 
 
-== 既有数据库升级到 V3
+== 既有数据库升级到 V3 / V4
 
-. 新库直接用 `schema.sql` 和应用种子。已有 V1 库先补 V2，备份后停写，在 MySQL 8 执行一次 `db/migration/V3__constraint_ownership.sql`，再启动新版本。DDL 可能隐式提交，失败时从备份恢复。不要在新结构上重复运行迁移。
+. 新库直接用 `schema.sql` 和应用种子。已有 V1 库先补 V2，备份后停写，在 MySQL 8 执行一次 `db/migration/V3__constraint_ownership.sql`，再执行幂等接口与菜单映射补齐脚本 `db/migration/V4__reconcile_core_admin_apis.sql`（为旧库补齐 `getSessionProfile`、`listSystems`、`getSystemResourceCatalog`、`getRoleProvenanceDetails`、`updateConstraintRule` 及 `ROLE_HIER_VIEW` / `CONSTRAINT_VIEW` 对应映射，防止因 `Rbac3BootstrapDataInitializer` 跳过非空库导致角色授权页或访问约束页返回 403），最后启动新版本。`V3` 含 DDL 可能隐式提交，失败时从备份恢复，不要在新结构上重复运行 `V3`；`V4` 支持安全幂等重跑。
 . 先核对 `sys_system.code` 未占用 `_global`，检查历史 SSD 和 DSD 是否已让单个角色冲突。迁移保留规则 ID、成员和阈值，不自动改写继承图。若旧数据存在结构冲突，发布前先消解冲突或停用冲突规则，修复后重新启用以触发复核。
 . 保留原系统开关及动态、权限规则。四类静态规则移到 0 并递增版本。原系统停用、类别关闭或缺失时，该规则迁为停用，避免意外生效。三个全局开关默认开启。重名时最小 ID 保留原编码，其他使用 `G<id>_<原编码前40字符>`。预检表唯一键会阻止新编码碰撞。
 . 核对全局开关 3 行、每个系统 6 行，确认迁移前后规则数、成员数不变。全局静态规则直接查库，系统内规则与开关更新按 `system_grant_version` 失效，无需全量清空 Redis。若缺少全局开关，静态合规检查返回 503，避免将未完成的迁移当作主动关闭约束。

@@ -20,7 +20,7 @@
 * **开闭原则（OCP）与满血重附加白盒测试**：`OcpExtensibilityAndFullPowerReattachTest`。
 * **并发防写偏斜工程测试**：`ConcurrencyWriteSkewTest`。
 * **架构红线、密钥轮换与课程网关代理单测**：`Rbac3ArchitectureRedlineTest` 与 `course-integration/tests/real-environment.test.mjs`。
-* **Vue 3 前端交互与权限拦截单测**：`rbac-web/tests/auth-router-guard.spec.ts`、`rbac-web/tests/permission-tree-and-grants.spec.ts` 与 `rbac-web/tests/api-client-and-session-recovery.spec.ts`（强制门禁覆盖率 `lines >= 85%`、`branches >= 80%`）。
+* **Vue 3 前端交互与权限拦截单测**：`rbac-web/tests/auth-router-guard.spec.ts`、`rbac-web/tests/identity-views.spec.ts`、`rbac-web/tests/permission-tree-and-grants.spec.ts`、`rbac-web/tests/role-hierarchy-view.spec.ts`、`rbac-web/tests/constraints-view.spec.ts`、`rbac-web/tests/governance-views.spec.ts`、`rbac-web/tests/api-client-and-session-recovery.spec.ts` 与 `rbac-web/tests/system-logs-view.spec.ts`（强制门禁覆盖率 `lines >= 85%`、`branches >= 80%`）。
 
 == 2. 36 项需求全量等价类、边界值与自动化测试追踪矩阵
 
@@ -61,16 +61,16 @@
 |`ID-05`
 |用户跨部门调动
 |操作者同时管辖原部门与目标启用部门时完成调动，自动清空原部门直接角色并使历史会话令牌即刻失效
-|目标部门已停用或不存在（`400`/`404`）；操作者对原部门或目标部门任一无子树管辖权（`403`）；调动导致最后一位有效 `SUPER_ADMIN` 失权（`409`）
-|调动前后旧 JWT 立即发起请求（`token_version` 递增 `0 -> 1`，严格返回 `401`）
-|`AbstractThreeParadigmEquivalenceContractTest`、`OperableSuperAdminPolicy` 覆盖验证
+|目标部门已停用或不存在（`409`/`404`）；操作者对原部门或目标部门任一无子树管辖权（`403`）；版本过期（`409 VERSION_CONFLICT`）；调动导致最后一位有效 `SUPER_ADMIN` 失权（`409 LAST_SUPER_ADMIN`）
+|调动前后旧 JWT 立即发起请求（`token_version` 递增，严格返回 `401`）；同部门幂等调动保持原直接角色不变
+|`AbstractThreeParadigmEquivalenceContractTest#id05MoveUserDepartmentLifecycleAndBoundaries`
 
 |`ID-06`
 |用户直接角色指派、撤销与整组替换
 |单条指派/撤销准入白名单内的角色；通过整组原子替换一次授予成套静态共现（`STATIC_CO`）角色并落库关系完整性签名
-|指派未列入目标部门准入清单的角色（`403`/`409`）；超操作者当前会话权限上界（`403 PRIVILEGE_CEILING_EXCEEDED`）；违背 `SSD` 或角色持有人数上限（`409 CONSTRAINT_VIOLATION`）
+|指派未列入目标部门准入清单的角色（`403`）；超操作者当前会话权限上界（`403 PRIVILEGE_CEILING_EXCEEDED`）；违背 `SSD`、`STATIC_CO` 或角色持有人数上限（`409 CONSTRAINT_VIOLATION`）时原直接角色集合 100% 不变
 |`ROLE_HOLDER_COUNT` 达 `maxCount - 1 -> maxCount` 成功 vs `maxCount -> maxCount + 1` 拒绝；单条授予含先决依赖的 `STATIC_CO` 角色拒绝 vs 成套整组提交成功
-|`AbstractThreeParadigmEquivalenceContractTest`、`UserRoleConstraintEvaluators` 测试
+|`AbstractThreeParadigmEquivalenceContractTest#org04AndId06DepartmentAllowedRolePreviewRevocationAndBatchUserRoleRollback`、`chain1_*`、`ConstraintEvaluatorBoundaryTest`
 
 |===
 
@@ -103,10 +103,10 @@
 
 |`ORG-04`
 |部门允许指派角色清单配置
-|在操作者会话上界内更新部门角色准入集，或原子联动回收被移出准入角色在该部门的存量直接指派
-|授出超出操作者当前会话权限上界的角色准入（`403`）；缩减准入导致存量用户违背 `STATIC_CO` 或失去最后一位有效超管（`409`）
-|准入集为空集 `[]`（该部门禁止新增任何直接角色指派） vs 全量角色集
-|`OperatorPrivilegeCeilingPolicy` 与部门准入测试。`governance-views.spec.ts` 核验移除角色时的成员回收预览、跨部门只读及请求失败时保留预览。
+|在操作者会话上界内预览并更新部门角色准入集，原子联动回收被移出准入角色在该部门成员上的存量直接指派并作废受影响成员旧会话
+|授出超出操作者当前会话权限上界的角色准入（`403`）；缩减准入导致存量用户违背 `STATIC_CO` 或失去最后一位有效超管（`409` 原子回滚）
+|预览受影响成员列表与实际替换回收 100% 一致；准入集为空集 `[]` vs 多角色集
+|`AbstractThreeParadigmEquivalenceContractTest#org04AndId06DepartmentAllowedRolePreviewRevocationAndBatchUserRoleRollback`。前端 `rbac-web/tests/governance-views.spec.ts`（`ORG-04 部门准入显示回收预览，保存失败保留预览并允许重试`）。
 |===
 
 === 2.3 全局角色、跨系统授权与角色继承（`ROLE-01` ～ `ROLE-05`）
@@ -117,17 +117,17 @@
 
 |`ROLE-01`
 |全局角色创建、编辑与启停
-|根部门管理员创建全局唯一编码角色、修改名称描述、启停自定义角色（停用后继承传导路径实时截断）
-|角色编码重复（`409`）；非 `SUPER_ADMIN` 修改或停用 `builtin = true` 内置角色（`403`）；停用角色触发存量 `STATIC_CO` 违约或最后超管失权（`409`）
-|三层继承链 `A -> B -> C` 中停用中间角色 `B`：`A` 继承 `C` 的有效权限数实时归 `0`，重新启用 `B` 后实时恢复
-|`AbstractThreeParadigmEquivalenceContractTest` 角色状态与传导截断验证
+|根部门管理员创建全局唯一编码角色、修改名称描述并递增版本、启停自定义角色（停用后继承传导路径实时截断）
+|角色编码重复（`409`）；携带过期版本号编辑角色（`409 VERSION_CONFLICT`）；非 `SUPER_ADMIN` 修改或停用 `builtin = true` 内置角色（`403`/`409`）；停用角色触发存量 `STATIC_CO` 违约或最后超管失权（`409`）
+|三层继承链 `A -> B -> C` 中停用中间角色 `B`：`A` 继承 `C` 的有效权限数实时归 `0`，重新启用 `B` 后实时恢复；角色编辑旧版本重提严格 `409`
+|`AbstractThreeParadigmEquivalenceContractTest#role01AndRole05UpdateRoleVersionGuardAndDiamondEffectivePermissions`、`chain1_*`
 
 |`ROLE-02`
 |角色分系统界面资源授权与并发版本校验
 |`GET /api/v1/roles/{id}/grants/{sys}` 获取强 `ETag` 与多路径溯源；携带最新 `If-Match` 整组替换 `MENU`/`BUTTON` 直接授权并自动推导 `effectiveApiOperationIds`
 |缺失 `If-Match`（`428`/`400`）或携带过期 `ETag`（`412 PRECONDITION_FAILED`）；勾选 `DIRECTORY` 结构节点（`400`）；违背 `ROLE_PERMISSION` 四种约束（`409`）；剥夺内置 `SUPER_ADMIN` 核心受保护资源（`409`）
 |并发双管理员基于同一初始 `ETag` 提交：第 `1` 笔 `200` 并产出新 `ETag`，第 `2` 笔必返 `412`；授权集从空集 `[]` 到全量叶子节点边界
-|`AbstractThreeParadigmEquivalenceContractTest#chain1_*`、`rbac-web/tests/rbac3-chains.spec.ts`
+|`AbstractThreeParadigmEquivalenceContractTest#chain1_*`；前端 `rbac-web/tests/permission-tree-and-grants.spec.ts`（`纯函数核验：LOGIN 根层级展开、关键字搜索保留完整父链、父链缺失补齐、取消父级影响与保存前差异摘要`、`角色授权视图：目录节点不渲染勾选框、区分有效与断开继承路径、412 冲突一键重载保留草稿`）
 
 |`ROLE-03`
 |全局跨系统角色继承图维护
@@ -138,17 +138,17 @@
 
 |`ROLE-04`
 |停用态无引用全局角色物理删除
-|角色已停用且无用户指派、无部门准入、无上下级继承边、无直接 UI 授权、未被约束引用时物理删除
-|删除启用态角色（`409`）；删除 `builtin` 内置角色（`403`/`409`）；仍存在任一残余关联引用（`409`）
-|5 类外部关联引用计数均为 `0` 允许删除 vs 任一类残留 `1` 条引用立即拒绝
-|角色引用完整性校验
+|角色已停用且无用户指派、无部门准入、无上下级继承边、无直接 UI 授权、未被约束或会话引用时物理删除（`204`）
+|删除不存在角色（`404`）；删除启用态角色（`409`）；删除 `builtin` 内置角色（`409 PROTECTED_CORE_MODIFICATION_FORBIDDEN`）；仍存在任一残余关联引用（`409`）
+|全库 6 类外部关联引用计数均为 `0` 允许删除（再查返 `404`） vs 任一类残留 `1` 条引用立即拒绝
+|`AbstractThreeParadigmEquivalenceContractTest#role04DeleteDisabledZeroReferenceRoleAndRejectRemainingReferences`
 
 |`ROLE-05`
 |用户有效权限闭包与多路径来源查询
-|按目标用户与系统聚合展示全部有效角色、有效 UI 节点、自动推导接口集及每条直接/继承多路径来源
+|按目标用户与系统聚合展示全部有效角色、有效 UI 节点、自动推导接口集及每条直接/继承（含中间角色停用断路原因）多路径来源
 |查询不存在的用户或系统（`404`）；越出操作者部门管辖子树查询他人权限明细（`403`）
-|同一 UI 节点同时具备“直接授予 + 两条菱形继承路径”共 `3` 条来源时完整不去重展示路径列表
-|`RbacDerivationAlgorithms` 与 `RoleHierarchyGrantUseCase` 溯源测试
+|同一 UI 节点同时具备“直接授予 + 两条菱形继承路径”共 `3` 条来源时完整保留路径列表；停用其中一条支路后保留断路原因且其余支路继续维持有效
+|`AbstractThreeParadigmEquivalenceContractTest#role01AndRole05UpdateRoleVersionGuardAndDiamondEffectivePermissions`
 |===
 
 === 2.4 RBAC2 双维度约束配置（OCP）与会话激活角色切换（`CON-01`、`CON-02`、`SES-01`）
@@ -242,32 +242,32 @@
 |`AbstractThreeParadigmEquivalenceContractTest`、`FullPowerReactiveWebFluxR2dbcContractTest`。`system-logs-view.spec.ts` 核对按 TraceId 联动检索、切换日志类别、失败后重试和连续请求目录的界面行为。
 
 |`UI-01`
-|管理台登录、首次改密拦截与权限驱动导航
-|正常登录进入工作台展示会话身份与 `TraceId`；无权菜单隐藏且路由深链拦截
-|`mustChangePassword = true` 时除改密与登出外锁定其余管理导航
-|UTF-8 72 字节实时计数器在 `72` 字节与 `73` 字节输入切换时的前端即时拦截状态
-|`rbac-web/tests/auth-router-guard.spec.ts`、`rbac-web/tests/identity-views.spec.ts`。组件层覆盖登录锁定、过期提示、首次改密的 UTF-8 边界、以及成功改密后保留回跳地址。
+|登录态守卫、首次强制改密与最小化凭证审阅
+|未登录访问受保护页收敛至 `/login` 并保留站内安全回跳地址；正常登录展示会话身份与 `TraceId`，直观审阅 JWT 载荷不含静态角色/权限列表
+|`mustChangePassword = true` 时锁定至 `/change-password`；令牌 `401` 失效回退 `/login?reason=expired`
+|密码 UTF-8 实时字节计数在 `72` 字节放行与 `73` 字节禁用提交的即时切换边界
+|`rbac-web/tests/auth-router-guard.spec.ts`（`访客访问根路径、管理深链或旧 /rbac3/* 路径时严格收敛至独立 /login 并保留安全站内 redirect`、`首次登录 mustChangePassword 锁定至 /change-password，401 失效自动回退 /login?reason=expired，非 401 刷新失败进错误页`）、`rbac-web/tests/identity-views.spec.ts`（`ID-02 登录失败能区分临时锁定，清除输入的密码并留在登录页`、`首次改密拦截 73 字节，允许 72 字节并保留站内回跳地址`）、`rbac-web/tests/api-client-and-session-recovery.spec.ts`（`校验最小化 JWT 解码、72 UTF-8 字节边界、管理端/外部双协议封装及全量 API 方法`）。
 
 |`UI-02`
-|界面树—接口映射与六类约束可视化配置台
-|可视化切换 6 类系统开关、配置全部 11 种 `scope` 约束、对角色执行跨系统 UI 树赋权并实时预览推导出的接口码
-|`DIRECTORY` 目录节点复选框禁止直接勾选；`If-Match` 遇 `412` 弹出版本冲突提示并支持一键拉取最新 `ETag` 重载
-|11 种 `scope` 表单参数（阈值 vs 角色对 vs 先决/依赖集）动态切换校验边界
-|`rbac-web/tests/rbac3-chains.spec.ts`
+|菜单级可见性过滤与无权按钮禁用中文提示
+|侧边主导航仅展示当前会话拥有权限的启用菜单，工作台仅请求获权概览统计项；获授对应按钮权限后写操作按钮正常可用
+|直接输入无菜单权限的管理路由深链被守卫拦截至 `/403`；无权限的写按钮（如保存赋权、删除已停用约束）保持可见但置为 `disabled` 与 `aria-disabled="true"`，悬停 `title` 提示“缺少「具体按钮中文名」操作权限”
+|会话权限从缺少 `ROLE_GRANT_SAVE` 到获授后按钮禁用态与 `title` 提示动态解除；已停用约束在缺少 `CONSTRAINT_DEL` 时删除按钮仍保持禁用
+|`rbac-web/tests/auth-router-guard.spec.ts`（`登录成功后按菜单权限恢复 redirect 深链，无目标页权限则导向 /403，退出或 401 彻底清理会话`、`v-perm 指令与密码/格式工具：无权限按钮保持可见禁用并写入可读中文原因，有权限时自动恢复`）、`rbac-web/tests/constraints-view.spec.ts`（`无删除权限时仍禁用已停用规则的删除按钮`）、`rbac-web/tests/governance-views.spec.ts`（`工作台只请求有权限的统计项，单项读取失败仍展示其他统计`）。
 
 |`UI-03`
-|全局角色继承图可视化与多路径权限溯源
-|清晰区分启用有效边与因端点停用而截断的边，展开菱形多路径继承来源标签与五步鉴权解释结果
-|前端预阻止自环选择，后端返回 `409 ROLE_CYCLE` 时高亮提示成环原因
-|菱形双路径 `COLLEGE_DEAN -> COURSE_LEADER / COURSE_AUDITOR -> TEACHING_ASSISTANT` 来源徽标完整渲染
-|`rbac-web/tests/rbac3-chains.spec.ts`
+|菱形继承路径可视化、目录禁选与并发版本冲突恢复
+|角色赋权树区分直接勾选与继承生效，右侧来源面板与继承图画布清晰渲染菱形多路径、启用有效边与停用断路状态；保存前展示差异摘要与继承兜底提示
+|`DIRECTORY` 目录节点不渲染复选框（禁止直接勾选赋权）；`If-Match` 遇 `412 PRECONDITION_FAILED` 弹出冲突提示并支持一键重载最新 `ETag` 保留勾选草稿；新增继承边冲突（`409`）或画布布局失败时就地展示错误并支持重试
+|菱形双路径（`1` 条传导有效 + `1` 条中间角色停用已断开）同屏区分边界；首次保存返 `412` 后点击“重载并保留草稿”二次提交 `200` 成功
+|`rbac-web/tests/permission-tree-and-grants.spec.ts`（`角色授权视图：目录节点不渲染勾选框、区分有效与断开继承路径、412 冲突一键重载保留草稿`、`权限目录与接口关联视图：正常加载树目录、预览清单差异以及继承图多路径计算`）、`rbac-web/tests/role-hierarchy-view.spec.ts`（`ROLE-03 继承图可从路由定位角色，区分有效和断开路径，失败后可继续提交`、`角色继承画布在布局失败后可重试，并标记停用节点和当前路径`）。
 
 |`UI-04`
-|按钮级无权限中文禁用提示与动态会话冲突自救
-|只读管理员进入页面时写按钮保持可见且 `disabled`，悬停显示“缺少『…』操作权限”；收到 `403 SESSION_ROLE_CONFLICT` 自动弹出角色重选模态框在线恢复
-|冲突弹窗中未勾选合法直接角色组合提交时展示中文约束违规提示
-|从收到 `403 SESSION_ROLE_CONFLICT` 弹窗到勾选单角色提交恢复后原页面无重登无缝刷新
-|`rbac-web/tests/api-client-and-session-recovery.spec.ts` 验证提交仍冲突的角色后，保留弹窗和勾选并展示拒绝原因。`identity-views.spec.ts` 验证控制台收到恢复事件后刷新菜单，原页面失权时切换到可访问首页。
+|动态会话角色冲突自动弹窗在线自救与双平面可观测反馈
+|收到 `403 SESSION_ROLE_CONFLICT` 自动弹出角色重选模态框，展示冲突原因、只读继承角色与动态约束，重选合法直接角色子集提交后无需重登即刷新菜单；双平面模式下 9 个高频只读接口精确分流并展示运行平面（`fullpower-reactive`）与 `TraceId`（含目录连续两次探测与鉴权排查双平面对照）
+|提交仍违背动态约束的角色组合（`409 SESSION_CONSTRAINT_VIOLATION`）时保留弹窗与勾选并展示拒绝原因与 `TraceId`；读取会话角色 `503` 时禁用保存按钮；双平面快速判定单侧 `503` 时保留五步解释结论与两侧追踪号
+|会话恢复遇 `409 VERSION_CONFLICT` 自动重载新版本并保留用户勾选草稿；三成员 `DSD` 规则仅高亮实际勾选触发冲突的角色；恢复后原页面失权时自动跳转可用首页
+|`rbac-web/tests/api-client-and-session-recovery.spec.ts`（`精确校验 FullPower 双平面 9 个响应式高频只读接口与 MVC 写接口分流`、`全局会话激活角色弹窗：只读展示继承角色、清空全部角色提示、409 版本冲突自动重载并保留用户草稿`、`UI-04：提交仍然互斥的角色时保留弹窗和勾选，并展示拒绝原因`、`会话激活角色弹窗：读取 503 失败时禁用保存并展示 TraceId，且三成员 DSD 冲突仅高亮实际参与冲突的角色`、`鉴权排查视图：远端搜索用户后仅在双平面追加快速判定，单侧 503 保留解释和追踪号`）、`rbac-web/tests/identity-views.spec.ts`（`UI-04 会话恢复后重新读取菜单，原页面已无权访问时跳转到可用首页`）、`rbac-web/tests/system-logs-view.spec.ts`（`目录缓存核验依次请求两次，任一次失败时展示提示并允许重试`）。
 |===
 
 === 2.6 非功能与架构质量需求（`NFR-01` ～ `NFR-06`）
@@ -319,9 +319,9 @@
 |`MongoOperationalLogAdapter` 与全链路契约测试断言
 |===
 
-== 配置归属与单角色互斥回归
+== 配置归属、旧库升级与单角色互斥回归
 
-* `ConstraintOwnershipMigrationTest` 从 V1 和 V2 升级，核对重名、停用、规则成员和归属外键。
+* `ConstraintOwnershipMigrationTest` 从 V1 和 V2 依次升级执行 `V3__constraint_ownership.sql` 与 `V4__reconcile_core_admin_apis.sql`，核对全局约束归属外键、重名停用转换，以及旧库缺失 `listSystems`、`getSystemResourceCatalog`、`getRoleProvenanceDetails`、`getSessionProfile`、`updateConstraintRule` 时的幂等登记与 `ROLE_HIER_VIEW` / `CONSTRAINT_VIEW` 映射补齐（防止升级后打开角色授权页或约束页返回 403）。
 * `AbstractThreeParadigmEquivalenceContractTest` 在三种实现验证错误归属、未指派祖先、规则编辑与重启、类别重开、角色和业务系统恢复、授权后首次可激活、UI 重启与清单同步触发冲突后的状态及版本回滚。
 * `RoleInheritanceExclusionPolicyTest` 核验菱形去重、停用截断、上限 2 及最短路径。另用 `ConcurrencyWriteSkewTest` 并发创建 SSD 与继承边，预期一个 201、一个 409。另验证 DSD 与首次授予 LOGIN 并发时，一笔成功，另一笔报告冲突路径。
 * 仅编辑互斥成员也必须递增规则版本，旧版本重提返回 409。全局规则不推进业务系统授权版本。全局开关行缺失时涉及静态校验的写入返回 503，补齐后重试。

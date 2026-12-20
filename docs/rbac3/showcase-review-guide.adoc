@@ -156,7 +156,7 @@
 === 4. 基础设施层：密码学、聚焦型持久化辅助组件、Redis 双层缓存、MongoDB 三集合日志与 AOP 顺序
 
 * **21 张关系表 DDL、基线种子与聚焦型持久化辅助组件**：
-** 新库采用 `schema.sql`（21 张表、28 条外键），已有 V2 库停写备份后执行 `rbac-center/src/main/resources/db/migration/V3__constraint_ownership.sql`。
+** 新库采用 `schema.sql`（21 张表、28 条外键），已有 V2 库停写备份后依次执行 `rbac-center/src/main/resources/db/migration/V3__constraint_ownership.sql` 与幂等核心管理接口映射补齐脚本 `V4__reconcile_core_admin_apis.sql`。
 ** `Rbac3BootstrapDataInitializer`（初始化 `rbac-center` 与 `course-project-management` 双系统、菱形继承 DAG、DSD 动态职责分离规则及 4 名完整加密签名的演示账号）；
 ** `infrastructure.persistence.adapter.shared` 按单一内聚职责拆分为 4 个聚焦组件：`HmacIntegrityPersistenceSupport`（三表行级验签与签名）、`RbacSnapshotPersistenceLoader`（100% 纯数据快照读取与闭包版本推进，零约束引擎、零缓存适配器、零业务裁决异常）、`AfterCommitCacheEvictionSupport`（分离单键淘汰与整区清空）、`TransactionalAuditPersistenceSupport`（同事务写 `sys_audit_log` 与提交后异步投影 MongoDB）；
 ** `infrastructure.security` 与 `infrastructure.integration` 独立承载外层认证、会话快照协调与课程中心网关代理：`ServletJwtApiGateFilter`（直接复用快照 `effectiveRoleIds()`，消除每请求全表扫 `sys_role`）、`CourseIntegrationProxyFilter`（加载 `course-integration-routes.tsv` 80 条固定课程路由执行前置操作鉴权并剥离客户端伪造密钥头）、`ScopedSessionAuthzResolver`（MVC 会话缓存与 `SessionAuthorizationPolicy` 协调）、`ReactiveSessionAuthzResolver`（WebFlux 会话缓存与纯策略协调）；
