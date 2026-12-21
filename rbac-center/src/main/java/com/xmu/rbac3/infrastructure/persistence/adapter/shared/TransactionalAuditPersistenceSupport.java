@@ -38,9 +38,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 本地关系库同事务 {@code sys_audit_log} 落库、外部业务系统 {@code requestId} 幂等审计写入与 MongoDB 审计读视图投影组件。
@@ -62,6 +65,7 @@ public class TransactionalAuditPersistenceSupport implements AuditLogPort {
     private final CurrentOperatorProvider operatorProvider;
     private final SessionAuthzSnapshotPort sessionAuthzSnapshotPort;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate externalAuditTransaction;
 
     /**
      * 装配关系型审计表仓储、用户表仓储、操作者姓名加密端口、MongoDB 投影端口、操作者上下文提供者、会话快照端口与 JSON 序列化器。
@@ -76,6 +80,7 @@ public class TransactionalAuditPersistenceSupport implements AuditLogPort {
      * @param operatorProvider         当前请求操作者上下文提供方
      * @param sessionAuthzSnapshotPort 当前会话权限快照端口
      * @param objectMapper             Jackson JSON 序列化器
+     * @param transactionManager       外部审计写入与冲突恢复使用的关系库事务管理器
      */
     public TransactionalAuditPersistenceSupport(
             AuditLogJpaRepository auditLogRepo,
@@ -84,7 +89,8 @@ public class TransactionalAuditPersistenceSupport implements AuditLogPort {
             OperationalLogPort operationalLogPort,
             CurrentOperatorProvider operatorProvider,
             @Lazy SessionAuthzSnapshotPort sessionAuthzSnapshotPort,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager) {
         this.auditLogRepo = auditLogRepo;
         this.userRepo = userRepo;
         this.fieldEncryptionPort = fieldEncryptionPort;
@@ -92,6 +98,8 @@ public class TransactionalAuditPersistenceSupport implements AuditLogPort {
         this.operatorProvider = operatorProvider;
         this.sessionAuthzSnapshotPort = sessionAuthzSnapshotPort;
         this.objectMapper = objectMapper;
+        this.externalAuditTransaction = new TransactionTemplate(transactionManager);
+        this.externalAuditTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
@@ -154,7 +162,6 @@ public class TransactionalAuditPersistenceSupport implements AuditLogPort {
      * @return 首次创建或幂等重放结果视图
      */
     @Override
-    @Transactional
     public ExternalAuditWriteOutcome writeExternalAuditIdempotent(ExternalAuditWriteCommand command) {
         if (command == null
                 || isBlank(command.requestId())
@@ -174,14 +181,29 @@ public class TransactionalAuditPersistenceSupport implements AuditLogPort {
                 sourceSystem, command.type().trim(), command.objectType(), command.objectId(),
                 command.target().trim(), beforeJson, afterJson);
 
-        Optional<AuditLogEntity> existingOpt = auditLogRepo.findByRequestId(requestId);
-        if (existingOpt.isPresent()) {
-            return verifyReplayOrThrow(existingOpt.get(), expectedHash);
+        try {
+            return externalAuditTransaction.execute(status -> auditLogRepo.findByRequestId(requestId)
+                    .map(existing -> verifyReplayOrThrow(existing, expectedHash))
+                    .orElseGet(() -> insertExternalAudit(command, requestId, actor, beforeJson, afterJson, expectedHash)));
+        } catch (DataIntegrityViolationException writeFailure) {
+            // The failed flush has rolled back. A new transaction can read the committed winner.
+            return externalAuditTransaction.execute(status -> {
+                AuditLogEntity winner = auditLogRepo.findByRequestId(requestId).orElseThrow(() -> writeFailure);
+                return verifyReplayOrThrow(winner, expectedHash);
+            });
         }
+    }
 
+    private ExternalAuditWriteOutcome insertExternalAudit(
+            ExternalAuditWriteCommand command,
+            String requestId,
+            OperatorContext actor,
+            String beforeJson,
+            String afterJson,
+            String expectedHash) {
         AuditLogEntity entity = new AuditLogEntity();
         entity.setRequestId(requestId);
-        entity.setSourceSystemCode(sourceSystem);
+        entity.setSourceSystemCode(actor.audienceSystemCode());
         entity.setOrigin("EXTERNAL");
         populateActorSnapshot(entity, requestId, actor);
         entity.setEventType(command.type().trim());
@@ -198,15 +220,9 @@ public class TransactionalAuditPersistenceSupport implements AuditLogPort {
         entity.setPayloadHash(expectedHash);
         entity.setOccurredAt(Instant.now());
 
-        try {
-            AuditLogEntity saved = auditLogRepo.saveAndFlush(entity);
-            registerMongoAuditProjection(saved, actor.decryptedName(), actor.effectiveRoleCodes(), command.before(), command.after());
-            return new ExternalAuditWriteOutcome(AuditWriteDisposition.CREATED, toAuditLogItemView(saved));
-        } catch (DataIntegrityViolationException duplicateEx) {
-            AuditLogEntity raced = auditLogRepo.findByRequestId(requestId)
-                    .orElseThrow(() -> duplicateEx);
-            return verifyReplayOrThrow(raced, expectedHash);
-        }
+        AuditLogEntity saved = auditLogRepo.saveAndFlush(entity);
+        registerMongoAuditProjection(saved, actor.decryptedName(), actor.effectiveRoleCodes(), command.before(), command.after());
+        return new ExternalAuditWriteOutcome(AuditWriteDisposition.CREATED, toAuditLogItemView(saved));
     }
 
     /**

@@ -22,3 +22,25 @@
 |`idempotencyReturnsOriginalRecordAndRejectsPayloadMismatch`
 
 |===
+
+== 并发幂等专项
+
+[cols="1,3,4,3",options="header"]
+|===
+|用例 |触发条件 |预期结果 |测试代码
+
+|`EXT-03-W01`
+|模拟查询尚无记录，插入因唯一键冲突失败，另一事务已提交同一请求号。
+|先回滚失败事务，再开启新事务读取胜方。载荷相同则重放原记录，重放不再投影。若查不到已提交的胜方，保留原数据库异常。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/infrastructure/persistence/adapter/shared/TransactionalAuditPersistenceSupportTest.java[TransactionalAuditPersistenceSupportTest]
+
+|`EXT-03-DB01`
+|两个线程携带同一 `requestId` 和相同载荷，同时到达真实 H2 仓储插入，两边都已经完成查无记录的前置检查。
+|一个返回 201，另一个返回 200，两边返回同一个审计 ID。直接查询审计表只有一行。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/ext03/Ext03AuditDatabaseTest.java[Ext03AuditDatabaseTest]
+
+|`EXT-03-DB02`
+|两个线程携带同一 `requestId`、不同分值，同时到达仓储插入。
+|一个返回 201，另一个返回 `400 AUDIT_DUPLICATE_CONFLICT`。数据库保留唯一一条胜方记录及其原分值。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/ext03/Ext03AuditDatabaseTest.java[Ext03AuditDatabaseTest]
+|===

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class SystemManifestValidationTest {
     private static final String SYSTEM_CODE = "test-system";
@@ -57,8 +59,9 @@ class SystemManifestValidationTest {
 
     private final SystemResourcePersistencePort persistence = mock(SystemResourcePersistencePort.class);
     private final MutationAuditRecorder audit = mock(MutationAuditRecorder.class);
+    private final StaticConstraintCompliancePolicy compliance = mock(StaticConstraintCompliancePolicy.class);
     private final SystemResourceGovernanceService service = new SystemResourceGovernanceService(
-            persistence, mock(OperatorPrivilegeCeilingPolicy.class), mock(StaticConstraintCompliancePolicy.class),
+            persistence, mock(OperatorPrivilegeCeilingPolicy.class), compliance,
             mock(CurrentOperatorProvider.class), audit);
 
     @BeforeEach
@@ -154,6 +157,21 @@ class SystemManifestValidationTest {
         assertThat(service.syncSystemManifest(new SystemManifestCommand(SYSTEM_CODE, List.of(child, parent), List.of(api))))
                 .isEqualTo(catalog);
         verify(persistence).persistValidatedManifest(SYSTEM, List.of(parent, child), List.of(api));
+    }
+
+    @Test
+    void res02StopsBeforeComplianceAuditAndCatalogResponseWhenManifestWriteFails() {
+        when(persistence.listApiOperationsBySystem(SYSTEM.id())).thenReturn(List.of());
+        var item = ui("REPORT", "LOGIN", "MENU", "报表", "/reports", "ENABLED");
+        var api = new ManifestApiItem("report", "GET", "/reports", "PROTECTED", "ENABLED", List.of("REPORT"));
+        var command = new SystemManifestCommand(SYSTEM_CODE, List.of(item), List.of(api));
+        var rejection = new DataIntegrityViolationException("fixture write failure after an earlier row");
+        doThrow(rejection).when(persistence).persistValidatedManifest(SYSTEM, List.of(item), List.of(api));
+
+        assertThat(assertThrows(DataIntegrityViolationException.class, () -> service.syncSystemManifest(command)))
+                .isSameAs(rejection);
+        verify(persistence, never()).assembleCatalog(any());
+        verifyNoInteractions(compliance, audit);
     }
 
     @Test
