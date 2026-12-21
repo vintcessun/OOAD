@@ -3,7 +3,7 @@
 
 依据 link:../requirements.adoc[RBAC3 需求规格说明书]。每个功能需求的目录都包含用例编号、输入、操作、预期结果和对应测试代码。现场验证由 link:manual-acceptance.adoc[人工验收清单]记录。
 
-后端按 26 个编号在 `rbac-center/src/test/java/com/xmu/rbac3/blackbox/` 下组织 HTTP 用例。每个目录包含一个 `*ContractSupport` 和三个固定的 `*StructuredBlackBoxTest`、`*DddBlackBoxTest`、`*FullPowerBlackBoxTest` 入口。一次默认 Maven 构建会发现所有入口，三套 MVC 实现运行相同输入与断言。各范式使用独立的 H2 和 Redis 测试库。已有三范式共享契约、并发与 WebFlux 套件继续覆盖跨需求场景。
+后端按 26 个编号把 HTTP 用例直接放在 `rbac-center/src/test/java/com/xmu/rbac3/` 下，编号目录与 `api/`、`structured/`、`ddd/` 和 `fullpower/` 同级。每个目录包含一个 `*ContractSupport` 和三个固定的 `*StructuredBlackBoxTest`、`*DddBlackBoxTest`、`*FullPowerBlackBoxTest` 入口。一次默认 Maven 构建会发现所有入口，三套 MVC 实现运行相同输入与断言。各范式使用独立的 H2 和 Redis 测试库。已有三范式共享契约、并发与 WebFlux 套件继续覆盖跨需求场景。
 
 前端在 `rbac-web/e2e/` 下按 5 个编号组织 13 个浏览器用例。其中 `ID-01` 同时有 HTTP 和浏览器用例。浏览器用例运行真实页面，HTTP 响应由本地测试样本提供。
 
@@ -181,7 +181,7 @@
 |link:../../../rbac-center/src/test/java/com/xmu/rbac3/fullpower/identity/FullPowerUserAccountTest.java[满血账号]核对锁定期内的协作者调用和到期后清零。link:../../../rbac-center/src/test/java/com/xmu/rbac3/fullpower/role/FullPowerRoleHierarchyTest.java[满血继承图]核对先合规后落库，以及违规时未写入。
 
 |`api/`、`architecture/`、`cache/`、`infrastructure/`、`shared/`
-|分别组织跨需求接口契约、架构/OCP、缓存、基础设施与测试支持。原并发和公共领域策略用例继续运行。编号测试配置见 link:../../../rbac-center/src/test/resources/application-test.yaml[application-test.yaml]。
+|分别组织跨需求接口契约、架构/OCP、缓存、基础设施与测试支持。并发用例使用独立 H2 和 Redis 测试库。编号测试配置见 link:../../../rbac-center/src/test/resources/application-test.yaml[application-test.yaml]。
 |===
 
 == 本地复测结果

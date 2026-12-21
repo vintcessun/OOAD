@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#CON-02[CON-02 需求条款]。
 
-共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/con02/Con02ContractSupport.java[Con02ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/con02/Con02StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/con02/Con02DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/con02/Con02FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/con02/Con02ContractSupport.java[Con02ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/con02/Con02StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/con02/Con02DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/con02/Con02FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===

@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#RES-01[RES-01 需求条款]。
 
-共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res01/Res01ContractSupport.java[Res01ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res01/Res01StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res01/Res01DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res01/Res01FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/res01/Res01ContractSupport.java[Res01ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/res01/Res01StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/res01/Res01DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/res01/Res01FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===

@@ -44,6 +44,7 @@ import org.springframework.test.web.servlet.MvcResult;
  */
 @SpringBootTest(properties = {
     "app.backend-strategy=ddd",
+    "spring.data.redis.database=7",
     "spring.datasource.url=jdbc:h2:mem:rbac3_concurrency;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
 })
 @AutoConfigureMockMvc

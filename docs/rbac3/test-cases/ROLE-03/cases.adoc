@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#ROLE-03[ROLE-03 需求条款]。
 
-共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role03/Role03ContractSupport.java[Role03ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role03/Role03StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role03/Role03DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role03/Role03FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role03/Role03ContractSupport.java[Role03ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role03/Role03StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role03/Role03DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role03/Role03FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===

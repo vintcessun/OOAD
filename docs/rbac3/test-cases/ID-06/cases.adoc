@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#ID-06[ID-06 需求条款]。
 
-共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id06/Id06ContractSupport.java[Id06ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id06/Id06StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id06/Id06DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id06/Id06FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id06/Id06ContractSupport.java[Id06ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id06/Id06StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id06/Id06DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id06/Id06FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===

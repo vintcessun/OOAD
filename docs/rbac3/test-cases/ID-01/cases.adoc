@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#ID-01[ID-01 需求条款]。
 
-共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id01/Id01ContractSupport.java[Id01ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id01/Id01StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id01/Id01DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id01/Id01FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id01/Id01ContractSupport.java[Id01ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id01/Id01StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id01/Id01DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id01/Id01FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 浏览器测试见 link:../../../../rbac-web/e2e/ID-01/switches.spec.ts[switches.spec.ts]，运行环境为本地模拟 API。
 
