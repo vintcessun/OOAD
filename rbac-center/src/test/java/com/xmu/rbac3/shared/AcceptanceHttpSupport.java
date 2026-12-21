@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Common HTTP fixtures for the numbered acceptance cases. Tests observe HTTP responses and read back state. */
@@ -77,12 +78,16 @@ public abstract class AcceptanceHttpSupport {
     }
 
     private Response request(String token, MockHttpServletRequestBuilder request, Object payload) throws Exception {
-        if (token != null) request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
-        if (payload != null) request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(payload));
-        var response = mvc.perform(request).andReturn().getResponse();
+        var response = perform(token, request, payload).getResponse();
         byte[] content = response.getContentAsByteArray();
         return new Response(response.getStatus(), content.length == 0 ? json.nullNode() : json.readTree(content),
                 response.getHeader(HttpHeaders.ETAG), response.getHeader("X-Trace-Id"));
+    }
+
+    protected MvcResult perform(String token, MockHttpServletRequestBuilder request, Object payload) throws Exception {
+        if (token != null) request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        if (payload != null) request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(payload));
+        return mvc.perform(request).andReturn();
     }
 
     protected Response loginResult(String username, String password, String system) throws Exception {

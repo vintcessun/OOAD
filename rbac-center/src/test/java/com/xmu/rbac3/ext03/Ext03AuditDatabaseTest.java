@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.xmu.rbac3.infrastructure.persistence.entity.AuditLogEntity;
 import com.xmu.rbac3.shared.AcceptanceHttpSupport;
 import com.xmu.rbac3.shared.DatabaseWriteProbe;
+import com.xmu.rbac3.shared.TransactionTestDatabase;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CyclicBarrier;
@@ -17,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(properties = {
     "app.backend-strategy=ddd", "spring.data.redis.database=9",
@@ -29,6 +32,11 @@ class Ext03AuditDatabaseTest extends AcceptanceHttpSupport {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DatabaseWriteProbe writes;
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        TransactionTestDatabase.useLocalMySqlIfRequested(registry, "ooad_test_ext03");
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

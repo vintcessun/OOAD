@@ -35,7 +35,7 @@
 |link:../../../../rbac-center/src/test/java/com/xmu/rbac3/SystemManifestValidationTest.java[SystemManifestValidationTest]
 
 |`RES-02-DB01`
-|清单通过预览。在独立 H2 数据库中，先更新原菜单、新增菜单、写入第一个接口和映射，再由测试库的检查约束拒绝第二个接口。失败前在同一事务内直接查询，确认前面的数据已经写入。
+|清单通过预览。先更新原菜单、新增菜单、写入第一个接口和映射，再由测试库的检查约束拒绝第二个接口。失败前在同一事务内直接查询，确认前面的数据已经写入。默认使用 H2，按 link:../functional-acceptance.adoc#mysql-transaction-tests[MySQL 复测步骤]可对同一用例切换至 MySQL。
 |数据库报告约束异常。事务结束后回读，原目录、映射和授权版本均恢复，成功审计数保持一致。
 |link:../../../../rbac-center/src/test/java/com/xmu/rbac3/res02/Res02ManifestDatabaseTest.java[Res02ManifestDatabaseTest]
 |===

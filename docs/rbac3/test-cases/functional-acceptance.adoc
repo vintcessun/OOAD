@@ -184,15 +184,33 @@
 |分别组织跨需求接口契约、架构/OCP、缓存、基础设施与测试支持。并发用例使用独立 H2 和 Redis 测试库。编号测试配置见 link:../../../rbac-center/src/test/resources/application-test.yaml[application-test.yaml]。
 |===
 
-link:RES-02/cases.adoc[RES-02 清单写入失败]与 link:EXT-03/cases.adoc[EXT-03 并发幂等]另有白盒和数据库专项。数据库用例使用独立 H2 和真实 JPA 事务，分别验证失败后回滚与两个线程竞争唯一请求号。
+link:RES-02/cases.adoc[RES-02 清单写入失败]与 link:EXT-03/cases.adoc[EXT-03 并发幂等]另有白盒和数据库专项。数据库用例通过真实 JPA 事务验证失败后回滚与两个线程竞争唯一请求号。默认使用独立 H2，支持在 MySQL 8.0 上复跑同样的断言。
 
 == 本地复测结果
 
 * 本轮后端运行 `clean verify`，JUnit 共执行 442 次，无失败、错误或跳过。其中三套编号级入口各执行 45 次，共 135 次。本轮补充了 3 个白盒用例和 3 个 H2 数据库用例。
-* JaCoCo 行覆盖率 92.13%，分支覆盖率 72.30%，两项通过门槛。DDD 应用包的行覆盖率为 96.12%，FullPower 应用包为 96.55%。数据库专项未在 MySQL 上复测。
+* JaCoCo 行覆盖率 92.13%，分支覆盖率 72.30%，两项通过门槛。DDD 应用包的行覆盖率为 96.12%，FullPower 应用包为 96.55%。
 * 上一轮本地复跑 Vitest 33 个用例和 Edge Playwright 13 个用例均通过。浏览器操作实际 Vue 页面，接口响应使用本地模拟数据。与真实后端、课程系统和云端部署的联调见 link:manual-acceptance.adoc[人工验收清单]。
 
 后端使用 `rbac-center/target/surefire-reports/` 查看单项运行结果，使用 `rbac-center/target/site/jacoco/index.html` 查看覆盖率报告。
+
+=== MySQL 事务专项实测结果
+
+使用本机隔离的 MySQL 8.0.46，存储引擎为 InnoDB，隔离级别为 `REPEATABLE-READ`。两个独立测试库均使用部署脚本生成的 DDL，后端使用 DDD 配置。3 个用例全部通过。
+
+[cols="1,4",options="header"]
+|===
+|用例 |观察结果
+
+|`RES-02-DB01`
+|确认前几笔变更已经写入当前事务。第二个接口被检查约束拒绝，MySQL 报错 `3819`，接口返回 `503 AUTHORIZATION_STATE_UNAVAILABLE`。回读确认原目录与授权版本一致，新增接口、映射及成功审计没有残留。
+
+|`EXT-03-DB01`
+|同请求号、同载荷并发插入，MySQL 报告唯一键冲突 `1062`。两次请求分别返回 `201` 和 `200`，返回相同审计 ID，表中只有一行。
+
+|`EXT-03-DB02`
+|同请求号、不同载荷并发插入，MySQL 报告唯一键冲突 `1062`。两次请求分别返回 `201` 和 `400 AUDIT_DUPLICATE_CONFLICT`，表中只保留胜方提交的一行和分值。
+|===
 
 == 运行方式
 
@@ -222,3 +240,29 @@ $env:RBAC_PLAYWRIGHT_CHANNEL = 'msedge'
 npx playwright test
 npx playwright test UI-03
 ----
+
+[[mysql-transaction-tests]]
+=== 在本机 MySQL 8.0 复跑事务专项
+
+在本地临时实例创建 `ooad_test_res02` 和 `ooad_test_ext03` 两个空库，使用 `utf8mb4` 和 InnoDB。创建专用账号 `ooad_tx_test`，权限仅授予这两个库。每次运行前使用刚建好的库，以便测试自行写入初始数据。测试连接固定使用 `127.0.0.1`。
+
+在仓库根目录用 Bash 执行以下命令。初始化复用部署脚本生成的 MySQL DDL，去掉生成文件首行的部署库 `USE rbac_center`，由命令指定测试库。`MYSQL_TEST_ADMIN` 和 `OOAD_MYSQL_TEST_PORT` 为本地临时实例的管理员账号与端口。MySQL 客户端会提示输入管理员口令。
+
+[source,bash]
+----
+bash deploy/prepare-mysql.sh
+for database in ooad_test_res02 ooad_test_ext03; do
+  tail -n +2 deploy/schema-mysql.sql | mysql -h 127.0.0.1 -P "$OOAD_MYSQL_TEST_PORT" -u "$MYSQL_TEST_ADMIN" -p "$database" || exit 1
+done
+----
+
+在当前终端设置 `OOAD_MYSQL_TEST_PORT` 和 `OOAD_MYSQL_TEST_PASSWORD`，后者为专用测试账号的密码。用 JDK 21 执行两类专项测试。
+
+[source,bash]
+----
+export OOAD_MYSQL_TEST_PORT OOAD_MYSQL_TEST_PASSWORD
+./mvnw -B -ntp -pl rbac-center -am -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dtest=Res02ManifestDatabaseTest,Ext03AuditDatabaseTest test
+----
+
+预期共执行 3 个用例。这里使用本地 MySQL 验证权限中心的关系数据库事务，Redis 和 MongoDB 仍使用测试夹具。云端全链路联调按 link:manual-acceptance.adoc[人工验收清单]执行。

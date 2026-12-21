@@ -1,11 +1,16 @@
 package com.xmu.rbac3.res02;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.xmu.rbac3.infrastructure.persistence.entity.ApiOperationEntity;
 import com.xmu.rbac3.shared.AcceptanceHttpSupport;
 import com.xmu.rbac3.shared.DatabaseWriteProbe;
+import com.xmu.rbac3.shared.TransactionTestDatabase;
+import jakarta.servlet.ServletException;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -13,8 +18,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(properties = {
     "app.backend-strategy=ddd", "spring.data.redis.database=8",
@@ -25,9 +31,15 @@ class Res02ManifestDatabaseTest extends AcceptanceHttpSupport {
 
     private static final String SYSTEM = "qa-res02-rollback";
     private static final String REJECTED_OPERATION = "qaRes02RejectedWrite";
+    private static final String FAILURE_CONSTRAINT = "ck_res02_test_fail_write";
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DatabaseWriteProbe writes;
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        TransactionTestDatabase.useLocalMySqlIfRequested(registry, "ooad_test_res02");
+    }
 
     @Test
     void databaseFailureAfterEarlierFlushesRollsBackResourcesMappingsVersionAndAudit() throws Exception {
@@ -61,21 +73,32 @@ class Res02ManifestDatabaseTest extends AcceptanceHttpSupport {
             earlierWritesWereVisible.set(true);
         });
 
-        jdbc.execute("ALTER TABLE sys_api_operation ADD CONSTRAINT ck_res02_test_fail_write "
+        jdbc.execute("ALTER TABLE sys_api_operation ADD CONSTRAINT " + FAILURE_CONSTRAINT + " "
                 + "CHECK (operation_id <> '" + REJECTED_OPERATION + "')");
         try {
-            assertThatThrownBy(() -> postAs(admin, path + "sync", manifest))
-                    .hasCauseInstanceOf(DataIntegrityViolationException.class)
-                    .hasStackTraceContaining("ck_res02_test_fail_write");
+            Exception rejection = syncFailure(admin, path + "sync", manifest);
+            assertThat(rejection).hasRootCauseInstanceOf(SQLException.class)
+                    .rootCause().hasMessageMatching("(?is).*" + FAILURE_CONSTRAINT + ".*");
         } finally {
             writes.reset();
-            jdbc.execute("ALTER TABLE sys_api_operation DROP CONSTRAINT ck_res02_test_fail_write");
+            jdbc.execute("ALTER TABLE sys_api_operation DROP CONSTRAINT " + FAILURE_CONSTRAINT);
         }
 
         assertThat(earlierWritesWereVisible).isTrue();
         assertThat(catalog(admin, SYSTEM)).isEqualTo(baseline);
         assertThat(grantVersion(systemId)).isEqualTo(grantVersion);
         assertThat(manifestAuditCount()).isEqualTo(auditCount);
+    }
+
+    private Exception syncFailure(String admin, String path, Map<String, ?> manifest) throws Exception {
+        try {
+            var result = perform(admin, post(path), manifest);
+            status().isServiceUnavailable().match(result);
+            jsonPath("$.error.code").value("AUTHORIZATION_STATE_UNAVAILABLE").match(result);
+            return result.getResolvedException();
+        } catch (ServletException unresolved) {
+            return unresolved;
+        }
     }
 
     private Long grantVersion(long systemId) {

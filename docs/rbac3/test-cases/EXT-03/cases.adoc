@@ -35,7 +35,7 @@
 |link:../../../../rbac-center/src/test/java/com/xmu/rbac3/infrastructure/persistence/adapter/shared/TransactionalAuditPersistenceSupportTest.java[TransactionalAuditPersistenceSupportTest]
 
 |`EXT-03-DB01`
-|两个线程携带同一 `requestId` 和相同载荷，同时到达真实 H2 仓储插入，两边都已经完成查无记录的前置检查。
+|两个线程携带同一 `requestId` 和相同载荷，同时到达仓储插入，两边都已经完成查无记录的前置检查。默认使用 H2，按 link:../functional-acceptance.adoc#mysql-transaction-tests[MySQL 复测步骤]可在 MySQL 执行两个并发用例。
 |一个返回 201，另一个返回 200，两边返回同一个审计 ID。直接查询审计表只有一行。
 |link:../../../../rbac-center/src/test/java/com/xmu/rbac3/ext03/Ext03AuditDatabaseTest.java[Ext03AuditDatabaseTest]
 
