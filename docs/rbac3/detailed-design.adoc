@@ -381,120 +381,76 @@ return loadCurrentSessionReactive()
 
 ---
 
-== 4. 设计原则在架构中的体现（七大面向对象设计原则 + GRASP）
+== 设计原则在架构中的体现
 
-对标教师示例 `docs/backend-design.md` §9.4 与《成绩计算办法 V7》检查要点，本章集中梳理 **SRP、OCP、LSP、DIP、ISP、LoD、CRP 七大面向对象设计原则**在本项目架构中的具体体现。每一项原则均明确交代**设计决定、具体源码与测试证据、适用范围**。
+=== 七大面向对象设计原则
 
-=== 4.1 七大面向对象设计原则总览速查表
+下表以第 2 章的角色继承、角色授权和第 3 章的权限查询为例，说明七项原则如何影响职责分配。主要证据列可直接打开实现类或契约测试。
 
-[cols="2,3,3,2",options="header"]
+[cols="15,52,33",options="header"]
 |===
-|设计原则 |核心设计决定 |关键源码与测试证据 |适用范式范围
+|原则 |在设计与代码中的体现 |主要证据
 
-|**单一职责原则（SRP）**
-|WebFlux 路由声明、HTTP 编组与响应式流编排三层分离；原管理端综合治理拆分为 4 组高内聚模块；内外双协议异常处理器物理拆离
-|`FullPowerReactiveRouterConfig` / `FullPowerReactiveQueryHandler` / `FullPowerReactiveQueryService`；`SessionProfile*`、`SystemResourceGovernance*`、`DepartmentUserGovernance*`、`RoleConstraintGovernance*`；`AdminApiExceptionAdvice` vs `ExternalAuthExceptionAdvice`
-|`fullpower` WebFlux 及全系统协议层、治理层
+|单一职责原则（SRP）
+|查询当前会话能否调用某个 API 时，路由器匹配路径，处理器提取操作编号并组装响应，查询服务取得会话，会话对象判断权限。改变权限判定规则时，HTTP 参数解析可以保持不变。新增路径时还需核对安全配置中的准入规则。
+|link:../../rbac-center/src/main/java/com/xmu/rbac3/api/reactive/FullPowerReactiveRouterConfig.java[FullPowerReactiveRouterConfig] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/api/reactive/FullPowerReactiveQueryHandler.java[FullPowerReactiveQueryHandler] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/fullpower/reactive/FullPowerReactiveQueryService.java[FullPowerReactiveQueryService] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/config/ReactiveFullPowerSecurityConfig.java[ReactiveFullPowerSecurityConfig]
 
-|**开闭原则（OCP）**
-|`ConstraintEvaluatorRegistry` 通过三元值对象 `ConstraintKey(dimension, kind, scope)` O(1) 哈希表查找 `ConstraintEvaluator`，零 `switch-case` 分支
-|`ConstraintEvaluator`、11 个内置评估器、`ConstraintEvaluatorRegistry`；`OcpExtensibilityAndFullPowerReattachTest`（在 `fullpower` 配置下注入第 12 个评估器 `EVEN_CLOSURE_ROLE_COUNT`，零生产代码修改触发 `409`）
-|分派机制全范式共享；扩展实测直接覆盖 `fullpower` 系统级规则（新增全局 `_global` 作用域仍需同步配置归属与数据库校验）
+|开闭原则（OCP）
+|RBAC2 将约束算法封装为独立评估器。注册表按「维度、类型、作用域」选择评估器。例如，要检查用户的有效角色数是否为偶数，可以注册第 12 个评估器，沿用原有分派流程和数据库表结构。扩展范围见第 4.2 节。
+|link:../../rbac-center/src/main/java/com/xmu/rbac3/service/shared/constraint/ConstraintEvaluatorRegistry.java[ConstraintEvaluatorRegistry] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/shared/constraint/UserRoleConstraintEvaluators.java[UserRoleConstraintEvaluators] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/shared/constraint/RolePermissionConstraintEvaluators.java[RolePermissionConstraintEvaluators] +
+link:../../rbac-center/src/test/java/com/xmu/rbac3/architecture/OcpExtensibilityAndFullPowerReattachTest.java[约束扩展测试]
 
-|**里氏替换原则（LSP）**
-|三套 MVC 后端实现共同遵守 `service.port.*` 核心入站契约的前置校验、后置状态、强 `ETag` 与错误码约定，杜绝抛 `UnsupportedOperationException` 的伪实现桩
-|`RoleHierarchyGrantUseCase` 等入站接口；`AbstractThreeParadigmEquivalenceContractTest`、按需求编号包组织的 `*/*BlackBoxTest`（如 `role02/Role02*BlackBoxTest`）与 `Rbac3ArchitectureRedlineTest` 禁伪桩门禁
-|`structured`、`ddd`、`fullpower` 三套 MVC 实现（WebFlux 9 条读端点的跨平面语义一致性另由 `FullPowerReactiveWebFluxR2dbcContractTest` 独立验证）
+|里氏替换原则（LSP）
+|结构化、DDD 和满血模型实现同一角色授权用例。切换 `app.backend-strategy` 后，控制器仍按相同契约调用。两人同时编辑授权时，第一人保存后，第二人用旧版本提交，三套实现均须返回 `412`，并保留第一人的授权和版本。内部加锁顺序可以不同。
+|link:../../rbac-center/src/main/java/com/xmu/rbac3/service/port/role/RoleHierarchyGrantUseCase.java[RoleHierarchyGrantUseCase] +
+link:../../rbac-center/src/test/java/com/xmu/rbac3/role02/Role02ContractSupport.java[ROLE-02 共享契约] +
+link:../../rbac-center/src/test/java/com/xmu/rbac3/role02/Role02StructuredBlackBoxTest.java[结构化测试]、link:../../rbac-center/src/test/java/com/xmu/rbac3/role02/Role02DddBlackBoxTest.java[DDD 测试]、link:../../rbac-center/src/test/java/com/xmu/rbac3/role02/Role02FullPowerBlackBoxTest.java[满血模型测试]
 
-|**依赖倒置原则（DIP）**
-|高层业务模块面向领域层/治理层自身定义的抽象仓储与窄端口编程，由基础设施层 JPA/R2DBC 适配器向上反向实现接口
-|`DddRoleHierarchyService` -> `DddRoleHierarchyRepository` <- `JpaDddRoleConstraintAdapter`；`DepartmentUserGovernanceService` -> `DepartmentUserPersistencePort` <- `JpaDepartmentUserGovernanceAdapter`；`Rbac3ArchitectureRedlineTest` 零反向依赖断言
-|适用于 `ddd`、`fullpower`（含 `reactive`）及 `service.governance`；**`structured` 事务脚本按教学对照直连 Spring Data JPA，不套用仓储倒置**
+|依赖倒置原则（DIP）
+|DDD 应用服务通过领域层定义的仓储接口加载和保存角色授权。JPA 适配器实现该接口，负责加锁、查询和持久化。业务层只需表达要更新哪份授权，无需了解表结构或 JPA 实体。结构化实现则直接使用 Spring Data JPA 仓储。
+|link:../../rbac-center/src/main/java/com/xmu/rbac3/service/ddd/application/DddRoleHierarchyService.java[DddRoleHierarchyService] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/ddd/domain/DddRoleHierarchyRepository.java[DddRoleHierarchyRepository] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/infrastructure/persistence/adapter/ddd/JpaDddRoleConstraintAdapter.java[JpaDddRoleConstraintAdapter] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/structured/StructuredRoleHierarchyGrantService.java[结构化授权服务]
 
-|**接口隔离原则（ISP）**
-|按子域与适配器职责拆分账号、会话、目录、角色约束四组端口及持久化/合规两类满血协作者，避免跨子域“万能上帝仓储”
-|`FullPowerRoleCollaborators(FullPowerRolePersistencePort, FullPowerComplianceGateway)`；DDD 与 FullPower 各自拆分为 `RoleConstraint` / `Account` / `Session` / `Directory` 四个适配器
-|子域级与持久化/合规边界已隔离；`FullPowerRolePersistencePort` 仍在同子域内服务角色图、角色赋权与约束对象，未做单方法级极端切碎
+|接口隔离原则（ISP）
+|按调用方需要的能力划分接口。会话对象通过会话端口保存激活角色，无需依赖角色授权方法。满血角色通过两个接口分别保存授权、检查合规性。角色继承、授权和约束管理仍共用角色持久化端口。
+|link:../../rbac-center/src/main/java/com/xmu/rbac3/service/fullpower/domain/FullPowerSessionPersistencePort.java[FullPowerSessionPersistencePort] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/fullpower/domain/FullPowerRolePersistencePort.java[FullPowerRolePersistencePort] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/fullpower/domain/FullPowerComplianceGateway.java[FullPowerComplianceGateway]
 
-|**迪米特法则（LoD）**
-|聚合内聚自身不变量修改（判环、版本与目录节点核验），应用层不直接篡改聚合内部集合；跨聚合合规联检仅传递不可变邻接快照
-|`RoleHierarchyGraph#addEdge`、`RoleSystemGrantAggregate#replaceDirectGrants`、`FullPowerRoleHierarchy#addInheritanceEdge`、`FullPowerUserSession#isApiOperationAllowed`
-|`ddd` 与 `fullpower` 领域模型（`DddRoleHierarchyService` 为执行跨聚合策略仍通过 `snapshotAdjacency()` 读取不可变图快照）
+|迪米特法则（LoD）
+|查询服务直接问会话「能否调用这个 API」，由会话检查冲突状态和有效权限。添加角色继承边时，图聚合负责判环。跨聚合校验仍需要邻接表，应用服务通过 `snapshotAdjacency()` 取得深拷贝。修改副本不会改变聚合内部的图。
+|link:../../rbac-center/src/main/java/com/xmu/rbac3/service/fullpower/domain/FullPowerUserSession.java[FullPowerUserSession] 的 `isApiOperationAllowed` +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/ddd/domain/RoleHierarchyGraph.java[RoleHierarchyGraph] 的 `addEdge`、`snapshotAdjacency` +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/ddd/application/DddRoleHierarchyService.java[角色继承应用服务]
 
-|**合成复用原则（CRP）**
-|优先采用对象组合/聚合而非类继承复用能力：满血对象以 `transient` 组合协作者元组（反序列化后须 `reattachCollaborators`），三范式组合共享无状态领域策略
-|`FullPowerRoleCollaborators`、`FullPowerAccountCollaborators`、`OcpExtensibilityAndFullPowerReattachTest`；三范式组合 `OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`
-|全系统（三套后端范式与 WebFlux 平面）
+|合成复用原则（CRP）
+|三套实现复用权限上界和静态约束策略。满血角色通过组合协作者获得合规检查与保存能力，无需继承公共业务基类。协作者字段标记为 `transient`，Java 反序列化后，调用依赖这些协作者的写方法前必须重新挂载它们。
+|link:../../rbac-center/src/main/java/com/xmu/rbac3/service/shared/policy/OperatorPrivilegeCeilingPolicy.java[OperatorPrivilegeCeilingPolicy] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/shared/policy/StaticConstraintCompliancePolicy.java[StaticConstraintCompliancePolicy] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/fullpower/domain/FullPowerRoleCollaborators.java[FullPowerRoleCollaborators] +
+link:../../rbac-center/src/main/java/com/xmu/rbac3/service/fullpower/domain/FullPowerRole.java[FullPowerRole] 的 `reattachCollaborators`、link:../../rbac-center/src/test/java/com/xmu/rbac3/architecture/OcpExtensibilityAndFullPowerReattachTest.java[序列化测试]
 |===
 
-=== 4.2 七大设计原则逐项深度剖析（设计决定 · 具体证据 · 适用范围）
+=== 开闭原则实例：为 RBAC2 增加一种约束
 
-#### 4.2.1 单一职责原则（SRP：Single Responsibility Principle）
+注册表在构造时收集 Spring 注入的 `ConstraintEvaluator`，按各自的 `supportedKey()` 建立索引。系统内置 7 个用户与角色约束评估器、4 个角色与权限约束评估器。执行规则时，`evaluateRules` 按键找到评估器，具体算法由评估器执行。
 
-* **设计决定**：每一个类只对单一维度的变化原因负责——路由表变化只改 Router，请求参数/响应序列化变化只改 Handler，业务编排变化只改 Service；管理端支撑治理按“会话个人档案、系统与权限资源清单、组织部门与用户角色、全局角色与约束编辑”四个独立业务子域拆分；外部无包裹扁平错误协议与内部管理端信封错误协议按控制器集合物理分治。
-* **具体证据**：
-  1. 在响应式高频读模块中，`FullPowerReactiveRouterConfig`（第 50 行起）仅声明 9 条 `RouterFunction` 路径谓词，**新增或修改一条高频读 URL 路由只影响 `FullPowerReactiveRouterConfig`**；`FullPowerReactiveQueryHandler` 仅负责 `ServerRequest` 参数提取与 `ServerResponse` JSON/响应头包装，**变更响应序列化格式或 HTTP 头只影响 `FullPowerReactiveQueryHandler`**；`FullPowerReactiveQueryService` 仅编排领域会话与只读端口。
-  2. 在管理端治理平面中，原综合性治理服务已拆分为 `SessionProfileService`、`SystemResourceGovernanceService`、`DepartmentUserGovernanceService`、`RoleConstraintGovernanceService` 四个高内聚服务及对应的四个控制器与四个 `Jpa*GovernanceAdapter`，修改清单同步拓扑规则不会触碰用户加密档案或角色指派锁代码。
-  3. 在协议异常边界上，`AdminApiExceptionAdvice` 与 `ExternalAuthExceptionAdvice` 通过 `@RestControllerAdvice(assignableTypes = ...)` 分别服务于 `/api/v1/*` 与 `/auth/*`，消除了按 URI 字符串前缀分支判断的双重职责。
-* **适用范围**：`fullpower` WebFlux 读平面、全系统协议层（`api.*`）、管理端治理层（`service.governance.*`）及持久化辅助组件（`HmacIntegrityPersistenceSupport` / `RbacSnapshotPersistenceLoader` / `AfterCommitCacheEvictionSupport` / `TransactionalAuditPersistenceSupport`）。
+image::diagrams/class-ocp-constraint-engine.png[RBAC2 约束评估器与注册表类图,width=920]
 
-#### 4.2.2 开闭原则（OCP：Open-Closed Principle）
+link:diagrams/class-ocp-constraint-engine.svg[查看矢量类图] · link:diagrams/class-ocp-constraint-engine.png[查看高清类图]
 
-* **设计决定**：面对 RBAC2 双维度（`USER_ROLE` / `ROLE_PERMISSION`）× 三语义（基数 / 互斥 / 共现）共 11 种内置约束作用域及未来可能持续扩展的自定义企业合规约束，系统将“约束分派引擎”对修改封闭，将“新增约束评估策略”对扩展完全开放。`sys_constraint_rule.scope` 列定义为开放 `VARCHAR(40)` 而非封闭数据库枚举，`ConstraintEvaluatorRegistry` 在构造期将 Spring 容器发现的全部 `ConstraintEvaluator` 索引为不可变 `Map<ConstraintKey, ConstraintEvaluator>`，运行期按 `rule.key()` O(1) 多态查找，单角色互斥预检独立于常规评估器分派。新增全局作用域须同步调整配置归属及数据库校验。
+link:../../rbac-center/src/test/java/com/xmu/rbac3/architecture/OcpExtensibilityAndFullPowerReattachTest.java[OcpExtensibilityAndFullPowerReattachTest] 在 `fullpower` 配置下注册第 12 个评估器 `EVEN_CLOSURE_ROLE_COUNT`。该测试规则要求用户的有效角色数为偶数，包括通过继承获得的角色。提交规则时，若已有用户的有效角色数为奇数，测试要求接口返回 `409`，并核对响应中的规则编码和作用域。
 
-image::diagrams/class-ocp-constraint-engine.png[RBAC2 多态约束引擎 UML 类图（达成 OCP 开闭原则）,width=920]
+这个例子展示了如何在现有业务系统级约束模型内扩展算法，无需改动分派代码或表结构。新增全局作用域时，还需检查规则归属白名单和数据库约束。该测试直接覆盖满血模型配置，其他实现的行为需要分别验证。
 
-*矢量图源与高清文件*：link:diagrams/class-ocp-constraint-engine.svg[class-ocp-constraint-engine.svg] · link:diagrams/class-ocp-constraint-engine.png[class-ocp-constraint-engine.png]
-
-* **具体证据**：
-  1. 生产源码：`ConstraintRuleEngine`、`ConstraintEvaluator`、`ConstraintEvaluatorRegistry`（第 37 行起在构造期将注入的 `List<ConstraintEvaluator>` 按 `supportedKey()` 汇总为不可变哈希表，并通过 `getRequired` / `evaluateRules` 多态分派）、`UserRoleConstraintEvaluators`（7 个内置评估器）与 `RolePermissionConstraintEvaluators`（4 个内置评估器）。
-  2. 自动化扩展测试证据：`architecture/OcpExtensibilityAndFullPowerReattachTest`（运行于 `app.backend-strategy=fullpower`）通过测试配置类 `TwelfthCustomConstraintConfig` 新增注册第 12 个评估器 Bean，其 `ConstraintKey` 为 **`(USER_ROLE, CARDINALITY, "EVEN_CLOSURE_ROLE_COUNT")`**（规则逻辑：当用户有效角色闭包数量为正奇数时判定违规）。在**零行修改生产 Java 源码与既有表结构**的前提下，向 `POST /api/v1/systems/course-project-management/constraints` 提交编码为 `EXT_12TH_EVEN_CLOSURE`、作用域为 `EVEN_CLOSURE_ROLE_COUNT` 的新规则，立即被 `ConstraintEvaluatorRegistry` 发现并执行存量合规核验，准确返回 `HTTP 409 Conflict` 且响应体 `error.details.ruleCode == "EXT_12TH_EVEN_CLOSURE"`、`error.details.scope == "EVEN_CLOSURE_ROLE_COUNT"`。
-* **适用边界与实测范围说明**：`ConstraintEvaluatorRegistry` 多态分派机制由 `structured`、`ddd`、`fullpower` MVC 与 WebFlux 共享；上述自动化测试直接覆盖的是 `fullpower` 配置下新增**业务系统级（`systemId > 0`）**评估器的扩展闭环。若需新增归属全局（`_global`，`systemId = 0`）的静态约束作用域，除新增 `ConstraintEvaluator` Bean 外，还需同步调整全局作用域归属白名单与数据库约束校验规则。
-
-#### 4.2.3 里氏替换原则（LSP：Liskov Substitution Principle）
-
-* **设计决定**：共享控制器层（`RoleHierarchyGrantController`、`ConstraintRuleController`、`ExternalAuthAndDirectoryController`、`AuthorizationSimulationController`）仅持有 `service.port.*` 入站接口引用。无论组合根 `BackendParadigmCompositionConfig` 在运行期注入 `structured`、`ddd` 还是 `fullpower` 的 MVC 实现类，调用方观察到的接口前置校验结果、返回数据结构、强 `ETag` 计算值、数据库事务状态、审计记录与失败 `BusinessErrorCode` 均保持契约一致；生产代码禁止注册抛 `UnsupportedOperationException` 的占位实现。
-* **具体证据**：
-  1. 共享契约测试基类 `AbstractThreeParadigmEquivalenceContractTest` 及按需求编号包组织的黑盒套件（如 `role02/Role02ContractSupport`、`role03/Role03ContractSupport` 等 26 个需求编号包）覆盖了正常赋权、菱形继承断路溯源、自环/有向环 `409 ROLE_CYCLE`、缺失或过期 `If-Match` `412 PRECONDITION_FAILED`、动态 `DSD` 冲突 `403 SESSION_ROLE_CONFLICT` 在线恢复及课程中心幂等审计，三套 MVC 子类（`api/StructuredEquivalenceContractTest`、`DddEquivalenceContractTest`、`FullPowerMvcEquivalenceContractTest` 及各需求包下的 `*StructuredBlackBoxTest` / `*DddBlackBoxTest` / `*FullPowerBlackBoxTest`）仅切换 `app.backend-strategy` 属性即全部通过相同 HTTP 断言。
-  2. `Rbac3ArchitectureRedlineTest#classNames_mustReflectBusinessConcepts_noChain1Chain2OrUnsupportedPlaceholderAdapters` 禁止生产代码出现违反替换约定的 `Unsupported*Port` 占位适配器。
-* **适用边界**：上述三子类契约测试直接证明的是 **`structured`、`ddd`、`fullpower` 三套 Servlet MVC 入站用例实现的可替换性**（注：黑盒 HTTP 断言只约束外部可观测状态码与数据结果，如 §2.2 所述不约束空白 `If-Match` 时内部先检还是先加锁的差异）；三套 MVC 测试本身不能单独证明 WebFlux 全部行为一致，WebFlux 平面在 9 项高频只读接口上的语义一致性由 `FullPowerReactiveWebFluxR2dbcContractTest` 独立提供实测支撑。
-
-#### 4.2.4 依赖倒置原则（DIP：Dependency Inversion Principle）
-
-* **设计决定**：高层应用服务与领域模型不依赖低层 ORM/SQL/安全框架细节，二者共同依赖由高层业务包自身定义的抽象接口（领域仓储端口与窄协作端口），由 `infrastructure` 层的适配器反向依赖高层包并实现这些接口。
-* **具体证据**：
-  1. 在 `ddd` 中，`DddRoleHierarchyService` 依赖定义在 `service.ddd.domain` 包内的 `DddRoleHierarchyRepository`，由 `infrastructure.persistence.adapter.ddd.JpaDddRoleConstraintAdapter` 实现；
-  2. 在 `fullpower` 中，`FullPowerRoleHierarchy` 与 `FullPowerReactiveQueryService` 分别依赖 `service.fullpower.domain.FullPowerRolePersistencePort` 与 `service.fullpower.reactive.FullPowerReactiveSessionPort` / `FullPowerReactiveReadPort`（连 `ReactiveSecurityContextHolder` 亦封装在基础设施适配器 `ReactiveSessionAuthzResolver` 内，使 `service.fullpower..` 对 `org.springframework.security..` 零依赖）；
-  3. 在管理端治理层中，`DepartmentUserGovernanceService` 等 4 个服务仅依赖 `service.governance.port.*PersistencePort`，由 `Jpa*GovernanceAdapter` 实现；
-  4. `Rbac3ArchitectureRedlineTest#dddAndFullPower_mustHaveZeroReverseDependenciesOnInfrastructureConfigOrApi...` 通过 ArchUnit 字节码扫描确保 `service.ddd..`、`service.fullpower..`、`service.governance..`、`service.port..`、`service.shared..` 对 `infrastructure..`、`config..`、`api..` 零反向依赖。
-* **适用范围**：**明确适用于 `ddd`、`fullpower`（含 WebFlux 响应式平面）与 `service.governance` 层；而 `structured` 范式作为传统事务脚本教学对照组，故意保留 `Structured*Service` 直接依赖 Spring Data JPA `*JpaRepository` 与 `*Entity` 的正向分层结构（参见包图 `package-paradigms-rbac3` 子图 ① 与 ②③ 的箭头方向对比）。**
-
-#### 4.2.5 接口隔离原则（ISP：Interface Segregation Principle）
-
-* **设计决定**：拒绝将全系统持久化塞进单一“万能上帝仓储”，按业务子域（账号、会话、组织目录、角色与约束）和职责性质（持久化读写 vs 业务合规裁决）做**有工程边界意识的端口隔离**，同时避免机械套用极端原则把同一子域紧耦合的仓储拆成满屏单方法碎接口。
-* **具体证据与消费方方法核对**：
-  1. 跨子域隔离：DDD 与 FullPower 均将基础设施持久化拆分为 `Account`、`Session`、`Directory`、`RoleConstraint` 四个互不耦合的端口与四个独立 `Jpa*Adapter`（如 `FullPowerAccountPersistencePort`、`FullPowerSessionPersistencePort`、`FullPowerDirectoryQueryPort`、`FullPowerRolePersistencePort`）；治理层同样隔离为 `SessionProfile`（仅 1 个只读快照方法）、`SystemResource`、`DepartmentUser`、`RoleConstraintGovernance` 四组窄端口；
-  2. 满血协作者内的读写与策略隔离：`FullPowerRoleCollaborators` 将持久化端口 `FullPowerRolePersistencePort` 与纯业务合规网关 `FullPowerComplianceGateway` 分离，使 JPA 适配器无需反向耦合 `ConstraintRuleEngine`；
-  3. 同一子域端口的内部消费分布与边界说明：`FullPowerRolePersistencePort` 当前在同一角色约束子域内同时承载三组方法——`FullPowerRoleHierarchy` 调用 `insertHierarchyEdgeAndBumpAncestors` / `deleteHierarchyEdgeAndBumpAncestors`；`FullPowerRole` 调用 `resolveSystemId`、`loadRoleDirectUiIds`、`loadSystemUiTree`、`loadGlobalAdjacency`、`saveRoleDirectGrantsWithHmacAndBumpAncestors`；`FullPowerConstraintRule` 与 `FullPowerRoleCatalogService` 调用 `lockGlobalGraph`、约束规则启停增删及 `toggleSystemSwitch`。
-* **适用边界与取舍评估**：现有证据表明系统已在**子域级、读写平面级（MVC JPA vs WebFlux `FullPowerReactiveSessionPort` / `FullPowerReactiveReadPort`）及持久化/策略职责级**达成有效隔离，但并**不宣称每个端口均已按单一聚合对象拆至最小化**：`FullPowerRolePersistencePort` 与 `DddRoleHierarchyRepository` 仍以“角色继承—系统赋权—角色约束”内聚子域为粒度共享同一 `FullPowerRoleCollaborators` / `Jpa*RoleConstraintAdapter`，以换取目录服务装配简洁性与同事务 L3 锁协调内聚；后续若角色赋权与约束管理演化速率明显分化，可按上述三组消费清单进一步拆分为 3 个独立子端口。
-
-#### 4.2.6 迪米特法则 / 最少知识原则（LoD：Law of Demeter）
-
-* **设计决定**：聚合根对外暴露高阶业务变更方法封装内部状态修改与单聚合不变量校验，禁止调用方直接抓取聚合内部可变集合在外部增删改；当跨聚合规则校验确需读取拓扑结构时，仅通过只读不可变快照边界传递。
-* **具体证据**：
-  1. 在单聚合不变量上，`RoleHierarchyGraph#addEdge(seniorId, juniorId)` 内部封装邻接集合拷贝、BFS 可达性判环与反向受影响祖先集推导；`RoleSystemGrantAggregate#replaceDirectGrants(ifMatchEtag, requestedUiIds)` 在单一聚合方法内闭环完成 `If-Match` 校验、`DIRECTORY` 目录禁选、内置核心节点保护与新增差集计算；`FullPowerReactiveQueryService#checkCurrentApiPermissionReactive` 仅向会话对象调用 `session.isApiOperationAllowed(operationId)`，不读取会话内部 `conflict` 或权限集合自行拼接判断；
-  2. DDD 与 FullPower 的 `domain` 包严禁引用任何外层 `*UseCase` 的嵌套请求/响应 DTO（由 ArchUnit 强制校验），阻断入站协议结构向领域心脏穿透。
-* **适用边界与跨聚合权衡**：在 `DddRoleHierarchyService#addRoleInheritance`（第 98～117 行）与 `#replaceRoleSystemGrants`（第 201～211 行）中，应用服务仍会调用 `graph.snapshotAdjacency()` 获取变更前后的**不可变邻接表快照**（`Map<Long, Set<Long>>`），并连同 `graph.enabledRoleIds()` 传给 `OperatorPrivilegeCeilingPolicy` 与 `StaticConstraintCompliancePolicy`。之所以保留这一只读快照导出、而未把跨系统上界与 11 类 RBAC2 约束全部塞进 `RoleHierarchyGraph`，是为了避免纯角色图聚合反向耦合全部业务系统的 UI 资源树、用户指派快照与多态约束引擎——其代价是应用编排层仍需知晓“角色继承拓扑可投影为角色 ID 邻接映射”这一领域结构信息。
-
-#### 4.2.7 合成复用原则（CRP：Composite Reuse Principle）
-
-* **设计决定**：系统在跨对象协作与跨范式共享上全面采用**对象组合（Composition）**替代类继承（Inheritance），杜绝通过脆弱的深层抽象父类（如 `AbstractBaseRbacService`）在三套范式之间共享代码。
-* **具体证据与使用约束**：
-  1. 在 `fullpower` 范式中，`FullPowerRoleHierarchy`、`FullPowerRole`、`FullPowerUserAccount`、`FullPowerUserSession`、`FullPowerSimulatedSubject` 不继承任何框架基类或持久化基类，而是通过 `private transient FullPower*Collaborators collaborators` **组合**协作者元组（源码见 `FullPowerRoleCollaborators.java`）。这同时带来了**必须遵守的运行期使用约束**：对象经 Java/缓存反序列化后 `transient` 协作者字段会被剥离为 `null`（`hasCollaboratorsAttached() == false`），若直接调用领域写方法将由 `requireCollaborators()` 立即抛出 `IllegalStateException`；调用方必须经 `FullPower*CatalogService` 执行 `reattachCollaborators` 重新挂载协作者后方可驱动业务行为（该完整剥离—报错保护—重挂载恢复闭环已由 `OcpExtensibilityAndFullPowerReattachTest#fullPowerSerializationProof...` 第 154～217 行实测验证）；
-  2. `structured`、`ddd`、`fullpower` 三套后端实现彼此零继承关系，均通过构造函数**组合** `service.shared.*` 中的无状态纯领域策略（`OperatorPrivilegeCeilingPolicy`、`StaticConstraintCompliancePolicy`、`SessionAuthorizationPolicy`、`AuthorizationSimulationPolicy`）与多态 `ConstraintRuleEngine` 来复用核心算法。
-* **适用范围**：全系统（特别是 `fullpower` 协作者组合与重挂载机制，以及跨三范式共享领域策略核）。
-
-=== 4.3 GRASP 职责分配原则在核心 API 中的补充印证
+=== GRASP 职责分配原则在核心 API 中的补充印证
 
 除上述七大 SOLID/OO 原则外，项目在每个手写构造器与方法的中文 Javadoc 中均显式标注了实际体现的 **GRASP** 原则，典型代表包括：
 
