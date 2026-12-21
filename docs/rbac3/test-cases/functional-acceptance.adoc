@@ -184,13 +184,13 @@
 |分别组织跨需求接口契约、架构/OCP、缓存、基础设施与测试支持。并发用例使用独立 H2 和 Redis 测试库。编号测试配置见 link:../../../rbac-center/src/test/resources/application-test.yaml[application-test.yaml]。
 |===
 
-link:RES-02/cases.adoc[RES-02 清单写入失败]与 link:EXT-03/cases.adoc[EXT-03 并发幂等]另有白盒和数据库专项。数据库用例通过真实 JPA 事务验证失败后回滚与两个线程竞争唯一请求号。默认使用独立 H2，支持在 MySQL 8.0 上复跑同样的断言。
+link:RES-02/cases.adoc[RES-02 清单写入失败]和 link:EXT-03/cases.adoc[EXT-03 并发幂等]将白盒、数据库和三套黑盒入口放在各自的需求包中。白盒入口为 link:../../../rbac-center/src/test/java/com/xmu/rbac3/res02/Res02SystemManifestWhiteBoxTest.java[Res02SystemManifestWhiteBoxTest] 和 link:../../../rbac-center/src/test/java/com/xmu/rbac3/ext03/Ext03ExternalAuditWhiteBoxTest.java[Ext03ExternalAuditWhiteBoxTest]。通用审计查询和本地事务投影测试仍在持久化模块。数据库专项默认使用独立 H2，也可在 MySQL 8.0 上复跑同样的断言。
 
 == 本地复测结果
 
-* 本轮后端运行 `clean verify`，JUnit 共执行 442 次，无失败、错误或跳过。其中三套编号级入口各执行 45 次，共 135 次。本轮补充了 3 个白盒用例和 3 个 H2 数据库用例。
+* 本轮后端运行 `clean verify`，JUnit 共执行 442 次，无失败、错误或跳过。其中三套编号级入口各执行 45 次，共 135 次。RES-02 和 EXT-03 归档后仍执行原有白盒和数据库用例。
 * JaCoCo 行覆盖率 92.13%，分支覆盖率 72.30%，两项通过门槛。DDD 应用包的行覆盖率为 96.12%，FullPower 应用包为 96.55%。
-* 上一轮本地复跑 Vitest 33 个用例和 Edge Playwright 13 个用例均通过。浏览器操作实际 Vue 页面，接口响应使用本地模拟数据。与真实后端、课程系统和云端部署的联调见 link:manual-acceptance.adoc[人工验收清单]。
+* 本轮本地复跑 Vitest 33 个用例和 Edge Playwright 13 个用例均通过。浏览器操作实际 Vue 页面，接口响应使用本地模拟数据。与真实后端、课程系统和云端部署的联调见 link:manual-acceptance.adoc[人工验收清单]。
 
 后端使用 `rbac-center/target/surefire-reports/` 查看单项运行结果，使用 `rbac-center/target/site/jacoco/index.html` 查看覆盖率报告。
 

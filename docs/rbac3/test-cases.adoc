@@ -199,7 +199,7 @@
 |登记 `PUBLIC`/`AUTHENTICATED`/`PROTECTED`/`INTERNAL` 接口；普通获权管理员维护同系统 `UI ↔ API` 多对多映射；单系统清单原子同步
 |将 `PROTECTED` 接口映射到 `DIRECTORY` 或跨系统节点（`400`）；清空 `protected_core` 核心管理接口的全部映射（`409`）；清单存在任一条非法引用时整批原子回滚
 |`1` 个接口关联 `N` 个按钮（任一按钮生效即获权） vs `0` 个映射（默认拒绝一切普通会话）
-|`SystemManifestValidationTest` 覆盖预演差异、错误清单拒绝、父子写入顺序与直接登记校验。`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 验证受保护接口绑定、标准化路径、阻止清空最后绑定，以及启停与删除回读；`res02ProtectsCoreApiMappingsWithDedicatedErrorCode` 专项验证剥夺或降级 `protected_core` 核心自举 API 映射统一返回 `409 PROTECTED_CORE_MODIFICATION_FORBIDDEN` 并完整回滚。`governance-views.spec.ts` 核对缺少绑定时阻止提交及保存失败后保留草稿。
+|link:../../rbac-center/src/test/java/com/xmu/rbac3/res02/Res02SystemManifestWhiteBoxTest.java[Res02SystemManifestWhiteBoxTest] 覆盖预演差异、错误清单拒绝、父子写入顺序与直接登记校验。`AbstractThreeParadigmEquivalenceContractTest#res01And02ResourceLifecycleProtectsHierarchyAndMapping` 验证受保护接口绑定、标准化路径、阻止清空最后绑定，以及启停与删除回读；`res02ProtectsCoreApiMappingsWithDedicatedErrorCode` 专项验证剥夺或降级 `protected_core` 核心自举 API 映射统一返回 `409 PROTECTED_CORE_MODIFICATION_FORBIDDEN` 并完整回滚。`governance-views.spec.ts` 核对缺少绑定时阻止提交及保存失败后保留草稿。
 
 |`AUTHZ-01`
 |无副作用鉴权决策模拟与五步路径解释
@@ -227,7 +227,7 @@
 |`POST /auth/audit-logs` 首次 `requestId` 写入返 `201 Created` 并自动提取 `termId`/`courseId`/`classId`；相同 `requestId` 且同载荷幂等重放返 `200 OK`；拥有 `AV` 权限调用 `GET /auth/audit-logs` 按课程上下文精确过滤
 |相同 `requestId` 但业务载荷不同返回 `400 AUDIT_DUPLICATE_CONFLICT`。缺少必要字段返回 `400`，无 `AV` 权限查询外部审计列表返回 `403`。
 |同一 `requestId` 连续提交 `2` 次：数据库 `sys_audit_log` 严格只增长 `1` 行，第 `1` 次 `201`、第 `2` 次 `200` 且返回相同审计 `id`
-|`AbstractThreeParadigmEquivalenceContractTest#chain2_courseCenterIntegration_idempotentExternalAudit_trustedServiceEndpoints_andAdminAuditQuery`。`TransactionalAuditPersistenceSupportTest` 核对请求标识的 64／65 字符边界、学期课程班级标识补齐和重放时只投影一次。
+|`AbstractThreeParadigmEquivalenceContractTest#chain2_courseCenterIntegration_idempotentExternalAudit_trustedServiceEndpoints_andAdminAuditQuery`。link:../../rbac-center/src/test/java/com/xmu/rbac3/ext03/Ext03ExternalAuditWhiteBoxTest.java[Ext03ExternalAuditWhiteBoxTest] 核对请求标识的 64／65 字符边界、学期课程班级标识补齐、重放时只投影一次，以及并发冲突后开启新事务读取胜方的顺序。
 
 |`AUD-01`
 |中心本地管理操作同事务审计与查询

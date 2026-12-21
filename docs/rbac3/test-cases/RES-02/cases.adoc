@@ -32,7 +32,7 @@
 |`RES-02-W01`
 |清单预校验通过，持久化端口报告数据库约束异常。
 |原异常继续抛出，后续合规检查、成功审计和目录响应均未执行。
-|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/SystemManifestValidationTest.java[SystemManifestValidationTest]
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/res02/Res02SystemManifestWhiteBoxTest.java[Res02SystemManifestWhiteBoxTest]
 
 |`RES-02-DB01`
 |清单通过预览。先更新原菜单、新增菜单、写入第一个接口和映射，再由测试库的检查约束拒绝第二个接口。失败前在同一事务内直接查询，确认前面的数据已经写入。默认使用 H2，按 link:../functional-acceptance.adoc#mysql-transaction-tests[MySQL 复测步骤]可对同一用例切换至 MySQL。
