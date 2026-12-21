@@ -1,0 +1,24 @@
+= LOG-01 运行日志按 TraceId 查询
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#LOG-01[LOG-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/log01/Log01BlackBoxTest.java[Log01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`LOG-01-B01`
+|按追踪号回查
+|用管理接口读取部门树并取回响应追踪号，再用该值查运行日志。
+|日志可查，记录均对应该追踪号，并包含 API 层和 Service 层。
+|`operationLogCanBeReadByTraceAndRejectsAnUnsupportedCategory`
+
+|`LOG-01-B02`
+|非法日志类别
+|传入未定义的日志类型。
+|返回 400 INVALID_ARGUMENT。
+|`operationLogCanBeReadByTraceAndRejectsAnUnsupportedCategory`
+
+|===

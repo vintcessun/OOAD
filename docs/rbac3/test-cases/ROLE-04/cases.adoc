@@ -1,0 +1,24 @@
+= ROLE-04 停用角色物理删除
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ROLE-04[ROLE-04 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role04/Role04BlackBoxTest.java[Role04BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ROLE-04-B01`
+|角色仍被引用
+|把普通角色放入部门准入名单，分别尝试删除启用和已停用的该角色。
+|两次都返回 409。
+|`requiresDisabledRoleWithNoRemainingDepartmentReference`
+
+|`ROLE-04-B02`
+|解除引用
+|清空部门准入名单，再删除已停用的普通角色。
+|返回 204，已从角色图移除，再删返回 404。
+|`requiresDisabledRoleWithNoRemainingDepartmentReference`
+
+|===

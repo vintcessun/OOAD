@@ -1,0 +1,18 @@
+= ORG-01 组织部门树与名称维护
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ORG-01[ORG-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org01/Org01BlackBoxTest.java[Org01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ORG-01-B01`
+|成功与重复
+|在根部门下新建子部门、用同码重建、再给原部门改名。
+|成功新增和改名，重复返回 409。树中回读父部门 ID 与更新后名称。
+|`createsAndRenamesOneChildWhileRejectingDuplicateDepartmentCodes`
+
+|===

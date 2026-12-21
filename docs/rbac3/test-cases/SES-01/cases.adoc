@@ -1,0 +1,26 @@
+= SES-01 会话角色查询及在线切换
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#SES-01[SES-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ses01/Ses01BlackBoxTest.java[Ses01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`SES-01-B01`
+|直接角色与继承角色
+|账号只直接持有父角色，以父角色继承子角色的 LOGIN，并尝试直接选择子角色。
+|可激活列表只含直接角色，选择继承角色被拒绝。
+|`switchesOnlyDirectRolesAndPreservesSelectionAfterStaleWrite`
+
+|`SES-01-B02`
+|空集合、旧版本和恢复
+|清空激活角色，再用清空前的版本恢复，随后按最新版本恢复。
+|空集合保存成功，旧版本返回 409，回读仍为空。最新版本恢复成功，原令牌仍可用。
+|`switchesOnlyDirectRolesAndPreservesSelectionAfterStaleWrite`
+
+|===
+
+已有共享契约验证真实接口的动态冲突恢复。浏览器重选流程见 link:../UI-04/cases.adoc[UI-04]。

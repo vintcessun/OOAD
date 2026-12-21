@@ -1,0 +1,30 @@
+= CON-02 角色权限约束四个作用域
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#CON-02[CON-02 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/con02/Con02BlackBoxTest.java[Con02BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`CON-02-B01`
+|角色权限数
+|现有角色恰好有两项权限，尝试配置上限 1 和上限 2。
+|上限 1 因存量违规返回 409，上限 2 创建成功。停用后可删除。
+|`rechecksExistingPermissionCountsAndAllowsACompliantRule`
+
+|`CON-02-B02`
+|权限角色容量
+|限定一项权限最多属于一个角色，先给 A 授权，再给 B 授权。
+|A 保存成功。B 返回 409，回读 B 授权仍为空，标签未变。
+|`stopsSecondRoleFromTakingTheLastPermissionSeat`
+
+|`CON-02-B03`
+|界面权限互斥和共现
+|分别建立互斥和共现规则，保存一组合法授权后再提交冲突组合。
+|合法授权成功，违规提交返回 409，回读无覆盖。
+|`rejectsInvalidPermissionCombinationsAndKeepsLastGoodSnapshot`
+
+|===

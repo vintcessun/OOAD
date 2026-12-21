@@ -1,38 +1,44 @@
-= ROLE-02 角色授权版本保护黑盒用例
+= ROLE-02 角色授权与强版本保护
 :lang: zh-CN
 
-需求条款见 link:../../requirements.adoc#ROLE-02[ROLE-02]。本页检查角色直接 UI 授权的版本保护，按需求编号记录正常和异常等价类。测试从正式管理接口提交，并读回授权集和 `ETag`。
+需求来源见 link:../../requirements.adoc#ROLE-02[ROLE-02 需求条款]。
 
-每个数据行在本地隔离的三范式 MVC 测试上下文中创建一个普通测试角色。初始直接授权集为空。测试管理员具备角色授权编辑权限，测试使用中心系统里的 `LOGIN` 菜单。浏览器侧的 `UI-03` 版本冲突提示与重载单独验收。
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role02/Role02BlackBoxTest.java[Role02BlackBoxTest.java]。
 
-[cols="1,2,4,4",options="header"]
+[cols="1,2,4,4,3",options="header"]
 |===
-|用例号 |等价类或边界 |输入与操作 |预期与回读结果
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
 
-|`ROLE-02-V01-1`
-|异常，版本头缺失
-|取得初始授权和版本。提交新增 `LOGIN` 的合法请求体，省略 `If-Match`。
-|`412 PRECONDITION_FAILED`。再读取时授权集仍为空，版本保持初始值。
-
-|`ROLE-02-V01-2`
-|异常，版本头为空字符串
-|从独立空角色开始。提交新增 `LOGIN`，`If-Match` 为空字符串。
-|`412 PRECONDITION_FAILED`。授权集和版本保持原值。
+|`ROLE-02-V01`
+|缺失或空标签
+|从空授权快照开始，分别不发 If-Match 和发送空值。
+|两次均返回 412，版本和授权集保持初始值。
+|`rejectsMissingEmptyAndStaleTagsWithoutOverwritingFirstSave`
 
 |`ROLE-02-V02`
-|异常，提交紧邻的旧版本
-|取得初始标签。用该标签新增 `LOGIN` 并取得新标签。再次使用初始标签提交空集合。
-|第二次提交返回 `412 PRECONDITION_FAILED`。回读仍含 `LOGIN`，并保留第一次提交产生的新标签。
+|过期版本
+|成功保存一次，再用旧标签提交不同集合。
+|返回 412，读回仍为第一次提交的版本和集合。
+|`rejectsMissingEmptyAndStaleTagsWithoutOverwritingFirstSave`
 
 |`ROLE-02-V03`
-|正常，标签与当前版本相同
-|从空角色读取当前标签，提交只含 `LOGIN` 的直接授权集合。
-|`200` 并返回新 `ETag`。再次读取恰好包含 `LOGIN`，读到的标签与写响应一致。
+|当前版本
+|用当前标签为普通角色保存合法的 LOGIN 授权。
+|返回 200 并生成不同的新标签。
+|`rejectsMissingEmptyAndStaleTagsWithoutOverwritingFirstSave`
 
 |`ROLE-02-V04`
-|异常，两个编辑会话持有同一版本
-|用同一测试管理员建立两个独立登录会话。两边先读到同一个标签，再依次提交不同集合。第一个会话提交 `LOGIN`，第二个会话提交空集合。
-|第一个提交 `200`，第二个提交 `412 PRECONDITION_FAILED`。第二个会话回读时看到第一个提交的集合与版本。
+|双会话共用基线
+|两个编辑会话读取同一标签并依次提交不同集合。
+|首笔成功、次笔 412。第二个会话读回胜出的第一笔。
+|`rejectsMissingEmptyAndStaleTagsWithoutOverwritingFirstSave`
+
+|`ROLE-02-V05`
+|目录节点
+|带正确标签直接授予 LOGIN 和 DIRECTORY。
+|返回 400 INVALID_ARGUMENT，回读无新增授权，标签未变。
+|`refusesDirectoryAsDirectGrant`
+
 |===
 
-对应代码见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/AbstractThreeParadigmEquivalenceContractTest.java[三范式共同用例]中的 `role02V01` 至 `role02V04` 方法。`V01` 的两个参数分别执行。测试角色随隔离数据库释放。真实浏览器的双账号操作和提示效果记录在 `UI-03` 人工或 Playwright 联调结果中。
+三套 MVC 的共享契约和 DDD 双线程用例继续提供交叉验证。浏览器的页面反馈见 link:../UI-03/cases.adoc[UI-03]。

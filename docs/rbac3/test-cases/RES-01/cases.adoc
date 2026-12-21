@@ -1,0 +1,24 @@
+= RES-01 界面资源树和父节点状态
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#RES-01[RES-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res01/Res01BlackBoxTest.java[Res01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`RES-01-B01`
+|非法层级
+|尝试在按钮下新建子按钮。
+|返回 400 INVALID_ARGUMENT。
+|`disablingAndRestoringParentChangesDerivedPermissionOnSameSession`
+
+|`RES-01-B02`
+|父菜单停用与恢复
+|普通账号获授 LOGIN、父菜单和下级按钮，按钮关联接口。用同一会话在停用父菜单前后及恢复后查询访问资格。
+|同一会话的允许标志依次为真、假、真。
+|`disablingAndRestoringParentChangesDerivedPermissionOnSameSession`
+
+|===

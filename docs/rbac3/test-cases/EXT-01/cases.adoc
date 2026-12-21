@@ -1,0 +1,24 @@
+= EXT-01 外部登录和实时权限查询
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#EXT-01[EXT-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ext01/Ext01BlackBoxTest.java[Ext01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`EXT-01-B01`
+|外部协议与权限集合
+|课程账号经单元素 systems 登录，读取当前身份，分别查询已授予的操作和不存在的操作。
+|登录返回顶层令牌，身份仅含课程系统权限。已有操作允许，不存在的操作返回 allowed=false。
+|`externalIdentityUsesFlatResponseAndOnlyCoursePermissions`
+
+|`EXT-01-B02`
+|访客读取本人
+|未登录直接请求本人接口。
+|返回 401。
+|`externalIdentityUsesFlatResponseAndOnlyCoursePermissions`
+
+|===

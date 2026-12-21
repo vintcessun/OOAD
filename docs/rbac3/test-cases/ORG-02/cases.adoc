@@ -1,0 +1,24 @@
+= ORG-02 部门启停顺序
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ORG-02[ORG-02 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org02/Org02BlackBoxTest.java[Org02BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ORG-02-B01`
+|启用子部门边界
+|有一个启用子节点时直接停用父部门，再按子、父顺序停用。
+|前者返回 409，后两次均成功。
+|`requiresBottomUpDisableAndTopDownEnable`
+
+|`ORG-02-B02`
+|恢复顺序
+|父子均停用时先尝试恢复子部门，再按父、子的顺序恢复。
+|先恢复子部门返回 409，按正确顺序恢复后读回启用状态。
+|`requiresBottomUpDisableAndTopDownEnable`
+
+|===

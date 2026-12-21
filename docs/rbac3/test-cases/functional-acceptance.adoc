@@ -1,0 +1,204 @@
+= RBAC3 按功能需求编号的黑盒用例
+:lang: zh-CN
+
+依据 link:../requirements.adoc[RBAC3 需求规格说明书]，基线为 GitHub `main` 的 `ba09c91`。每个功能需求的目录都包含用例编号、输入、操作、预期结果和对应测试代码。现场验证由 link:manual-acceptance.adoc[人工验收清单]记录。
+
+后端按 26 个编号在 `rbac-center/src/test/java/com/xmu/rbac3/blackbox/` 下提供可执行 HTTP 用例，使用各自隔离运行的 H2 与本地测试数据。默认以 DDD 执行，可以用同一批按编号的用例复测 Structured 和 FullPower MVC。已有三范式共享契约、并发与 WebFlux 套件继续覆盖跨需求场景。
+
+前端在 `rbac-web/e2e/` 下按 5 个编号组织 13 个浏览器用例。其中 `ID-01` 同时有 HTTP 和浏览器用例。浏览器用例运行真实页面，HTTP 响应由本地测试样本提供。
+
+== 30 项功能需求索引
+
+[cols="1,4,2,2",options="header"]
+|===
+|需求编号 |用例文档 |后端方法入口数 |浏览器用例数
+
+|`ID-01`
+|link:ID-01/cases.adoc[业务系统登记、启停与开关版本]
+|1
+|2
+
+|`ID-02`
+|link:ID-02/cases.adoc[统一登录与连续失败锁定]
+|2
+|—
+
+|`ID-03`
+|link:ID-03/cases.adoc[本人查询、退出与改密]
+|1
+|—
+
+|`ID-04`
+|link:ID-04/cases.adoc[用户档案与账号状态]
+|1
+|—
+
+|`ID-05`
+|link:ID-05/cases.adoc[跨部门调动与会话撤销]
+|1
+|—
+
+|`ID-06`
+|link:ID-06/cases.adoc[直接角色指派、撤销与替换]
+|1
+|—
+
+|`ORG-01`
+|link:ORG-01/cases.adoc[组织部门树与名称维护]
+|1
+|—
+
+|`ORG-02`
+|link:ORG-02/cases.adoc[部门启停顺序]
+|1
+|—
+
+|`ORG-03`
+|link:ORG-03/cases.adoc[停用空叶与历史成员保护]
+|1
+|—
+
+|`ORG-04`
+|link:ORG-04/cases.adoc[准入白名单预览和联动回收]
+|1
+|—
+
+|`ROLE-01`
+|link:ROLE-01/cases.adoc[全局角色编辑和启停]
+|1
+|—
+
+|`ROLE-02`
+|link:ROLE-02/cases.adoc[角色授权与强版本保护]
+|2
+|—
+
+|`ROLE-03`
+|link:ROLE-03/cases.adoc[继承边增删和环校验]
+|1
+|—
+
+|`ROLE-04`
+|link:ROLE-04/cases.adoc[停用角色物理删除]
+|1
+|—
+
+|`ROLE-05`
+|link:ROLE-05/cases.adoc[用户有效权限与继承溯源]
+|1
+|—
+
+|`CON-01`
+|link:CON-01/cases.adoc[用户角色约束七个作用域]
+|5
+|—
+
+|`CON-02`
+|link:CON-02/cases.adoc[角色权限约束四个作用域]
+|3
+|—
+
+|`SES-01`
+|link:SES-01/cases.adoc[会话角色查询及在线切换]
+|1
+|—
+
+|`RES-01`
+|link:RES-01/cases.adoc[界面资源树和父节点状态]
+|1
+|—
+
+|`RES-02`
+|link:RES-02/cases.adoc[受保护接口映射与清单同步]
+|2
+|—
+
+|`AUTHZ-01`
+|link:AUTHZ-01/cases.adoc[快速鉴权、完整解释和无副作用]
+|1
+|—
+
+|`AUD-01`
+|link:AUD-01/cases.adoc[管理操作审计与分页]
+|1
+|—
+
+|`LOG-01`
+|link:LOG-01/cases.adoc[运行日志按 TraceId 查询]
+|1
+|—
+
+|`EXT-01`
+|link:EXT-01/cases.adoc[外部登录和实时权限查询]
+|1
+|—
+
+|`EXT-02`
+|link:EXT-02/cases.adoc[外部组织与活跃用户目录]
+|1
+|—
+
+|`EXT-03`
+|link:EXT-03/cases.adoc[外部审计幂等与范围过滤]
+|1
+|—
+
+|`UI-01`
+|link:UI-01/cases.adoc[登录深链、首次改密和会话过期]
+|—
+|3
+
+|`UI-02`
+|link:UI-02/cases.adoc[导航权限和按钮反馈]
+|—
+|2
+
+|`UI-03`
+|link:UI-03/cases.adoc[授权来源显示与版本冲突]
+|—
+|3
+
+|`UI-04`
+|link:UI-04/cases.adoc[会话冲突弹窗与重选]
+|—
+|3
+
+|===
+
+== 本地复测结果
+
+* 后端完整 `verify` 通过。JUnit 共执行 331 次，无失败、错误或跳过，JaCoCo 覆盖率门槛通过。默认 DDD 运行包含 39 次按需求编号的 HTTP 测试。
+* 同一批 HTTP 测试在 Structured 和 FullPower MVC 各执行 39 次，全部通过。
+* 前端 Vitest 33 个用例全部通过，类型检查和生产构建通过。
+* Edge 中的 Playwright 13 个用例全部通过。实际运行 Vue 页面，接口响应使用本地模拟数据。与真实后端、课程系统和云端部署的联调由 link:manual-acceptance.adoc[人工验收清单]记录。
+
+后端使用 `rbac-center/target/surefire-reports/` 查看单项运行结果，使用 `rbac-center/target/site/jacoco/index.html` 查看覆盖率报告。
+
+== 运行方式
+
+仓库根目录运行后端完整校验。
+
+[source,powershell]
+----
+.\mvnw.cmd -B -ntp -pl rbac-center -am verify
+----
+
+只运行按编号的黑盒用例，或按 JVM 参数切换实现。在仓库根目录运行。
+
+[source,powershell]
+----
+.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*BlackBoxTest' test
+.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*BlackBoxTest' '-Drbac3.blackbox.strategy=structured' test
+.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*BlackBoxTest' '-Drbac3.blackbox.strategy=fullpower' test
+.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=Role02BlackBoxTest' test
+----
+
+在 `rbac-web` 目录执行前端测试。本机有 Edge 时可指定频道，也可预先安装 Playwright Chromium。
+
+[source,powershell]
+----
+npm.cmd run test:coverage
+$env:RBAC_PLAYWRIGHT_CHANNEL = 'msedge'
+npx playwright test
+npx playwright test UI-03
+----

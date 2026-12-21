@@ -1,6 +1,8 @@
 = 第三阶段黑盒用例与逐条核对
 :lang: zh-CN
 
+此页保留此前黑盒审查和修复的记录。按需求编号拆分后的最新执行入口见 link:functional-acceptance.adoc[30 项功能需求黑盒用例]。
+
 基线为 GitHub `main` 的 `2beb452`。按 link:../requirements.adoc[需求规格说明书]的 30 项功能需求和 6 项非功能需求编号核对。link:../test-cases.adoc[原测试矩阵]列出等价类与边界，本页记录能独立观察的输入、预期与自动化证据。表中只对列出的场景作出判断，一条需求可能还有其他条件待验收。
 
 后端普通测试通过 HTTP 请求和回读结果验证三套 MVC 实现，FullPower WebFlux 另有响应式契约。浏览器测试使用真实 Edge 或 Chromium 渲染权限中心，以本地模拟 API 验证界面行为和请求契约。部署联调与需要现场确认的范围见 link:manual-acceptance.adoc[人工验收清单]。

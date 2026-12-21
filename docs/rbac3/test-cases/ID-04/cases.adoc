@@ -1,0 +1,24 @@
+= ID-04 用户档案与账号状态
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ID-04[ID-04 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id04/Id04BlackBoxTest.java[Id04BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ID-04-B01`
+|创建、重复、编辑冲突
+|创建普通账号，用相同登录名再次创建。修改姓名后用旧版本再次修改。
+|创建及首次编辑成功。重复登录名和旧版本编辑返回 409，读回新姓名。
+|`editsOrdinaryUserWithVersionAndReadsOnlySupportedLifecycleStates`
+
+|`ID-04-B02`
+|启停、逻辑删除
+|停用账号并回读，再重新启用，最后逻辑删除。
+|状态更新成功，删除后默认搜索无此账号。
+|`editsOrdinaryUserWithVersionAndReadsOnlySupportedLifecycleStates`
+
+|===

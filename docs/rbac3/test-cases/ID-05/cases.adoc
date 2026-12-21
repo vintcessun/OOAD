@@ -1,0 +1,24 @@
+= ID-05 跨部门调动与会话撤销
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ID-05[ID-05 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id05/Id05BlackBoxTest.java[Id05BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ID-05-B01`
+|停用目标
+|为用户保留一个在用的旧会话并尝试调入停用部门。
+|返回 409，原部门和旧会话保持有效。
+|`movesToAnActiveDepartmentClearingRolesAndRevokingOldSession`
+
+|`ID-05-B02`
+|正常调动
+|用同一版本把用户调到启用部门，回读资料和角色。
+|返回 200，部门改为新归属、直接角色被清空。旧会话查询返回 401。
+|`movesToAnActiveDepartmentClearingRolesAndRevokingOldSession`
+
+|===

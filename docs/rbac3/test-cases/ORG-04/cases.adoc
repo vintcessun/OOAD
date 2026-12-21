@@ -1,0 +1,24 @@
+= ORG-04 准入白名单预览和联动回收
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ORG-04[ORG-04 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org04/Org04BlackBoxTest.java[Org04BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ORG-04-B01`
+|只预览
+|部门有人已获某个准入角色，预览把白名单改为空。
+|结果列出受影响的成员，预览后回读用户仍持有该角色。
+|`previewsRevocationBeforeChangingAnyAssignment`
+
+|`ORG-04-B02`
+|保存回收
+|提交空白名单，再查该成员的直接角色。
+|保存成功，回读时被移出的角色已回收。
+|`previewsRevocationBeforeChangingAnyAssignment`
+
+|===

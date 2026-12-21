@@ -1,0 +1,24 @@
+= EXT-02 外部组织与活跃用户目录
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#EXT-02[EXT-02 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ext02/Ext02BlackBoxTest.java[Ext02BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`EXT-02-B01`
+|启停与末页
+|按关键字查询一个已启用和一个已停用的测试部门，再读末页之后的位置。
+|只返回启用部门，超出末页为空且总数仍为 1。
+|`externalDirectoryReturnsOnlyEnabledDepartmentsAndValidPageBounds`
+
+|`EXT-02-B02`
+|分页边界、停用部门
+|请求 pageSize=101，再直接查询停用部门的人员目录。
+|分别返回 400 INVALID_ARGUMENT 和 404 DEPARTMENT_NOT_FOUND。
+|`externalDirectoryReturnsOnlyEnabledDepartmentsAndValidPageBounds`
+
+|===

@@ -1,0 +1,42 @@
+= CON-01 用户角色约束七个作用域
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#CON-01[CON-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/con01/Con01BlackBoxTest.java[Con01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`CON-01-B01`
+|SSD 定义、归属和状态
+|配置仅一个成员的互斥规则，再尝试把有效 SSD 放入单系统，最后在全局创建、停用并删除。
+|成员不足和归属错误均返回 400。启用态禁止删除，停用后删除并从列表消失。
+|`validatesGlobalSsdOwnershipMemberBoundaryAndDeletionState`
+
+|`CON-01-B02`
+|角色持有人数
+|设置最大持有人数为 1，依次给两个用户分配同一角色。
+|第一人成功，第二人返回 409，回读第二人无该角色。
+|`limitsRoleHoldersAndKeepsSecondUsersAssignmentsUnchanged`
+
+|`CON-01-B03`
+|用户角色数
+|上限为 12，先提交 12 个直接角色，再提交 13 个。
+|12 个成功，13 个返回 409，回读仍是 12 项。
+|`allowsExactUserRoleCountAndRejectsOneOverTheLimit`
+
+|`CON-01-B04`
+|SSD 和静态共现
+|SSD 同时指派两个互斥角色。STATIC_CO 只提交前置角色。再分别用合法组合提交。
+|两条违规配置均返回 409，先回读为空。合法组合允许保存。
+|`enforcesGlobalRoleCombinationsOnAssignment`
+
+|`CON-01-B05`
+|会话基数、动态互斥、动态共现
+|分别配置三个作用域，显式提出违规和合法的会话激活角色组合。
+|违规登录返回 409 SESSION_CONSTRAINT_VIOLATION，合法登录返回 200。
+|`enforcesEachSystemScopedUserRoleRuleOnExplicitLogin`
+
+|===

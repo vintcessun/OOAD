@@ -1,0 +1,24 @@
+= EXT-03 外部审计幂等与范围过滤
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#EXT-03[EXT-03 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ext03/Ext03BlackBoxTest.java[Ext03BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`EXT-03-B01`
+|首写与重试
+|用课程账号提交审计，两次使用相同请求号和相同载荷。
+|首写 201，重试 200，两条响应的审计 ID 相同。
+|`idempotencyReturnsOriginalRecordAndRejectsPayloadMismatch`
+
+|`EXT-03-B02`
+|同键异载荷
+|保留请求号但更改分值，再按课程号与事件类型回读。
+|异载荷返回 400 AUDIT_DUPLICATE_CONFLICT。只查到一条且分值仍是 88。
+|`idempotencyReturnsOriginalRecordAndRejectsPayloadMismatch`
+
+|===

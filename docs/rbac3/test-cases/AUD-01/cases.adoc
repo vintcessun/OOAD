@@ -1,0 +1,24 @@
+= AUD-01 管理操作审计与分页
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#AUD-01[AUD-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/aud01/Aud01BlackBoxTest.java[Aud01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`AUD-01-B01`
+|成功与失败写入
+|新增角色成功后，重复提交同码角色并按事件及目标检索审计。
+|可以查到唯一成功日志，包含操作人和变更后的快照。
+|`successfulRoleChangeIsAuditedExactlyOnceWhenDuplicateFails`
+
+|`AUD-01-B02`
+|非法分页
+|指定 pageSize 为 0。
+|返回 400 INVALID_ARGUMENT。
+|`successfulRoleChangeIsAuditedExactlyOnceWhenDuplicateFails`
+
+|===

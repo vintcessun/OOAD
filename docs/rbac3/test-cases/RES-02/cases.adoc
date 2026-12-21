@@ -1,0 +1,24 @@
+= RES-02 受保护接口映射与清单同步
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#RES-02[RES-02 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res02/Res02BlackBoxTest.java[Res02BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`RES-02-B01`
+|清单含非法映射
+|清单第一条是合法新菜单，后面的受保护接口绑定不存在的节点，调用同步。
+|返回 400，回读整个资源目录与同步前一致。
+|`rejectsInvalidManifestWithoutKeepingTheEarlierValidRow`
+
+|`RES-02-B02`
+|映射到目录或菜单
+|同一接口先绑定目录节点，再改为绑定合法菜单。
+|目录绑定返回 400，目录无新增接口。菜单绑定返回 201，回读关联的菜单 ID。
+|`requiresGrantableUiMappingBeforeCreatingAnEnabledProtectedApi`
+
+|===

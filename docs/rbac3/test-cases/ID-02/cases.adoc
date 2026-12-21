@@ -1,0 +1,24 @@
+= ID-02 统一登录与连续失败锁定
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ID-02[ID-02 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id02/Id02BlackBoxTest.java[Id02BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ID-02-B01`
+|正常、单一目标
+|使用有效凭证登录单个系统，再用互相矛盾的 systemCode 和 systems 提交。
+|正常登录可查询本人，矛盾目标返回 400。
+|`signsInWithASingleSystemAndRejectsAnAmbiguousTarget`
+
+|`ID-02-B02`
+|边界、锁定
+|对新建账号提交 73 字节口令，随后连续五次输错，再提交正确口令。
+|超长输入返回 400。接下来前四次返回 401，第五次返回 423。锁定期间正确口令仍返回 423。
+|`rejects73ByteLoginAndLocksAtFifthIncorrectPassword`
+
+|===

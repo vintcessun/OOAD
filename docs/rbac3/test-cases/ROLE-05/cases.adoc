@@ -1,0 +1,24 @@
+= ROLE-05 用户有效权限与继承溯源
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ROLE-05[ROLE-05 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role05/Role05BlackBoxTest.java[Role05BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ROLE-05-B01`
+|菱形路径
+|用户只持顶点角色，底层一项权限有两条继承路径。停用左侧角色后再查。
+|停用前有两条有效路径。停用后仍通过右侧生效，同时保留左侧断路记录。
+|`showsBothInheritedPathsAndStillGrantsPermissionAfterOneBranchStops`
+
+|`ROLE-05-B02`
+|系统不存在
+|查询用户在不存在系统下的权限。
+|返回 404 SYSTEM_NOT_FOUND。
+|`showsBothInheritedPathsAndStillGrantsPermissionAfterOneBranchStops`
+
+|===

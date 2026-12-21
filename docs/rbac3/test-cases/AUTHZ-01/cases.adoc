@@ -1,0 +1,24 @@
+= AUTHZ-01 快速鉴权、完整解释和无副作用
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#AUTHZ-01[AUTHZ-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/authz01/Authz01BlackBoxTest.java[Authz01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`AUTHZ-01-B01`
+|快速判定与解释
+|对同一真实测试会话和课程操作分别调用快速判定、完整解释与会话权限查询。
+|三者的允许结果一致，完整解释包含五步。
+|`simulationAndExplanationAgreeWithoutChangingRealSession`
+
+|`AUTHZ-01-B02`
+|缺参数、无副作用
+|省略目标权限或操作，再读原会话。
+|返回 400，原会话版本与激活角色列表保持一致。
+|`simulationAndExplanationAgreeWithoutChangingRealSession`
+
+|===

@@ -1,0 +1,24 @@
+= ORG-03 停用空叶与历史成员保护
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ORG-03[ORG-03 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org03/Org03BlackBoxTest.java[Org03BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ORG-03-B01`
+|删除空叶前置状态
+|先在启用态删除空叶，再停用后删除。
+|启用态返回 409，停用后返回 204，树中不再出现。
+|`deletesDisabledEmptyDepartmentButPreservesOneWithHistory`
+
+|`ORG-03-B02`
+|仅有一条历史成员
+|把唯一成员逻辑删除，再停用部门并删除。
+|删除部门返回 409，树中仍保留该部门，活跃成员为 0、历史总数为 1。
+|`deletesDisabledEmptyDepartmentButPreservesOneWithHistory`
+
+|===

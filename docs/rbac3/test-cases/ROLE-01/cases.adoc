@@ -1,0 +1,24 @@
+= ROLE-01 全局角色编辑和启停
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ROLE-01[ROLE-01 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role01/Role01BlackBoxTest.java[Role01BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ROLE-01-B01`
+|普通角色生命周期
+|创建、重复创建、改名、停用和恢复启用普通角色。
+|重复创建返回 409，其余合法请求成功，角色列表反映改名与启用结果。
+|`createsEditsAndTogglesOrdinaryRoleWhileProtectingCoreRole`
+
+|`ROLE-01-B02`
+|核心角色保护
+|在角色列表找到内置超级管理员并尝试停用。
+|返回 409 PROTECTED_CORE_MODIFICATION_FORBIDDEN。
+|`createsEditsAndTogglesOrdinaryRoleWhileProtectingCoreRole`
+
+|===

@@ -1,0 +1,24 @@
+= ROLE-03 继承边增删和环校验
+:lang: zh-CN
+
+需求来源见 link:../../requirements.adoc#ROLE-03[ROLE-03 需求条款]。
+
+后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role03/Role03BlackBoxTest.java[Role03BlackBoxTest.java]。
+
+[cols="1,2,4,4,3",options="header"]
+|===
+|用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
+
+|`ROLE-03-B01`
+|正常、重复与成环
+|先添加 A→B，再尝试重复、反向成环和自环。
+|首次 201，重复返回 409 ROLE_EDGE_EXISTS，成环和自环返回 409 ROLE_CYCLE，回读只有一条有效边。
+|`addsAndRemovesEdgeWithoutAcceptingCyclesOrDuplicates`
+
+|`ROLE-03-B02`
+|删除边
+|删除存在的继承边并重复删除。
+|首次 204，重复 404，查询已无该边。
+|`addsAndRemovesEdgeWithoutAcceptingCyclesOrDuplicates`
+
+|===

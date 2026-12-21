@@ -15,7 +15,7 @@
 
 本文档对齐 link:requirements.adoc[需求规格说明书 v5.0] 中的 **30 项功能需求 + 6 项非功能需求（共 36 项稳定需求 ID）**，采用**等价类划分法**（正常有效等价类 / 异常无效等价类）与**边界值分析法**设计功能与架构验收用例，并建立到仓库自动化测试套件的精确追踪：
 
-本轮的用例步骤、逐项执行证据与实际偏差见 link:test-cases/black-box-review.adoc[黑盒用例与逐条核对]。需要测试账号、真实服务或部署人员协助的项目见 link:test-cases/manual-acceptance.adoc[人工验收清单]。
+当前按需求编号拆分的测试文档、代码入口和运行方法见 link:test-cases/functional-acceptance.adoc[30 项功能需求黑盒用例]。上一轮核对与修订见 link:test-cases/black-box-review.adoc[此前的黑盒审查记录]。需要测试账号、真实服务或部署人员协助的项目见 link:test-cases/manual-acceptance.adoc[人工验收清单]。
 
 * **三范式统一黑盒契约测试基类** `AbstractThreeParadigmEquivalenceContractTest`，由 `StructuredEquivalenceContractTest`、`DddEquivalenceContractTest`、`FullPowerMvcEquivalenceContractTest` 分别执行，验证用例所列的外部行为。三套实现使用各自的 H2 数据库和 Redis 测试数据库。
 * **`FullPower` 专属 WebFlux + R2DBC 契约测试**：`FullPowerReactiveWebFluxR2dbcContractTest`（验证零阻塞 `DataSource`/`EntityManagerFactory`、9 项高频只读业务接口、R2DBC 三表防篡改 `503`、Reactive Redis 缓存与 Reactive MongoDB 日志）。
@@ -129,7 +129,7 @@
 |`GET /api/v1/roles/{id}/grants/{sys}` 获取强 `ETag` 与多路径溯源；携带最新 `If-Match` 整组替换 `MENU`/`BUTTON` 直接授权并自动推导 `effectiveApiOperationIds`
 |缺失或空白 `If-Match`、携带过期标签均返回 `412 PRECONDITION_FAILED`。勾选 `DIRECTORY` 返回 `400`。违反角色权限约束或剥夺内置 `SUPER_ADMIN` 核心受保护资源返回 `409`。
 |并发双管理员基于同一初始 `ETag` 提交：第 `1` 笔 `200` 并产出新 `ETag`，第 `2` 笔必返 `412`；授权集从空集 `[]` 到全量叶子节点边界
-|link:test-cases/ROLE-02/cases.adoc[ROLE-02 授权版本黑盒用例]，`ConcurrencyWriteSkewTest#concurrentRoleGrantReplacementWithSameEtagPreservesTheFirstCommit` 验证双线程同版本提交。前端 `permission-tree-and-grants.spec.ts` 和 `rbac-web/e2e/rbac3-acceptance.spec.ts` 的 `UI-03` 核对目录禁选、停用断路及 412 重载。
+|link:test-cases/ROLE-02/cases.adoc[ROLE-02 授权版本黑盒用例]，`ConcurrencyWriteSkewTest#concurrentRoleGrantReplacementWithSameEtagPreservesTheFirstCommit` 验证双线程同版本提交。前端 link:test-cases/UI-03/cases.adoc[UI-03 浏览器用例]核对目录禁选、停用断路及 412 重载。
 
 |`ROLE-03`
 |全局跨系统角色继承图维护
