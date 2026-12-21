@@ -150,12 +150,12 @@
 <text x="680.0" y="649.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">«Aggregate Root»</text>
 <text x="680.0" y="669.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">RoleSystemGrantAggregate</text>
 <text x="495.0" y="695.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- roleId: long</text>
-<text x="495.0" y="712.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- builtinRole: boolean</text>
-<text x="495.0" y="729.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- systemCode: String</text>
-<text x="495.0" y="746.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- currentEtag: String</text>
-<text x="495.0" y="763.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- directUiResourceIds: Set&lt;Long&gt;</text>
-<text x="495.0" y="790.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertIfMatchSatisfied(ifMatch: String): void</text>
-<text x="495.0" y="807.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ validateTargetSelection(nodes: Map): void</text>
+<text x="495.0" y="712.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- roleCode: String</text>
+<text x="495.0" y="729.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- builtin: boolean</text>
+<text x="495.0" y="746.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- systemCode: String</text>
+<text x="495.0" y="763.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- directUiIds: Set&lt;Long&gt;</text>
+<text x="495.0" y="790.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ strongEtag(): String</text>
+<text x="495.0" y="807.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ replaceDirectGrants(ifMatch, uiIds): Set&lt;Long&gt;</text>
 <text x="1277.5" y="109.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="middle">«Aggregate Root»</text>
 <text x="1277.5" y="129.6" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold" fill="#0F172A" text-anchor="middle">ConstraintRuleAggregate</text>
 <text x="995.0" y="155.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">- id: Long</text>
@@ -191,31 +191,31 @@
 <text x="495.0" y="925.1" font-family="'Microsoft YaHei', 'Consolas', 'PingFang SC', sans-serif" font-size="12" font-weight="normal" fill="#0F172A" text-anchor="start">+ assertHierarchyDeltaWithinOperatorCeiling(...): void</text>
 <line x1="207.9" y1="386.1" x2="212.5" y2="395.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="217.1" y1="386.1" x2="212.5" y2="395.0" stroke="#334155" stroke-width="1.9"/>
-<rect x="218.5" y="372.0" width="57.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<rect x="218.5" y="372.0" width="56.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="221.5" y="384.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">sessions</text>
 <rect x="182.5" y="372.0" width="24.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="203.5" y="383.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="end">0..*</text>
 <line x1="476.5" y1="416.5" x2="485.0" y2="411.2" stroke="#334155" stroke-width="1.9"/>
 <line x1="475.8" y1="407.3" x2="485.0" y2="411.2" stroke="#334155" stroke-width="1.9"/>
-<rect x="386.0" y="390.2" width="93.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<rect x="387.0" y="390.2" width="92.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="476.0" y="402.3" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="end">assignedRoles</text>
 <rect x="455.0" y="414.2" width="24.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="476.0" y="425.5" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="end">0..*</text>
 <line x1="476.5" y1="477.6" x2="485.0" y2="472.3" stroke="#334155" stroke-width="1.9"/>
 <line x1="475.8" y1="468.4" x2="485.0" y2="472.3" stroke="#334155" stroke-width="1.9"/>
-<rect x="367.0" y="451.3" width="112.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<rect x="369.0" y="451.3" width="110.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="476.0" y="463.4" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="end">activeDirectRoles</text>
 <rect x="455.0" y="475.3" width="24.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="476.0" y="486.5" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="end">0..*</text>
 <line x1="675.4" y1="356.1" x2="680.0" y2="365.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="684.6" y1="356.1" x2="680.0" y2="365.0" stroke="#334155" stroke-width="1.9"/>
-<rect x="686.0" y="342.0" width="63.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<rect x="686.0" y="342.0" width="62.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="689.0" y="354.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">rolesById</text>
 <rect x="650.0" y="342.0" width="24.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="671.0" y="353.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="end">1..*</text>
 <line x1="675.4" y1="626.1" x2="680.0" y2="635.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="684.6" y1="626.1" x2="680.0" y2="635.0" stroke="#334155" stroke-width="1.9"/>
-<rect x="686.0" y="612.0" width="89.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<rect x="686.0" y="612.0" width="88.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="689.0" y="624.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">systemGrants</text>
 <rect x="650.0" y="612.0" width="24.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="671.0" y="623.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="end">0..*</text>
@@ -227,7 +227,7 @@
 <text x="1113.5" y="363.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="end">1</text>
 <line x1="1444.1" y1="340.6" x2="1441.3" y2="331.0" stroke="#334155" stroke-width="1.9"/>
 <line x1="1435.0" y1="338.8" x2="1441.3" y2="331.0" stroke="#334155" stroke-width="1.9"/>
-<rect x="1447.3" y="336.0" width="36.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
+<rect x="1447.3" y="336.0" width="35.0" height="17.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="1450.3" y="348.1" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="bold" fill="#0F172A" text-anchor="start">rules</text>
 <rect x="1411.3" y="336.0" width="24.0" height="16.0" fill="#FFFFFF" stroke="none" stroke-width="0"/>
 <text x="1432.3" y="347.2" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="11" font-weight="bold" fill="#334155" text-anchor="end">0..*</text>

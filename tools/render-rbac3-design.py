@@ -46,10 +46,13 @@ EXPECTED_DIAGRAMS = [
     "class-ocp-constraint-engine",
     "class-hierarchy-structured",
     "seq-hierarchy-structured",
+    "seq-grant-structured",
     "class-hierarchy-ddd",
     "seq-hierarchy-ddd",
+    "seq-grant-ddd",
     "class-hierarchy-fullpower",
     "seq-hierarchy-fullpower",
+    "seq-grant-fullpower",
     "class-reactive-fullpower",
     "seq-reactive-vs-mvc",
     "seq-course-integration-audit",
@@ -71,20 +74,26 @@ CODE_ANCHORS: List[Tuple[str, Sequence[str]]] = [
     ("service/shared/constraint/UserRoleConstraintEvaluators.java", ["RoleHolderCountEvaluator", "UserRoleCountEvaluator", "SessionRoleCountEvaluator", "SsdMutualExclusionEvaluator", "DsdMutualExclusionEvaluator", "StaticCoOccurrenceEvaluator", "DynamicCoOccurrenceEvaluator"]),
     ("service/shared/constraint/RolePermissionConstraintEvaluators.java", ["RolePermissionCountEvaluator", "PermissionRoleCountEvaluator", "UiMutualExclusionEvaluator", "UiCoOccurrenceEvaluator"]),
     ("service/shared/role/RbacDerivationAlgorithms.java", ["class RbacDerivationAlgorithms", "wouldCreateCycle", "computeAffectedSelfAndAncestors"]),
-    ("service/shared/policy/OperatorPrivilegeCeilingPolicy.java", ["class OperatorPrivilegeCeilingPolicy", "assertRootDepartmentOperator", "assertSuperAdminForBuiltinRole", "assertHierarchyDeltaWithinOperatorCeiling"]),
+    ("service/shared/role/RoleGrantVersionTagCalculator.java", ["class RoleGrantVersionTagCalculator", "computeStrongVersionTag"]),
+    ("service/shared/policy/OperatorPrivilegeCeilingPolicy.java", ["class OperatorPrivilegeCeilingPolicy", "assertRootDepartmentOperator", "assertSuperAdminForBuiltinRole", "assertHierarchyDeltaWithinOperatorCeiling", "assertDeltaUiWithinOperatorCeiling"]),
     ("service/shared/policy/RoleInheritanceExclusionPolicy.java", ["class RoleInheritanceExclusionPolicy", "shortestPaths", "mutualExclusionHits"]),
     ("service/shared/policy/StaticConstraintCompliancePolicy.java", ["class StaticConstraintCompliancePolicy", "assertAllEnabledSystemsCompliant"]),
     ("service/shared/policy/SessionAuthorizationPolicy.java", ["class SessionAuthorizationPolicy", "deriveSessionSnapshot"]),
     ("service/shared/policy/AuthorizationSimulationPolicy.java", ["class AuthorizationSimulationPolicy"]),
     ("service/structured/StructuredRoleHierarchyGrantService.java", ["class StructuredRoleHierarchyGrantService", "addRoleInheritance", "removeRoleInheritance", "replaceRoleSystemGrants"]),
-    ("service/ddd/application/DddRoleHierarchyService.java", ["class DddRoleHierarchyService", "addRoleInheritance", "removeRoleInheritance"]),
-    ("service/ddd/domain/RoleHierarchyGraph.java", ["class RoleHierarchyGraph", "record DomainRoleNode", "failFastRejectSelfLoopOnAdd", "addEdge"]),
-    ("service/ddd/domain/DddRoleHierarchyRepository.java", ["interface DddRoleHierarchyRepository", "acquireGlobalGraphLock", "loadGlobalGraph", "persistAddedEdgeAndBumpAncestors"]),
-    ("service/fullpower/application/FullPowerRoleHierarchyService.java", ["class FullPowerRoleHierarchyService", "addRoleInheritance", "removeRoleInheritance"]),
-    ("service/fullpower/application/FullPowerRoleCatalogService.java", ["class FullPowerRoleCatalogService", "loadLockedHierarchy", "loadRoleForUpdate"]),
+    ("service/ddd/application/DddRoleHierarchyService.java", ["class DddRoleHierarchyService", "addRoleInheritance", "removeRoleInheritance", "replaceRoleSystemGrants"]),
+    ("service/ddd/domain/RoleHierarchyGraph.java", ["class RoleHierarchyGraph", "record DomainRoleNode", "failFastRejectSelfLoopOnAdd", "addEdge", "snapshotAdjacency"]),
+    ("service/ddd/domain/RoleSystemGrantAggregate.java", ["class RoleSystemGrantAggregate", "strongEtag", "replaceDirectGrants"]),
+    ("service/ddd/domain/DddRoleHierarchyRepository.java", ["interface DddRoleHierarchyRepository", "acquireGlobalGraphLock", "loadGlobalGraph", "persistAddedEdgeAndBumpAncestors", "loadRoleSystemGrantForUpdate", "saveReplacedRoleSystemGrants"]),
+    ("service/fullpower/application/FullPowerRoleHierarchyService.java", ["class FullPowerRoleHierarchyService", "addRoleInheritance", "removeRoleInheritance", "replaceRoleSystemGrants"]),
+    ("service/fullpower/application/FullPowerRoleCatalogService.java", ["class FullPowerRoleCatalogService", "loadLockedHierarchy", "loadRoleForSystemGrantUpdate", "loadRoleForUpdate", "toGrantViewResult"]),
     ("service/fullpower/domain/FullPowerRoleHierarchy.java", ["class FullPowerRoleHierarchy", "reattachCollaborators", "addInheritanceEdge", "removeInheritanceEdge"]),
     ("service/fullpower/domain/FullPowerRole.java", ["class FullPowerRole", "reattachCollaborators", "replaceSystemUiGrants"]),
     ("service/fullpower/domain/FullPowerRoleCollaborators.java", ["record FullPowerRoleCollaborators", "persistencePort", "complianceGateway"]),
+    ("service/fullpower/domain/FullPowerRolePersistencePort.java", ["interface FullPowerRolePersistencePort", "insertHierarchyEdgeAndBumpAncestors", "deleteHierarchyEdgeAndBumpAncestors", "resolveSystemId", "loadRoleDirectUiIds", "loadSystemUiTree", "saveRoleDirectGrantsWithHmacAndBumpAncestors"]),
+    ("service/fullpower/domain/FullPowerComplianceGateway.java", ["interface FullPowerComplianceGateway", "assertDeltaUiWithinCeiling", "assertHierarchyDeltaWithinCeiling", "assertAllSystemsStaticAndRolePermCompliant"]),
+    ("service/port/auth/IdentitySessionUseCase.java", ["interface IdentitySessionUseCase", "checkCurrentApiPermission"]),
+    ("api/auth/ExternalAuthAndDirectoryController.java", ["class ExternalAuthAndDirectoryController", "checkCurrentApiPermission"]),
     ("service/fullpower/domain/FullPowerUserAccount.java", ["class FullPowerUserAccount", "reattachCollaborators"]),
     ("service/fullpower/domain/FullPowerUserSession.java", ["class FullPowerUserSession", "isApiOperationAllowed", "mergedEffectivePermissions"]),
     ("api/reactive/FullPowerReactiveRouterConfig.java", ["class FullPowerReactiveRouterConfig", "fullPowerHighFrequencyReadRouter"]),
@@ -1519,14 +1528,14 @@ def build_domain_model() -> None:
         "grant", 485, 635, 390, "RoleSystemGrantAggregate", "«Aggregate Root»",
         attrs=[
             "- roleId: long",
-            "- builtinRole: boolean",
+            "- roleCode: String",
+            "- builtin: boolean",
             "- systemCode: String",
-            "- currentEtag: String",
-            "- directUiResourceIds: Set<Long>",
+            "- directUiIds: Set<Long>",
         ],
         methods=[
-            "+ assertIfMatchSatisfied(ifMatch: String): void",
-            "+ validateTargetSelection(nodes: Map): void",
+            "+ strongEtag(): String",
+            "+ replaceDirectGrants(ifMatch, uiIds): Set<Long>",
         ],
         header_fill="#EEF2FF", border="#4338CA",
     ))
@@ -1737,8 +1746,8 @@ def build_ocp_constraint_class_diagram() -> None:
     ))
 
     b.add_class(UmlClassSpec(
-        "ext_12", 1250, 735, 355, "Custom12thConstraintEvaluator", None,
-        attrs=["- KEY: 任意新增扩展 scope (OCP 验证)"],
+        "ext_12", 1250, 735, 355, "TwelfthEvenClosureEvaluator", None,
+        attrs=["- KEY: EVEN_CLOSURE_ROLE_COUNT"],
         methods=[
             "+ supportedKey(): ConstraintKey",
             "+ validateDefinition(spec): void",
@@ -1826,7 +1835,7 @@ def build_hierarchy_structured_class() -> None:
         attrs=[],
         methods=[
             "+ findById(id: Long): Optional<RoleEntity>",
-            "+ findAllByOrderByIdAsc(): List<RoleEntity>",
+            "+ findByIdForUpdate(id: Long): Optional<RoleEntity>",
         ],
         header_fill="#F8FAFC", border="#475569",
     ))
@@ -1844,7 +1853,7 @@ def build_hierarchy_structured_class() -> None:
         attrs=[],
         methods=[
             "+ lockAndBumpGlobalGrantVersion(): long",
-            "+ loadGlobalAdjacency(): Map<Long, Set<Long>>",
+            "+ lockForRoleSystemGrants(sys, roleId): void",
             "+ bumpAffectedRoleClosureVersions(...): Set<Long>",
         ],
         header_fill="#F1F5F9", border="#334155",
@@ -1856,7 +1865,7 @@ def build_hierarchy_structured_class() -> None:
         attrs=[],
         methods=[
             "+ assertRootDepartmentOperator(actor): void",
-            "+ assertSuperAdminForBuiltinRole(actor): void",
+            "+ assertDeltaUiWithinOperatorCeiling(...): void",
             "+ assertHierarchyDeltaWithinOperatorCeiling(...): void",
         ],
         header_fill="#FEF3C7", border="#D97706",
@@ -1873,7 +1882,8 @@ def build_hierarchy_structured_class() -> None:
         "hmac", 1110, 740, 450, "HmacIntegrityPersistenceSupport", None,
         attrs=[],
         methods=[
-            "+ buildSignedRoleUiGrant(sysId, roleId, uiId): Entity",
+            "+ loadVerifiedDirectGrantsBySystem(sysId): Map",
+            "+ buildSignedRoleUiGrant(sysId, roleId, uiId, now): Entity",
         ],
         header_fill="#F1F5F9", border="#334155",
     ))
@@ -1929,7 +1939,7 @@ def build_hierarchy_ddd_class() -> None:
 
     # 左侧：纯内存聚合根（零仓储引用！）
     b.add_class(UmlClassSpec(
-        "graph", 35, 255, 415, "RoleHierarchyGraph", "«Aggregate Root»",
+        "graph", 35, 245, 415, "RoleHierarchyGraph", "«Aggregate Root»",
         attrs=[
             "- rolesById: Map<Long, DomainRoleNode>",
             "- adjacency: Map<Long, Set<Long>>",
@@ -1937,6 +1947,7 @@ def build_hierarchy_ddd_class() -> None:
         methods=[
             "+ failFastRejectSelfLoopOnAdd(s: long, j: long): void",
             "+ requireRole(roleId: long): DomainRoleNode",
+            "+ snapshotAdjacency(): Map<Long, Set<Long>>",
             "+ addEdge(seniorId: long, juniorId: long): Set<Long>",
             "+ removeEdge(seniorId: long, juniorId: long): Set<Long>",
         ],
@@ -1944,28 +1955,29 @@ def build_hierarchy_ddd_class() -> None:
     ))
 
     b.add_class(UmlClassSpec(
-        "grant_agg", 35, 535, 415, "RoleSystemGrantAggregate", "«Aggregate Root»",
+        "grant_agg", 35, 534, 415, "RoleSystemGrantAggregate", "«Aggregate Root»",
         attrs=[
             "- roleId: long",
-            "- currentEtag: String",
-            "- directUiResourceIds: Set<Long>",
+            "- systemCode: String",
+            "- directUiIds: Set<Long>",
         ],
         methods=[
-            "+ assertIfMatchSatisfied(ifMatch: String): void",
-            "+ validateTargetSelection(nodes: Map): void",
+            "+ strongEtag(): String",
+            "+ replaceDirectGrants(ifMatch, uiIds): Set<Long>",
         ],
         header_fill="#EEF2FF", border="#4338CA",
     ))
 
     # 右侧：DDD 专属领域仓储接口 + JPA 适配器实现
     b.add_class(UmlClassSpec(
-        "repo_if", 1145, 260, 420, "DddRoleHierarchyRepository", "«interface»",
+        "repo_if", 1145, 245, 420, "DddRoleHierarchyRepository", "«interface»",
         attrs=[],
         methods=[
             "+ acquireGlobalGraphLock(): void",
             "+ loadGlobalGraph(): RoleHierarchyGraph",
             "+ persistAddedEdgeAndBumpAncestors(...): void",
-            "+ loadRoleSystemGrantAggregate(...): Aggregate",
+            "+ loadRoleSystemGrantForUpdate(roleId, sys): Agg",
+            "+ saveReplacedRoleSystemGrants(agg, anc): Snap",
         ],
         header_fill="#FEF3C7", border="#D97706",
     ))
@@ -1975,8 +1987,8 @@ def build_hierarchy_ddd_class() -> None:
         attrs=[],
         methods=[
             "+ acquireGlobalGraphLock(): void",
-            "+ loadGlobalGraph(): RoleHierarchyGraph",
-            "+ persistAddedEdgeAndBumpAncestors(...): void",
+            "+ loadRoleSystemGrantForUpdate(roleId, sys): Agg",
+            "+ saveReplacedRoleSystemGrants(agg, anc): Snap",
         ],
         header_fill="#F1F5F9", border="#334155",
     ))
@@ -2007,9 +2019,9 @@ def build_hierarchy_ddd_class() -> None:
     b.add_relation("svc", "repo_if", "association", ("right", 0.35), ("left", 0.5), role_name="repository")
     b.add_relation("repo_impl", "repo_if", "realization", ("top", 0.5), ("bottom", 0.5))
 
-    b.add_relation("svc", "ceil", "association", ("bottom", 0.18), ("top", 0.80), waypoints=[(630, 695), (412, 695)], role_name="ceilingPolicy")
+    b.add_relation("svc", "ceil", "association", ("bottom", 0.18), ("top", 0.80), waypoints=[(630, 712), (412, 712)], role_name="ceilingPolicy")
     b.add_relation("svc", "comp", "association", ("bottom", 0.50), ("top", 0.50), role_name="compliancePolicy")
-    b.add_relation("svc", "audit_op", "association", ("bottom", 0.82), ("top", 0.25), waypoints=[(970, 695), (1196, 695)], role_name="auditRecorder")
+    b.add_relation("svc", "audit_op", "association", ("bottom", 0.82), ("top", 0.25), waypoints=[(970, 712), (1196, 712)], role_name="auditRecorder")
 
     b.finish("class-hierarchy-ddd")
 
@@ -2054,8 +2066,8 @@ def build_hierarchy_fullpower_class() -> None:
         methods=[
             "+ requireCurrentOperator(): OperatorContext",
             "+ loadLockedHierarchy(actor: OperatorContext): FullPowerRoleHierarchy",
-            "+ loadRoleForUpdate(roleId: long): FullPowerRole",
-            "+ toHierarchyResult(h: FullPowerRoleHierarchy): Result",
+            "+ loadRoleForSystemGrantUpdate(roleId: long, sys: String): Role",
+            "+ toGrantViewResult(snap): RoleSystemGrantViewResult",
         ],
         header_fill="#EFF6FF", border="#1D4ED8",
     ))
@@ -2114,8 +2126,8 @@ def build_hierarchy_fullpower_class() -> None:
         attrs=[],
         methods=[
             "+ insertHierarchyEdgeAndBumpAncestors(s: long, j: long, ancestors: Set): void",
-            "+ deleteHierarchyEdgeAndBumpAncestors(s: long, j: long, ancestors: Set): void",
-            "+ saveRoleSystemUiGrants(roleId: long, sysCode: String, uiIds: Set): Snapshot",
+            "+ loadRoleDirectUiIds(sysId: long, roleId: long): Set<Long>",
+            "+ saveRoleDirectGrantsWithHmacAndBumpAncestors(...): Snapshot",
         ],
         header_fill="#FEF3C7", border="#D97706",
     ))
@@ -2124,8 +2136,8 @@ def build_hierarchy_fullpower_class() -> None:
         "c_gw", 860, 740, 620, "FullPowerComplianceGateway", "«interface»",
         attrs=[],
         methods=[
-            "+ assertRootDepartmentOperator(actor): void",
-            "+ assertSuperAdminForBuiltinRole(actor): void",
+            "+ assertRootDepartmentOperator(actor) / assertSuperAdminForBuiltinRole(actor)",
+            "+ assertDeltaUiWithinCeiling(actor, sysCode, newlyAddedUiIds): void",
             "+ assertHierarchyDeltaWithinCeiling(actor, beforeAdj, afterAdj, seniorId): void",
             "+ assertAllSystemsStaticAndRolePermCompliant(afterAdj, ...): void",
         ],
@@ -2252,6 +2264,113 @@ def build_hierarchy_fullpower_seq() -> None:
     s.reply("svc", "caller", 772, "throw 409 (ROLE_CYCLE / CONSTRAINT)", is_exception=True)
 
     s.finish("seq-hierarchy-fullpower")
+
+
+def build_grant_structured_seq() -> None:
+    s = SequenceDiagramBuilder(
+        "范式一（structured 结构化设计）：replaceRoleSystemGrants 替换系统 UI 授权顺序图 (ROLE-02)",
+        "特征：Service 入口先快检空白 If-Match (未申锁直接抛 412) -> 条件 L3->L2 锁 -> computeStrongVersionTag 比对 -> 目录禁选与合规 -> HMAC 落库",
+        width=1660,
+        height=880,
+    )
+    s.add_lifeline("caller", 88, 125, "caller: 调用者")
+    s.add_lifeline("svc", 295, 230, "service: StructuredRoleHierarchyGrantService")
+    s.add_lifeline("loader", 545, 215, "loader: RbacSnapshotPersistenceLoader")
+    s.add_lifeline("hmac", 785, 215, "hmac: HmacIntegrity & RoleUiRepo")
+    s.add_lifeline("calc", 1025, 215, ": RoleGrantVersionTagCalculator", is_metaclass=True)
+    s.add_lifeline("pol", 1265, 215, "policies: Ceiling & Compliance")
+    s.add_lifeline("audit", 1505, 195, "auditRecorder: MutationAuditRecorder")
+
+    s.start_outer_caller_bar("caller", 145, 845)
+    s.sync_call("caller", "svc", 158, 672, "replaceRoleSystemGrants(cmd)")
+    s.sync_call("svc", "svc", 186, 22, "[①前置快检] assert nonBlank(ifMatchEtag) (缺失未加锁即抛 412)")
+    s.sync_call("svc", "pol", 232, 24, "assertRootDepartmentOperator(actor)")
+    s.sync_call("svc", "loader", 274, 26, "[②条件 L3->L2 锁] lockForRoleSystemGrants(sys, roleId) + findByIdForUpdate")
+    s.sync_call("svc", "hmac", 318, 26, "directGrants = loadVerifiedDirectGrantsBySystem(systemId)")
+    s.sync_call("svc", "calc", 362, 26, "[③算强标签] currentEtag = computeStrongVersionTag(sysCode, roleId, currentDirect)")
+
+    s.add_fragment("alt", "currentEtag == ifMatch 且无 DIRECTORY/核心移除，上界与权限约束合规", "caller", "audit", 408, 820, divider_y=748, else_guard="过期 ETag(412) / 目录禁选(400) / 权限约束冲突(409)")
+    s.sync_call("svc", "loader", 452, 24, "[④节点校验] uiNodes = loadSystemUiNodes(sysId) (拦截 DIRECTORY & 核心自举)")
+    s.sync_call("svc", "pol", 494, 24, "[⑤上界与约束] assertDeltaUiWithinOperatorCeiling + assertAllEnabledSystemsCompliant")
+    s.sync_call("svc", "hmac", 536, 24, "[⑥签名落库] deleteBySystemIdAndRoleId + save(buildSignedRoleUiGrant(...))")
+    s.sync_call("svc", "loader", 578, 24, "[⑥闭包推进] bumped = bumpAffectedRoleClosureVersions([roleId], adj)")
+    s.sync_call("svc", "audit", 620, 24, "[⑦同事务审计] recordMutation(role@sys, '更新角色直接 UI 授权', before, after)")
+    s.sync_call("svc", "loader", 662, 24, "view = assembleRoleSystemGrantView(role, system)")
+    s.reply("svc", "caller", 718, "RoleSystemGrantViewResult (新 ETag)")
+    s.reply("svc", "caller", 792, "throw 412 / 400 / 409 (事务回滚)", is_exception=True)
+
+    s.finish("seq-grant-structured")
+
+
+def build_grant_ddd_seq() -> None:
+    s = SequenceDiagramBuilder(
+        "范式二（ddd 领域驱动设计）：replaceRoleSystemGrants 替换系统 UI 授权顺序图 (ROLE-02)",
+        "特征：仓储先加锁装载聚合 loadRoleSystemGrantForUpdate -> 聚合 replaceDirectGrants 内聚校验空白/过期 If-Match 与目录禁选 -> 跨聚合策略 -> 保存",
+        width=1660,
+        height=880,
+    )
+    s.add_lifeline("caller", 88, 125, "caller: 调用者")
+    s.add_lifeline("app", 295, 220, "service: DddRoleHierarchyService")
+    s.add_lifeline("repo", 545, 230, "repository: DddRoleHierarchyRepository")
+    s.add_lifeline("agg", 805, 235, "aggregate: RoleSystemGrantAggregate")
+    s.add_lifeline("calc", 1050, 200, ": RoleGrantVersionTagCalculator", is_metaclass=True)
+    s.add_lifeline("pol", 1275, 210, "policies: Ceiling & Compliance")
+    s.add_lifeline("audit", 1505, 195, "auditRecorder: MutationAuditRecorder")
+
+    s.start_outer_caller_bar("caller", 145, 845)
+    s.sync_call("caller", "app", 158, 672, "replaceRoleSystemGrants(cmd)")
+    s.sync_call("app", "repo", 192, 30, "[①加锁装载聚合] aggregate = loadRoleSystemGrantForUpdate(roleId, sysCode)")
+    s.sync_call("app", "pol", 240, 26, "assertSuperAdminForBuiltinRole(actor) / assertRootDepartmentOperator(actor)")
+
+    s.add_fragment("alt", "聚合 replaceDirectGrants 校验 If-Match 非空匹配、无目录/核心违规且跨聚合约束合规", "caller", "audit", 284, 820, divider_y=748, else_guard="缺少或过期 If-Match(412) / 目录禁选(400) / 权限约束冲突(409)")
+    s.sync_call("app", "agg", 330, 88, "[②聚合不变量] newlyAdded = replaceDirectGrants(ifMatchEtag, uiIds)", bar_fill="#E0E7FF")
+    s.sync_call("agg", "calc", 358, 24, "expectedEtag = computeStrongVersionTag(sysCode, roleId, directUiIds)")
+    s.sync_call("agg", "agg", 390, 18, "校验 nonBlank & ETag 一致 & 禁选 DIRECTORY & 核心保护")
+    s.sync_call("app", "pol", 442, 26, "[③上界校验] assertDeltaUiWithinOperatorCeiling(actor, sysCode, newlyAdded)")
+    s.sync_call("app", "repo", 486, 26, "graph = loadGlobalGraph() + loadGlobalStaticComplianceSnapshot()")
+    s.sync_call("app", "pol", 530, 26, "[④跨聚合约束] assertAllEnabledSystemsCompliant(snap, graph.snapshotAdjacency(), ...)")
+    s.sync_call("app", "repo", 576, 28, "[⑤签名落库] saved = saveReplacedRoleSystemGrants(aggregate, affectedAncestors)")
+    s.sync_call("app", "audit", 624, 26, "[⑥同事务审计] recordMutation(role@sys, '[DDD] 替换角色直接 UI 授权', ...)")
+    s.reply("app", "caller", 712, "toGrantViewResult(saved) (新 ETag)")
+    s.reply("app", "caller", 792, "throw 412 / 400 / 409 (回滚释放锁)", is_exception=True)
+
+    s.finish("seq-grant-ddd")
+
+
+def build_grant_fullpower_seq() -> None:
+    s = SequenceDiagramBuilder(
+        "范式三（fullpower 满血模型）：replaceRoleSystemGrants 替换系统 UI 授权顺序图 (ROLE-02)",
+        "特征：Catalog 按条件 L3->L2 锁装载 FullPowerRole 并 reattach 窄协作者 -> 满血角色 replaceSystemUiGrants 自主校验 If-Match、窄网关合规与窄端口落库",
+        width=1680,
+        height=890,
+    )
+    s.add_lifeline("caller", 88, 125, "caller: 调用者")
+    s.add_lifeline("svc", 295, 220, "service: FullPowerRoleHierarchyService")
+    s.add_lifeline("cat", 540, 225, "catalog: FullPowerRoleCatalogService")
+    s.add_lifeline("role", 795, 220, "role: FullPowerRole")
+    s.add_lifeline("gw", 1045, 220, "gateway: FullPowerComplianceGateway")
+    s.add_lifeline("port", 1295, 220, "port: FullPowerRolePersistencePort")
+    s.add_lifeline("audit", 1535, 180, "audit: AuditRecorder")
+
+    s.start_outer_caller_bar("caller", 145, 855)
+    s.sync_call("caller", "svc", 158, 682, "replaceRoleSystemGrants(cmd)")
+    s.sync_call("svc", "cat", 188, 24, "actor = requireCurrentOperator()")
+    s.sync_call("svc", "cat", 228, 64, "[①加锁装载并挂载窄端口] role = loadRoleForSystemGrantUpdate(roleId, sysCode)")
+    s.sync_call("cat", "role", 258, 22, "reattachCollaborators(collaborators)", bar_fill="#F3E8FF")
+
+    s.add_fragment("alt", "满血对象校验 If-Match 非空且匹配、无目录/核心违规，且窄网关合规通过", "caller", "audit", 310, 830, divider_y=758, else_guard="缺少或过期 If-Match(412) / 目录禁选(400) / 权限约束冲突(409)")
+    s.sync_call("svc", "role", 354, 258, "snap = replaceSystemUiGrants(actor, sysCode, ifMatchEtag, uiIds)", bar_fill="#F3E8FF")
+    s.sync_call("role", "role", 376, 18, "[②首行快检] assert nonBlank(ifMatchEtag) (缺失抛 412)")
+    s.sync_call("role", "gw", 412, 22, "assertSuperAdminForBuiltinRole / assertRootDepartmentOperator")
+    s.sync_call("role", "port", 450, 24, "[③比对 ETag & UI 树] loadRoleDirectUiIds + computeStrongVersionTag + loadSystemUiTree")
+    s.sync_call("role", "gw", 492, 24, "[④窄网关合规] assertDeltaUiWithinCeiling + assertAllSystemsStaticAndRolePermCompliant")
+    s.sync_call("role", "port", 536, 26, "[⑤窄端口落库] saveRoleDirectGrantsWithHmacAndBumpAncestors(sysId, id, uiIds, ancestors)")
+    s.sync_call("svc", "cat", 632, 24, "res = toGrantViewResult(snap)")
+    s.sync_call("svc", "audit", 674, 24, "[⑥同事务审计] recordMutation(role@sys, '[FullPower] 满血角色自主更新直接 UI 授权', ...)")
+    s.reply("svc", "caller", 724, "RoleSystemGrantViewResult (新 ETag)")
+    s.reply("svc", "caller", 802, "throw 412 / 400 / 409 (回滚释放锁)", is_exception=True)
+
+    s.finish("seq-grant-fullpower")
 
 
 def build_reactive_fullpower_class() -> None:
@@ -2708,10 +2827,13 @@ ALL_BUILDERS = [
     build_ocp_constraint_class_diagram,
     build_hierarchy_structured_class,
     build_hierarchy_structured_seq,
+    build_grant_structured_seq,
     build_hierarchy_ddd_class,
     build_hierarchy_ddd_seq,
+    build_grant_ddd_seq,
     build_hierarchy_fullpower_class,
     build_hierarchy_fullpower_seq,
+    build_grant_fullpower_seq,
     build_reactive_fullpower_class,
     build_reactive_vs_mvc_seq,
     build_course_integration_seq,

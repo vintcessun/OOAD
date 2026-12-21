@@ -6,7 +6,7 @@
 :sectnums:
 :icons: font
 
-更新日期：2026-12-17（严格对齐《面向对象分析与设计课程成绩计算办法 V7（2026-12-12）》与教师示例工程 `course-project-mgt/docs/backend-design.md` §9.1～§9.4 架构章节规范：新增三种后端实现并排包依赖图与五步推导聚焦图，在详细设计补齐主写 API 三范式横向职责对比总表、响应式单链路端到端走查及七大面向对象设计原则源码证据专章，并同步细粒度 L1/L2/L3 并发锁与四组高内聚治理服务拆分） · 厦门大学面向对象分析与设计课程设计（3-1 组）
+更新日期：2026-12-21（结合评审反馈进一步校准源码方法锚点、补齐 `ROLE-02` 三范式独立授权替换顺序图与 `If-Match` 加锁/校验顺序对照、修正 `IdentitySessionUseCase` 读链路归属与 `EVEN_CLOSURE_ROLE_COUNT` 开闭扩展测试实录，并完善七大设计原则适用边界与四种设计写/读取舍分析） · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
 == 核心文档套件总览
 
@@ -23,12 +23,12 @@
 |**概念领域模型、权限推导聚焦图与状态机说明**：对标 `course-project-mgt/docs/backend-design.md` **§9.2** 建模规范，定义 RBAC0/1/2 核心领域概念、关联多重性、DDD 纯聚合与 FullPower 满血聚合边界、**「会话激活直接角色 → 角色继承闭包 → 有效 UI 权限 → 受控 API 操作」聚焦图**（辨析直接指派与继承所得角色）、双维度六类（11 种作用域）约束矩阵及真实生命周期状态机（配 `diagrams/domain-model-rbac3.*`、`diagrams/derivation-chain-rbac3.*`、`diagrams/state-machines-rbac3.*`）。
 
 |link:overview-design.adoc[overview-design.adoc]
-|v3.2（2026-12-17）
-|**概要设计说明书**：对标 `course-project-mgt/docs/backend-design.md` 章节编排（设计目标 → 总体结构与分层职责 → **三种实现的包依赖对比图 `diagrams/package-paradigms-rbac3.*` 与组合根装配方式** → 共享用例契约与四组高内聚治理模块共享边界 → 关键业务模块 → 多存储、连接池防 IPVS 空闲断连、细粒度三级并发锁 `L3 -> L2(user) -> L2(role 升序)` 与内外双层 API 边界 → 四维设计范式对比与 Swarm 双平面部署拓扑）。
+|v3.3（2026-12-21）
+|**概要设计说明书**：对标 `course-project-mgt/docs/backend-design.md` 章节编排（设计目标 → 总体结构与分层职责 → **三种实现的包依赖对比图 `diagrams/package-paradigms-rbac3.*` 与组合根装配方式** → 共享用例契约与四组高内聚治理模块共享边界 → 关键业务模块 → 多存储、连接池防 IPVS 空闲断连、细粒度三级并发锁 `L3 -> L2(user) -> L2(role 升序)` 与内外双层 API 边界 → 四维设计范式对比、典型写/读路径职责迁移与工程代价取舍及 Swarm 双平面部署拓扑）。
 
 |link:detailed-design.adoc[detailed-design.adoc]
-|v3.0（2026-12-17）
-|**详细设计说明书**：对标 `course-project-mgt/docs/backend-design.md` **§9.3～§9.4** 与成绩计算办法 **V7** 检查要点：① 用同一代表写 API（主案例 `ROLE-03` 添加全局继承边 + 补充案例 `ROLE-02` `If-Match` 替换角色系统 UI 授权）并排对比 `structured` / `ddd` / `fullpower` 三套类图、时序图与**横向职责对比总表**（直连 `AbstractThreeParadigmEquivalenceContractTest`）；② 用同一高频读 API（`GET /auth/api-permissions/{operationId}`）讲透 `FullPower` WebFlux 函数式路由、认证期会话快照零二次 I/O 复用与 `Mono.map` 权限判定；③ 专章集中阐述 **SRP / OCP / LSP / DIP / ISP / LoD / CRP 七大设计原则与 GRASP** 的设计决定、源码/测试证据及适用范围。
+|v3.1（2026-12-21）
+|**详细设计说明书**：对标 `course-project-mgt/docs/backend-design.md` **§9.3～§9.4** 检查要点：① 用两组代表写 API（主案例 `ROLE-03` 添加全局继承边 + 第二案例 `ROLE-02` `If-Match` 替换角色系统 UI 授权）并排对比 `structured` / `ddd` / `fullpower` 三套类图、**六张独立顺序图**与**横向职责/加锁顺序对比表**；② 用同一高频读 API（`GET /auth/api-permissions/{operationId}`）并列对比 Servlet MVC（`IdentitySessionUseCase`）与 `FullPower` WebFlux 函数式响应式链路；③ 专章逐项阐述 **SRP / OCP / LSP / DIP / ISP / LoD / CRP 七大设计原则与 GRASP** 的设计决定、可定位源码/测试证据及适用边界。
 
 |link:database-rbac3-final.adoc[database-rbac3-final.adoc]
 |v2.2（2026-12-17）
@@ -51,8 +51,8 @@
 |**双代表全栈链路与课程集成代码走查指南**：面向代码走查与答辩演示的逐文件导航（含拆分后的四组高内聚管理端治理模块、7 场景并发写偏序竞态测试与双平面连接池防断连联调指南）。
 
 |link:diagrams/[diagrams/]
-|16 套 SVG + PNG
-|**代码锚定高可读性设计图集**：由 `tools/render-rbac3-design.py` 自动校验编译符号、增强字号对比度与统一 UML 图例、执行几何防重叠防穿框自检并生成全套矢量 `.svg` 与高清 `.png`（正文嵌入 PNG 并附 SVG 链接）。
+|19 套 SVG + PNG
+|**代码锚定高可读性设计图集**：由 `tools/render-rbac3-design.py` 自动校验源码类名/方法名锚点、增强字号对比度与统一 UML 图例、执行几何防重叠防穿框自检并生成全套矢量 `.svg` 与高清 `.png`（含 `ROLE-03` 与 `ROLE-02` 双案例三范式完整顺序图集）。
 
 |link:performance/实验总览.adoc[performance/实验总览.adoc]
 |v1.0（2026-12-19）

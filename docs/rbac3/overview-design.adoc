@@ -9,7 +9,7 @@
 :icons: font
 :source-highlighter: rouge
 
-版本 3.2（对齐《面向对象分析与设计课程成绩计算办法 V7（2026-12-12）》与教师示例工程 `course-project-mgt/docs/backend-design.md` 架构规范：确立总体分层架构、三种实现包依赖并排对比图、共享用例契约与四组高内聚治理模块边界、多存储连接池防断连与细粒度三级并发锁） · 2026-12-17 · 厦门大学面向对象分析与设计课程设计（3-1 组）
+版本 3.3（参照教师示例工程 `course-project-mgt/docs/backend-design.md` 架构规范与课程评分办法修订：确立总体分层架构、三种实现包依赖并排对比图、共享用例契约与四组高内聚治理模块边界、多存储连接池防断连与细粒度三级并发锁，并增补四种设计在典型写/读路径上的职责迁移与代价对照） · 2026-12-21 · 厦门大学面向对象分析与设计课程设计（3-1 组）
 
 [IMPORTANT]
 ====
@@ -281,6 +281,18 @@ image::diagrams/package-paradigms-rbac3.png[RBAC3 三种后端实现包依赖并
 |写与管理链路采用 `Spring MVC` + `JPA` + `MongoDB` + `Spring Cache`
 |**仅在 `fullpower` 启用**：`Spring WebFlux` + `Spring Data R2DBC`(`r2dbc-pool`) + `ReactiveRedis` + `ReactiveMongo`
 |===
+
+==== 6.1.1 写操作与读操作的职责迁移及工程代价取舍（与领域模型及详细设计联动）
+
+结合 link:domain-model.adoc[领域模型 §3.1 聚合边界] 与 link:detailed-design.adoc[详细设计 §2～§3 代码追踪]，四种设计并非简单的“优劣递进”，而是围绕**职责归属、依赖方向与协作成本**做出了清晰可核对的工程取舍：
+
+1. **写操作（以 `ROLE-03` 添加全局继承边与 `ROLE-02` 整组替换系统 UI 授权为例）**：
+   * **`structured`（事务脚本）**：由 `StructuredRoleHierarchyGrantService` 直接注入 Spring Data JPA 仓储、`RbacSnapshotPersistenceLoader`、`HmacIntegrityPersistenceSupport` 与无状态策略，按线性步骤完成参数快检、加锁取数、规则调用与落库。**收益**是无中间领域对象转换与重挂载成本、空白 `If-Match` 可在未申锁前直接快检拒绝；**代价**是单聚合不变量（判环、`If-Match` 与 `DIRECTORY` 禁选）和持久化表结构/签名细节揉在同一长服务类中，业务演化时服务类膨胀最快。
+   * **`ddd`（纯内存聚合 + 仓储端口）**：由 `DddRoleHierarchyRepository`（`JpaDddRoleConstraintAdapter` 实现）加锁装载纯内存聚合 `RoleHierarchyGraph` 或 `RoleSystemGrantAggregate`；单聚合不变量内聚在 `graph.addEdge` 与 `aggregate.replaceDirectGrants` 中，跨聚合委派上界与 11 类约束则由应用服务 `DddRoleHierarchyService` 取只读快照 `graph.snapshotAdjacency()` 协调领域策略后交回仓储保存。**收益**是核心聚合 100% 脱离 Spring/JPA 可纯内存单测，持久化耦合被仓储接口切断；**代价**是应用层仍需承担聚合装载、跨聚合快照传递与领域快照到 `UseCase` 结果的映射，且 `ROLE-02` 空白 `If-Match` 会在加锁装载聚合后由领域方法拒绝并回滚释放锁。
+   * **`fullpower`（目录装配 + 满血对象窄端口自闭环）**：`FullPowerRoleHierarchyService` 退化为十余行纯 `@Transactional` 与审计边界壳；由 `FullPowerRoleCatalogService`（Creator）加锁装载 `FullPowerRoleHierarchy` / `FullPowerRole` 并 `reattachCollaborators`，再由满血对象自身驱动不变量校验、调用 `FullPowerComplianceGateway` 跨系统联检及委托 `FullPowerRolePersistencePort` 落库。**收益**是彻底消除“应用层掏数据喂策略再调保存”的过程式胶水，领域心脏自治度最高；**代价**是引入了目录服务装配层与 `transient` 协作者生命周期约束（对象经缓存/Java 反序列化后必须先 `reattachCollaborators` 才能调用写行为，否则抛 `IllegalStateException`）。
+2. **读操作（以高频权限查询 `GET /auth/api-permissions/{operationId}` 为例）**：
+   * **Servlet MVC 平面（三范式通用）**：请求经 `ServletJwtApiGateFilter` 解析快照放入线程级 `SecurityContextHolder`，进入 `ExternalAuthAndDirectoryController#checkCurrentApiPermission` 调用 `IdentitySessionUseCase#checkCurrentApiPermission`；异常以同步抛栈方式由 `ExternalAuthExceptionAdvice` 捕获映射，编程与调试直观，但每请求占用独立工作线程。
+   * **FullPower WebFlux 函数式响应式平面（仅覆盖满血模型 9 条高频纯只读路径，非第四套完整写业务后端）**：请求在少量 Netty EventLoop 线程上经响应式认证过滤器将已构造的 `FullPowerUserSession` 写入 Reactor `Context`，由 `FullPowerReactiveRouterConfig` 路由至 `FullPowerReactiveQueryHandler` 与 `FullPowerReactiveQueryService`，通过 `Mono.map(session -> ...)` O(1) 零二次 I/O 产出同语义 JSON；异常全程沿 `Mono.error` 流传播至响应式异常处理器，且容器物理排除阻塞 `DataSource`/JPA 并严禁 `.block()`，以更高的流式编排与排障门槛换取高并发只读热点下的极低线程与内存开销。
 
 === 6.2 Vue 3 任务化管理前端与 Swarm 双平面部署拓扑
 
