@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#LOG-01[LOG-01 需求条款]。
 
-后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/log01/Log01BlackBoxTest.java[Log01BlackBoxTest.java]。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/log01/Log01ContractSupport.java[Log01ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/log01/Log01StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/log01/Log01DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/log01/Log01FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===

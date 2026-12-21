@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#RES-02[RES-02 需求条款]。
 
-后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res02/Res02BlackBoxTest.java[Res02BlackBoxTest.java]。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res02/Res02ContractSupport.java[Res02ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res02/Res02StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res02/Res02DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/res02/Res02FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===

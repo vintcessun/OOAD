@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#ROLE-01[ROLE-01 需求条款]。
 
-后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role01/Role01BlackBoxTest.java[Role01BlackBoxTest.java]。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role01/Role01ContractSupport.java[Role01ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role01/Role01StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role01/Role01DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role01/Role01FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===

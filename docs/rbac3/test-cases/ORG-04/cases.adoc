@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#ORG-04[ORG-04 需求条款]。
 
-后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org04/Org04BlackBoxTest.java[Org04BlackBoxTest.java]。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org04/Org04ContractSupport.java[Org04ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org04/Org04StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org04/Org04DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org04/Org04FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===

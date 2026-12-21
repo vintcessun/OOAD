@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#ORG-01[ORG-01 需求条款]。
 
-后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org01/Org01BlackBoxTest.java[Org01BlackBoxTest.java]。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org01/Org01ContractSupport.java[Org01ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org01/Org01StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org01/Org01DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/org01/Org01FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===
@@ -14,5 +14,11 @@
 |在根部门下新建子部门、用同码重建、再给原部门改名。
 |成功新增和改名，重复返回 409。树中回读父部门 ID 与更新后名称。
 |`createsAndRenamesOneChildWhileRejectingDuplicateDepartmentCodes`
+
+|`ORG-01-B02`
+|普通部门管理员权限范围
+|为指定子部门的普通账号授予部门编辑权限，分别以本部门、上级根部门和兄弟部门为父节点创建子部门。
+|本部门下创建成功，上级与兄弟部门返回 403。用管理员回读，只查到范围内新增的部门。
+|`departmentEditorCreatesInsideOwnSubtreeAndCannotCreateUnderParentOrSibling`
 
 |===

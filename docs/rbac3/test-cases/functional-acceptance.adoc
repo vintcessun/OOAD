@@ -1,9 +1,9 @@
 = RBAC3 按功能需求编号的黑盒用例
 :lang: zh-CN
 
-依据 link:../requirements.adoc[RBAC3 需求规格说明书]，基线为 GitHub `main` 的 `ba09c91`。每个功能需求的目录都包含用例编号、输入、操作、预期结果和对应测试代码。现场验证由 link:manual-acceptance.adoc[人工验收清单]记录。
+依据 link:../requirements.adoc[RBAC3 需求规格说明书]。每个功能需求的目录都包含用例编号、输入、操作、预期结果和对应测试代码。现场验证由 link:manual-acceptance.adoc[人工验收清单]记录。
 
-后端按 26 个编号在 `rbac-center/src/test/java/com/xmu/rbac3/blackbox/` 下提供可执行 HTTP 用例，使用各自隔离运行的 H2 与本地测试数据。默认以 DDD 执行，可以用同一批按编号的用例复测 Structured 和 FullPower MVC。已有三范式共享契约、并发与 WebFlux 套件继续覆盖跨需求场景。
+后端按 26 个编号在 `rbac-center/src/test/java/com/xmu/rbac3/blackbox/` 下组织 HTTP 用例。每个目录包含一个 `*ContractSupport` 和三个固定的 `*StructuredBlackBoxTest`、`*DddBlackBoxTest`、`*FullPowerBlackBoxTest` 入口。一次默认 Maven 构建会发现所有入口，三套 MVC 实现运行相同输入与断言。各范式使用独立的 H2 和 Redis 测试库。已有三范式共享契约、并发与 WebFlux 套件继续覆盖跨需求场景。
 
 前端在 `rbac-web/e2e/` 下按 5 个编号组织 13 个浏览器用例。其中 `ID-01` 同时有 HTTP 和浏览器用例。浏览器用例运行真实页面，HTTP 响应由本地测试样本提供。
 
@@ -11,7 +11,7 @@
 
 [cols="1,4,2,2",options="header"]
 |===
-|需求编号 |用例文档 |后端方法入口数 |浏览器用例数
+|需求编号 |用例文档 |后端共享测试方法数 |浏览器用例数
 
 |`ID-01`
 |link:ID-01/cases.adoc[业务系统登记、启停与开关版本]
@@ -20,7 +20,7 @@
 
 |`ID-02`
 |link:ID-02/cases.adoc[统一登录与连续失败锁定]
-|2
+|4
 |—
 
 |`ID-03`
@@ -45,7 +45,7 @@
 
 |`ORG-01`
 |link:ORG-01/cases.adoc[组织部门树与名称维护]
-|1
+|2
 |—
 
 |`ORG-02`
@@ -95,12 +95,12 @@
 
 |`CON-02`
 |link:CON-02/cases.adoc[角色权限约束四个作用域]
-|3
+|4
 |—
 
 |`SES-01`
 |link:SES-01/cases.adoc[会话角色查询及在线切换]
-|1
+|2
 |—
 
 |`RES-01`
@@ -165,12 +165,30 @@
 
 |===
 
+== 白盒和其他测试入口
+
+[cols="1,4",options="header"]
+|===
+|目录 |测试内容
+
+|`structured/identity`
+|link:../../../rbac-center/src/test/java/com/xmu/rbac3/structured/identity/StructuredIdentitySessionServiceTest.java[结构化身份会话]核对无效目标、锁定、会话版本与调用顺序。
+
+|`ddd/identity`、`ddd/role`
+|link:../../../rbac-center/src/test/java/com/xmu/rbac3/ddd/identity/UserAccountAggregateTest.java[账号聚合]核对锁定到期及停用状态。link:../../../rbac-center/src/test/java/com/xmu/rbac3/ddd/role/RoleHierarchyGraphTest.java[继承图聚合]核对环拒绝与删边前受影响祖先集合。
+
+|`fullpower/identity`、`fullpower/role`
+|link:../../../rbac-center/src/test/java/com/xmu/rbac3/fullpower/identity/FullPowerUserAccountTest.java[满血账号]核对锁定期内的协作者调用和到期后清零。link:../../../rbac-center/src/test/java/com/xmu/rbac3/fullpower/role/FullPowerRoleHierarchyTest.java[满血继承图]核对先合规后落库，以及违规时未写入。
+
+|`api/`、`architecture/`、`cache/`、`infrastructure/`、`shared/`
+|分别组织跨需求接口契约、架构/OCP、缓存、基础设施与测试支持。原并发和公共领域策略用例继续运行。编号测试配置见 link:../../../rbac-center/src/test/resources/application-test.yaml[application-test.yaml]。
+|===
+
 == 本地复测结果
 
-* 后端完整 `verify` 通过。JUnit 共执行 331 次，无失败、错误或跳过，JaCoCo 覆盖率门槛通过。默认 DDD 运行包含 39 次按需求编号的 HTTP 测试。
-* 同一批 HTTP 测试在 Structured 和 FullPower MVC 各执行 39 次，全部通过。
-* 前端 Vitest 33 个用例全部通过，类型检查和生产构建通过。
-* Edge 中的 Playwright 13 个用例全部通过。实际运行 Vue 页面，接口响应使用本地模拟数据。与真实后端、课程系统和云端部署的联调由 link:manual-acceptance.adoc[人工验收清单]记录。
+* 后端以默认配置运行 `clean verify`，JUnit 共执行 436 次，无失败、错误或跳过。三套编号级入口各执行 45 次，共 135 次，都包含在 436 次之内。
+* JaCoCo 行覆盖率 91.70%，分支覆盖率 71.91%，两项通过门槛。DDD 应用包的行覆盖率为 96.12%，FullPower 应用包为 96.55%。
+* 本地复跑 Vitest 33 个用例和 Edge Playwright 13 个用例均通过。浏览器操作实际 Vue 页面，接口响应使用本地模拟数据。与真实后端、课程系统和云端部署的联调见 link:manual-acceptance.adoc[人工验收清单]。
 
 后端使用 `rbac-center/target/surefire-reports/` 查看单项运行结果，使用 `rbac-center/target/site/jacoco/index.html` 查看覆盖率报告。
 
@@ -183,14 +201,14 @@
 .\mvnw.cmd -B -ntp -pl rbac-center -am verify
 ----
 
-只运行按编号的黑盒用例，或按 JVM 参数切换实现。在仓库根目录运行。
+在仓库根目录按类名筛选编号黑盒套件。下列命令可分别运行所有范式的全部需求、一个范式的全部需求、同个需求的全部范式，或一个需求的单个范式。
 
 [source,powershell]
 ----
 .\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*BlackBoxTest' test
-.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*BlackBoxTest' '-Drbac3.blackbox.strategy=structured' test
-.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*BlackBoxTest' '-Drbac3.blackbox.strategy=fullpower' test
-.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=Role02BlackBoxTest' test
+.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=*StructuredBlackBoxTest' test
+.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=Role02*BlackBoxTest' test
+.\mvnw.cmd -B -ntp -pl rbac-center -am '-Dsurefire.failIfNoSpecifiedTests=false' '-Dtest=Role02FullPowerBlackBoxTest' test
 ----
 
 在 `rbac-web` 目录执行前端测试。本机有 Edge 时可指定频道，也可预先安装 Playwright Chromium。

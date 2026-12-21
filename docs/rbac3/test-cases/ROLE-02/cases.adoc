@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#ROLE-02[ROLE-02 需求条款]。
 
-后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role02/Role02BlackBoxTest.java[Role02BlackBoxTest.java]。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role02/Role02ContractSupport.java[Role02ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role02/Role02StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role02/Role02DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/role02/Role02FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===
@@ -28,8 +28,8 @@
 |`rejectsMissingEmptyAndStaleTagsWithoutOverwritingFirstSave`
 
 |`ROLE-02-V04`
-|双会话共用基线
-|两个编辑会话读取同一标签并依次提交不同集合。
+|两个管理员共用基线
+|两个不同的管理员账号读取同一标签并依次提交不同集合，先核对各自会话主体不同。
 |首笔成功、次笔 412。第二个会话读回胜出的第一笔。
 |`rejectsMissingEmptyAndStaleTagsWithoutOverwritingFirstSave`
 

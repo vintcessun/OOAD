@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#ID-02[ID-02 需求条款]。
 
-后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id02/Id02BlackBoxTest.java[Id02BlackBoxTest.java]。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id02/Id02ContractSupport.java[Id02ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id02/Id02StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id02/Id02DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/id02/Id02FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===
@@ -21,4 +21,18 @@
 |超长输入返回 400。接下来前四次返回 401，第五次返回 423。锁定期间正确口令仍返回 423。
 |`rejects73ByteLoginAndLocksAtFifthIncorrectPassword`
 
+|`ID-02-B03`
+|字节边界 71 和 72
+|分别创建口令为 71 和 72 个 UTF-8 字节的账号，保留字符数与复杂度合法。随后用正确口令登录并查询本人。
+|两个边界样本均登录成功，原会话可查询本人。上限外样本由 `ID-02-B02` 检查。
+|`acceptsValidUtf8PasswordsAtAndImmediatelyBelowLimit`
+
+|`ID-02-B04`
+|连续错误计数清零
+|同一账号连续输错四次，成功登录一次，再输错一次，再次输入正确口令。
+|成功登录后的新一次错误返回 401，之后仍可使用正确口令登录。
+|`successfulLoginResetsConsecutiveFailureCount`
+
 |===
+
+DDD 与 FullPower 另用固定时间验证锁定截止前 1 毫秒、恰好截止及截止后 1 毫秒。见 link:../functional-acceptance.adoc#_白盒和其他测试入口[身份白盒测试]。

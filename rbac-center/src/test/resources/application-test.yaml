@@ -1,0 +1,4 @@
+# The fixed variant entry points share this profile but use independent data stores.
+spring:
+  datasource:
+    url: "jdbc:h2:mem:rbac3_acceptance_${app.backend-strategy};MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"

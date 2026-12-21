@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#SES-01[SES-01 需求条款]。
 
-后端测试见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ses01/Ses01BlackBoxTest.java[Ses01BlackBoxTest.java]。
+共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ses01/Ses01ContractSupport.java[Ses01ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ses01/Ses01StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ses01/Ses01DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/blackbox/ses01/Ses01FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
 [cols="1,2,4,4,3",options="header"]
 |===
@@ -20,6 +20,12 @@
 |清空激活角色，再用清空前的版本恢复，随后按最新版本恢复。
 |空集合保存成功，旧版本返回 409，回读仍为空。最新版本恢复成功，原令牌仍可用。
 |`switchesOnlyDirectRolesAndPreservesSelectionAfterStaleWrite`
+
+|`SES-01-B03`
+|已登录会话遭遇新动态规则
+|账号在独立测试系统同时激活两个直接角色。管理员新增 DSD，用户持旧令牌访问目录。先提交仍违规的组合，再选择合法的单角色。
+|目录先返回 403，违规重选返回 409。合法重选后保持相同会话，持原令牌访问同一个目录恢复 200。
+|`existingSessionRecoversProtectedRequestAfterDynamicRuleIsAdded`
 
 |===
 

@@ -23,7 +23,7 @@ jobs:
       - run: pip install Pillow PyYAML openapi-spec-validator
       - run: bash tools/install-clonefactory.sh
       - run: bash mvnw -B -ntp -s tools/clonefactory-smoke/settings.xml -gs tools/clonefactory-smoke/settings.xml -f tools/clonefactory-smoke/pom.xml clean test
-      - run: bash mvnw -B -ntp clean test
+      - run: bash mvnw -B -ntp clean verify
       - run: npm ci --no-audit --no-fund
         working-directory: rbac-web
       - run: npm run typecheck && npm run test:coverage && npm run build
