@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#UI-01[UI-01 需求条款]。
 
-浏览器测试见 link:../../../../rbac-web/e2e/UI-01/identity.spec.ts[identity.spec.ts]，运行环境为本地模拟 API。
+浏览器测试见 link:../../../../rbac-web/e2e/UI-01/identity.spec.ts[identity.spec.ts]，通过 Vite 代理连接自动启动的真实 Spring Boot 双平面后端（零 API Mock）。
 
 [cols="1,2,4,4,3",options="header"]
 |===
@@ -23,8 +23,8 @@
 
 |`UI-01-E03`
 |会话过期
-|进入授权页面后模拟会话过期，重新加载页面。
-|回到登录页并显示过期提示，原授权内容消失。
+|进入授权页面后在真实后端撤销当前会话令牌，重新加载页面。
+|真实后端返回 401，页面回到登录页并显示过期提示，原授权内容消失。
 |`UI-01-E03`
 
 |===

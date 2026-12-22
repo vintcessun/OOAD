@@ -28,6 +28,11 @@ jobs:
         working-directory: rbac-web
       - run: npm run typecheck && npm run test:coverage && npm run build
         working-directory: rbac-web
+      - name: Install Playwright Chromium and run real-backend E2E suite
+        working-directory: rbac-web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
       - name: Verify RBAC3 code-anchored UML diagrams
         env:
           GRAPHVIZ_DOT: /usr/bin/dot
@@ -52,4 +57,5 @@ jobs:
             rbac-center/target/site/jacoco/
             rbac-center/target/surefire-reports/
             rbac-web/coverage/
+            rbac-web/test-results/
             docs/rbac3/diagrams/

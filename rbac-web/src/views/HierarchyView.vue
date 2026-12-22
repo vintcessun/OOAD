@@ -118,7 +118,7 @@ function selectNode(id: number | null, focusCanvas = false) {
 }
 
 function openAddEdgeModal() {
-  addForm.seniorRoleId = selectedRoleId.value ?? graph.value.roles[0]?.id ?? null
+  addForm.seniorRoleId = selectedRoleId.value
   addForm.juniorRoleId = null
   addError.value = ''
   showAddModal.value = true
@@ -359,6 +359,7 @@ onMounted(() => {
             v-model:value="addForm.seniorRoleId"
             :options="roleOptions"
             filterable
+            clearable
             placeholder="选择上级角色"
           />
         </div>
@@ -368,6 +369,7 @@ onMounted(() => {
             v-model:value="addForm.juniorRoleId"
             :options="roleOptions.filter(o => o.value !== addForm.seniorRoleId)"
             filterable
+            clearable
             placeholder="选择被继承的下级角色"
           />
         </div>

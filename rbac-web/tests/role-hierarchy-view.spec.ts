@@ -146,6 +146,42 @@ it('ROLE-03 继承图可从路由定位角色，区分有效和断开路径，�
   expect(page.find('form').exists()).toBe(false)
 })
 
+it('未定位起点角色时打开添加继承关系弹窗不默认预填首个角色', async () => {
+  vi.spyOn(rbac3Chain1Api, 'getGlobalRoleHierarchy').mockResolvedValue({ data: hierarchy, traceId: 'qa-roles-empty' })
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  vi.spyOn(useAuthStore(), 'has').mockReturnValue(true)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/hierarchy', component: HierarchyView }],
+  })
+  await router.push('/hierarchy')
+  const page = mount(HierarchyView, {
+    global: {
+      plugins: [pinia, router],
+      directives: { perm: vPerm },
+      stubs: {
+        RoleDag: true,
+        Modal: { props: ['show'], template: '<section v-if="show"><slot /></section>' },
+        Select: {
+          props: ['options', 'value', 'placeholder'],
+          emits: ['update:value'],
+          template: `<select :value="value ?? ''" :aria-label="placeholder"
+            @change="$emit('update:value', $event.target.value ? Number($event.target.value) : null)">
+            <option value="">请选择</option>
+            <option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>`,
+        },
+      },
+    },
+  })
+  wrappers.push(page)
+  await flushPromises()
+  await page.get('[data-testid="btn-open-add-edge"]').trigger('click')
+  expect((page.get('select[aria-label="选择上级角色"]').element as HTMLSelectElement).value).toBe('')
+  expect((page.get('select[aria-label="选择被继承的下级角色"]').element as HTMLSelectElement).value).toBe('')
+})
+
 it('角色继承画布在布局失败后可重试，并标记停用节点和当前路径', async () => {
   canvas.layout.mockRejectedValueOnce(new Error('fixture layout failure')).mockImplementationOnce(async graph => ({
     ...graph,

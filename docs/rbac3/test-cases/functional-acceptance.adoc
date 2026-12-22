@@ -5,7 +5,7 @@
 
 后端按 26 个编号把 HTTP 用例直接放在 `rbac-center/src/test/java/com/xmu/rbac3/` 下，编号目录与 `api/`、`structured/`、`ddd/` 和 `fullpower/` 同级。每个目录包含一个 `*ContractSupport` 和三个固定的 `*StructuredBlackBoxTest`、`*DddBlackBoxTest`、`*FullPowerBlackBoxTest` 入口。一次默认 Maven 构建会发现所有入口，三套 MVC 实现运行相同输入与断言。各范式使用独立的 H2 和 Redis 测试库。已有三范式共享契约、并发与 WebFlux 套件继续覆盖跨需求场景。
 
-前端在 `rbac-web/e2e/` 下按 5 个编号组织 13 个浏览器用例。其中 `ID-01` 同时有 HTTP 和浏览器用例。浏览器用例运行真实页面，HTTP 响应由本地测试样本提供。
+前端在 `rbac-web/e2e/` 下按 6 个编号组织 14 个真实全链路浏览器 E2E 用例（其中 `ID-01` 与 `ROLE-03` 同时有后端 HTTP 和前端浏览器用例）。Playwright 通过 `Rbac3E2eDualPlaneLauncher` 自动拉起真实 Spring Boot Servlet MVC + FullPower WebFlux/R2DBC 双平面后端（连接共享内存 H2、真实 TCP Redis 与嵌入式 MongoDB 并执行 `Rbac3BootstrapDataInitializer` 基线自举），由 Vite 开发代理按生产路由规则转发全部 `/api/v1/*` 与 `/auth/*` 请求，全程零接口 Mock。
 
 == 30 项功能需求索引
 
@@ -76,7 +76,7 @@
 |`ROLE-03`
 |link:ROLE-03/cases.adoc[继承边增删和环校验]
 |1
-|—
+|1
 
 |`ROLE-04`
 |link:ROLE-04/cases.adoc[停用角色物理删除]
@@ -232,7 +232,7 @@ link:RES-02/cases.adoc[RES-02 清单写入失败]和 link:EXT-03/cases.adoc[EXT-
 
 * 本轮后端运行 `clean verify`，JUnit 共执行 478 次，无失败、错误或跳过。其中三套编号级黑盒入口各执行 45 次，共 135 次。相比上一批的 457 次，本轮五项需求新增 19 次白盒用例执行和 2 个 H2 数据库用例。
 * JaCoCo 行覆盖率 92.33%，分支覆盖率 72.96%，两项通过门槛。DDD 应用包的行覆盖率为 96.12%，FullPower 应用包为 96.55%。
-* 本轮 Vitest 33 个用例通过。Edge Playwright 首轮出现一个等待系统开关的超时，单工作进程复跑全套 13 个用例全部通过。浏览器操作实际 Vue 页面，接口响应使用本地模拟数据。与真实后端、课程系统和云端部署的联调见 link:manual-acceptance.adoc[人工验收清单]。
+* 本轮本地复跑 Vitest 34 个用例和 Playwright 14 个真实后端联调浏览器用例均通过。Playwright 浏览器直接操作实际 Vue 页面并通过 Vite 双平面代理连接真实 Spring Boot MVC + FullPower WebFlux/R2DBC 后端（无任何 `page.route` 模拟拦截）。与外部课程系统和云端部署的现场联调见 link:manual-acceptance.adoc[人工验收清单]。
 
 后端使用 `rbac-center/target/surefire-reports/` 查看单项运行结果，使用 `rbac-center/target/site/jacoco/index.html` 查看覆盖率报告。
 

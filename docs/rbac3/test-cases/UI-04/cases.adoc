@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#UI-04[UI-04 需求条款]。
 
-浏览器测试见 link:../../../../rbac-web/e2e/UI-04/session-recovery.spec.ts[session-recovery.spec.ts]，运行环境为本地模拟 API。
+浏览器测试见 link:../../../../rbac-web/e2e/UI-04/session-recovery.spec.ts[session-recovery.spec.ts]，通过 Vite 双平面代理连接自动启动的真实 Spring Boot Servlet MVC + FullPower WebFlux/R2DBC 后端（零 API Mock）。
 
 [cols="1,2,4,4,3",options="header"]
 |===
@@ -23,10 +23,10 @@
 
 |`UI-04-E03`
 |会话版本过期
-|弹窗读取版本 4，用户取消一个角色后服务端更新至版本 5，再尝试提交。
-|旧版本被拒绝，自动重载且草稿保留。再次提交携带版本 5 后恢复。
+|弹窗读取初始会话版本，用户取消一个冲突角色后，另一请求先推进真实后端数据库会话版本号，当前弹窗再尝试提交。
+|旧版本被真实后端以 409 VERSION_CONFLICT 拒绝，自动重载最新会话版本且草稿保留；再次提交携带最新版本后恢复。
 |`UI-04-E03`
 
 |===
 
-浏览器套件中的响应头来自模拟服务，真实网关和课程系统验收见 link:../manual-acceptance.adoc[现场清单]。
+`GET /auth/session/active-roles` 由 Vite 双平面代理真实转发至 FullPower WebFlux + R2DBC 平面并返回 `X-RBAC3-Plane: fullpower-reactive`，课程系统与云端部署现场验收见 link:../manual-acceptance.adoc[现场清单]。

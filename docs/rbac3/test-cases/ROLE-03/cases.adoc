@@ -5,6 +5,8 @@
 
 共享用例见 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role03/Role03ContractSupport.java[Role03ContractSupport.java]。默认构建执行 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role03/Role03StructuredBlackBoxTest.java[Structured]、link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role03/Role03DddBlackBoxTest.java[DDD] 和 link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role03/Role03FullPowerBlackBoxTest.java[FullPower MVC] 三个入口。
 
+浏览器测试见 link:../../../../rbac-web/e2e/ROLE-03/hierarchy.spec.ts[hierarchy.spec.ts]，通过 Vite 代理连接自动启动的真实 Spring Boot 后端。
+
 [cols="1,2,4,4,3",options="header"]
 |===
 |用例 |等价类或场景 |输入与操作 |预期结果 |代码入口
@@ -20,5 +22,11 @@
 |删除存在的继承边并重复删除。
 |首次 204，重复 404，查询已无该边。
 |`addsAndRemovesEdgeWithoutAcceptingCyclesOrDuplicates`
+
+|`ROLE-03-E01`
+|继承弹窗与真实加边
+|未选中画布起点角色时打开「添加继承关系」弹窗并尝试空提交，随后检索选择真实上下级角色确认添加。
+|上下级下拉框均保持空占位而不默认预填列表首项角色；选定角色提交后真实后端落库并刷新继承关系列表。
+|`ROLE-03-E01`
 
 |===

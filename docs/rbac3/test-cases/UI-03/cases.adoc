@@ -3,7 +3,7 @@
 
 需求来源见 link:../../requirements.adoc#UI-03[UI-03 需求条款]。
 
-浏览器测试见 link:../../../../rbac-web/e2e/UI-03/role-grants.spec.ts[role-grants.spec.ts]，运行环境为本地模拟 API。
+浏览器测试见 link:../../../../rbac-web/e2e/UI-03/role-grants.spec.ts[role-grants.spec.ts]，通过 Vite 代理连接自动启动的真实 Spring Boot 双平面后端（零 API Mock）。
 
 [cols="1,2,4,4,3",options="header"]
 |===
