@@ -1,4 +1,4 @@
-package com.xmu.rbac3;
+package com.xmu.rbac3.authz01;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-class AuthorizationSimulationPolicyTest {
+class Authz01SimulationPolicyWhiteBoxTest {
     private static final String SYSTEM = "local-simulation";
     private static final long USER = 7L;
     private static final List<Long> ASSIGNED = List.of(1L, 2L);

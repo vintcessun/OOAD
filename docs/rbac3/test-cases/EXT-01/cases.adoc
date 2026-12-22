@@ -22,3 +22,14 @@
 |`externalIdentityUsesFlatResponseAndOnlyCoursePermissions`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`EXT-01-W01`
+|核对两种登录 DTO 正确委派、预选角色传递、当前身份的扁平响应，以及接口操作标识原样回显和布尔授权结果。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/ext01/Ext01ExternalAuthControllerWhiteBoxTest.java[Ext01ExternalAuthControllerWhiteBoxTest]
+|===

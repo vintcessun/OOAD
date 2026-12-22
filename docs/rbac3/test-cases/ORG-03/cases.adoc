@@ -22,3 +22,14 @@
 |`deletesDisabledEmptyDepartmentButPreservesOneWithHistory`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ORG-03-DB01`
+|业务侧逻辑删除成员并停用部门后，数据库外键仍阻止删除部门，历史成员关系得以保留。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/org03/Org03DepartmentReferenceDatabaseTest.java[Org03DepartmentReferenceDatabaseTest]
+|===

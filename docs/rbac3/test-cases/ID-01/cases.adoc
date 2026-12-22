@@ -36,3 +36,14 @@
 |`ID-01-E02`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ID-01-DB01`
+|在业务系统、LOGIN 根节点和六类开关写入后拒绝成功审计。三个表均恢复到登记前状态。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id01/Id01SystemRegistrationDatabaseTest.java[Id01SystemRegistrationDatabaseTest]
+|===

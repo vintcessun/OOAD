@@ -224,7 +224,7 @@ image::diagrams/seq-hierarchy-fullpower.png[范式三 fullpower 满血模型添�
 |3+|自环或成环 -> `409 ROLE_CYCLE`；重复边 -> `409 ROLE_EDGE_EXISTS`；角色不存在 -> `404 ROLE_NOT_FOUND`；越出操作者会话上界 -> `403 PRIVILEGE_CEILING_EXCEEDED`；触发任一系统静态/角色权限约束 -> `409 CONSTRAINT_VIOLATION` / `ROLE_PERMISSION_CONSTRAINT_VIOLATION`。
 
 |**共享契约与并发回归测试闭环**
-|3+|`AbstractThreeParadigmEquivalenceContractTest`（由 `StructuredEquivalenceContractTest`、`DddEquivalenceContractTest`、`FullPowerMvcEquivalenceContractTest` 三子类零改动继承执行全部正常加边、菱形溯源、成环 `409`、跨系统约束拒绝 `409` 与增量缓存断言）+ `ConcurrencyWriteSkewTest#concurrentOppositeInheritanceEdges_strictlyOneSucceedsAndOneFailsWithRoleCycle`。
+|3+|`AbstractThreeParadigmEquivalenceContractTest`（由 `StructuredEquivalenceContractTest`、`DddEquivalenceContractTest`、`FullPowerMvcEquivalenceContractTest` 三子类零改动继承执行全部正常加边、菱形溯源、成环 `409`、跨系统约束拒绝 `409` 与增量缓存断言）+ `Role03InheritanceConcurrencyTest#concurrentOppositeInheritanceEdges_strictlyOneSucceedsAndOneFailsWithRoleCycle`。
 |===
 
 === 2.2 第二写案例：`PUT /api/v1/roles/{roleId}/grants/{systemCode}`（`ROLE-02` 整组替换系统 UI 授权）
@@ -235,7 +235,7 @@ image::diagrams/seq-hierarchy-fullpower.png[范式三 fullpower 满血模型添�
 
 1. **控制器透传与条件 `L3 -> L2(role)` 加锁机制**：
    * 共享控制器 `RoleHierarchyGrantController#replaceRoleSystemGrants` 声明 `@RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch`，允许缺失或空白请求头进入用例层统一映射为业务错误 `412 PRECONDITION_FAILED`（避免被 Spring MVC 默认拦截为 `400`）。
-   * 在数据库并发锁层面，`RbacSnapshotPersistenceLoader#lockForRoleSystemGrants(system, roleId)` 先判断本次赋权是否触及内置角色或目标系统已启用跨角色基数约束 `PERMISSION_ROLE_COUNT`：若是则按全局唯一偏序先申请独占 `L3 sys_grant_version(id=1)` 再申请 `L2 roleRepo.findByIdForUpdate(roleId)`；普通单角色赋权先加共享协调读锁再锁目标角色行（锁前清理预判期已加载实体，锁内重检保护条件变化则抛 `409 VERSION_CONFLICT`，由 `ConcurrencyWriteSkewTest#concurrentPermissionRoleCountLastSlotRace` 验证双角色抢占 `maxCount=1` 最后席位严格 1 笔 `200`、1 笔 `409`）。
+   * 在数据库并发锁层面，`RbacSnapshotPersistenceLoader#lockForRoleSystemGrants(system, roleId)` 先判断本次赋权是否触及内置角色或目标系统已启用跨角色基数约束 `PERMISSION_ROLE_COUNT`：若是则按全局唯一偏序先申请独占 `L3 sys_grant_version(id=1)` 再申请 `L2 roleRepo.findByIdForUpdate(roleId)`；普通单角色赋权先加共享协调读锁再锁目标角色行（锁前清理预判期已加载实体，锁内重检保护条件变化则抛 `409 VERSION_CONFLICT`，由 `Con02PermissionRoleConcurrencyTest#concurrentPermissionRoleCountLastSlotRace` 验证双角色抢占 `maxCount=1` 最后席位严格 1 笔 `200`、1 笔 `409`）。
 2. **缺少或传入空白/过期 `If-Match` 时三套实现的真实执行顺序对照**：
    * 对外 HTTP 契约层面，三套实现在缺少、空白或过期 `If-Match` 时均返回 `412 PRECONDITION_FAILED` 且持久化授权集合不变（由 `AbstractThreeParadigmEquivalenceContractTest` 与 `role02/Role02*BlackBoxTest` 验证；但黑盒测试仅验证 HTTP `412` 与状态未变，不约束内部是否曾申请事务锁）。
    * 内部执行顺序层面（以操作者有效且目标角色、业务系统存在为前提）：

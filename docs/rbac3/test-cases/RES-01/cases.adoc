@@ -22,3 +22,14 @@
 |`disablingAndRestoringParentChangesDerivedPermissionOnSameSession`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`RES-01-DB01`
+|数据库同系统复合外键拒绝把某个菜单挂到另一系统根节点下，原父节点保持不变。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/res01/Res01ResourceTreeDatabaseTest.java[Res01ResourceTreeDatabaseTest]
+|===

@@ -22,3 +22,18 @@
 |`previewsRevocationBeforeChangingAnyAssignment`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ORG-04-W01`
+|白名单预览使用受影响成员计算入口，未执行白名单替换、角色回收或审计写入。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/org04/Org04RoleAdmissionWhiteBoxTest.java[Org04RoleAdmissionWhiteBoxTest]
+
+|`ORG-04-DB01`
+|白名单删除、成员角色回收及会话撤销后，拒绝成功审计。事务结束后确认白名单、角色、用户版本和原会话都恢复。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/org04/Org04RoleAdmissionDatabaseTest.java[Org04RoleAdmissionDatabaseTest]
+|===

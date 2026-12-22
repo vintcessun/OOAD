@@ -22,3 +22,14 @@
 |`requiresBottomUpDisableAndTopDownEnable`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ORG-02-W01`
+|仍有启用子部门时拒绝停用父部门，父部门停用时拒绝启用子部门。两种情况都未写状态或登记成功审计。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/org02/Org02DepartmentStatusWhiteBoxTest.java[Org02DepartmentStatusWhiteBoxTest]
+|===

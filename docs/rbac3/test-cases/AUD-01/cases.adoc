@@ -22,3 +22,14 @@
 |`successfulRoleChangeIsAuditedExactlyOnceWhenDuplicateFails`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`AUD-01-DB01`
+|在角色记录已经写入当前事务后，让成功审计触发数据库检查约束。回读确认角色和成功审计均未提交，取消限制后同一角色可正常创建。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/aud01/Aud01AuditAtomicityDatabaseTest.java[Aud01AuditAtomicityDatabaseTest]
+|===

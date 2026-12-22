@@ -42,3 +42,18 @@
 |===
 
 三套 MVC 的共享契约和 DDD 双线程用例继续提供交叉验证。浏览器的页面反馈见 link:../UI-03/cases.adoc[UI-03]。
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ROLE-02-W01`
+|DDD 角色授权聚合在旧版本或目录节点非法时保留原授权集合与 ETag；合法替换只返回新增授权差集。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role02/Role02DddGrantWhiteBoxTest.java[Role02DddGrantWhiteBoxTest]
+
+|`ROLE-02-DB01`
+|授权集合和角色闭包版本已写入后，拒绝成功审计。查表及接口回读确认原授权、闭包版本及 ETag 均恢复。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role02/Role02GrantReplacementDatabaseTest.java[Role02GrantReplacementDatabaseTest]
+|===

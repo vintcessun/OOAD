@@ -28,3 +28,22 @@
 |`onlyLogsOutOneSessionAndRevokesBothSystemsWhenPasswordActuallyChanges`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ID-03-W01`
+|原密码验证失败时不更新或撤销会话。密码正确时，令牌版本先更新，再交给仓储保存并撤销会话，最后登记审计。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id03/Id03DddPasswordChangeWhiteBoxTest.java[Id03DddPasswordChangeWhiteBoxTest]
+
+|`ID-03-DB01`
+|在密码和令牌版本更新、两个系统的会话撤销后拒绝审计入库，核对整笔回滚。重试成功后，查库确认会话撤销、首次改密标记清除和令牌版本推进。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id03/Id03PasswordSessionDatabaseTest.java[Id03PasswordSessionDatabaseTest]
+
+|`ID-03-DB02`
+|退出一个系统后查库确认仅该会话及其令牌被撤销，另一个系统的会话和用户令牌版本保持原值。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id03/Id03PasswordSessionDatabaseTest.java[Id03PasswordSessionDatabaseTest]
+|===

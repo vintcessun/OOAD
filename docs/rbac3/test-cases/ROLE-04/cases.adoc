@@ -22,3 +22,14 @@
 |`requiresDisabledRoleWithNoRemainingDepartmentReference`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ROLE-04-DB01`
+|停用后仍有部门准入外键引用，数据库拒绝删除。清除引用后通过业务接口删除并查库确认。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role04/Role04RoleReferenceDatabaseTest.java[Role04RoleReferenceDatabaseTest]
+|===

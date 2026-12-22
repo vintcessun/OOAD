@@ -22,3 +22,14 @@
 |`externalDirectoryReturnsOnlyEnabledDepartmentsAndValidPageBounds`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`EXT-02-W01`
+|根、子部门和关键字请求选择对应仓储查询。验证 `hasChildren`、活动用户过滤、末页之后保留总数、停用部门提前拒绝和身份读取时的行校验顺序。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/ext02/Ext02StructuredDirectoryWhiteBoxTest.java[Ext02StructuredDirectoryWhiteBoxTest]
+|===

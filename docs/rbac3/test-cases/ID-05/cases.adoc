@@ -22,3 +22,18 @@
 |`movesToAnActiveDepartmentClearingRolesAndRevokingOldSession`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ID-05-W01`
+|目标部门越界、已经停用或用户版本过期时，在修改部门和回收角色之前拒绝。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id05/Id05DepartmentMoveWhiteBoxTest.java[Id05DepartmentMoveWhiteBoxTest]
+
+|`ID-05-DB01`
+|确认部门已修改、直接角色已清空且会话已撤销后拒绝成功审计。事务回滚后核对部门、角色、用户版本和原登录会话。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/id05/Id05DepartmentMoveDatabaseTest.java[Id05DepartmentMoveDatabaseTest]
+|===

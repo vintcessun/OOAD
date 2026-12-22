@@ -1,4 +1,4 @@
-package com.xmu.rbac3;
+package com.xmu.rbac3.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

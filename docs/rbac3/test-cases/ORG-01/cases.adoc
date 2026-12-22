@@ -22,3 +22,14 @@
 |`departmentEditorCreatesInsideOwnSubtreeAndCannotCreateUnderParentOrSibling`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ORG-01-DB01`
+|尝试在不同父部门下写入相同部门编码。数据库唯一约束拒绝重复行，原记录仍保留。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/org01/Org01DepartmentCodeDatabaseTest.java[Org01DepartmentCodeDatabaseTest]
+|===

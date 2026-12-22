@@ -1,4 +1,4 @@
-package com.xmu.rbac3;
+package com.xmu.rbac3.res01;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -26,7 +26,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class SystemManifestValidationTest {
+class Res01ResourceHierarchyWhiteBoxTest {
     private static final String SYSTEM_CODE = "test-system";
     private static final SystemRecord SYSTEM = new SystemRecord(1L, SYSTEM_CODE, "测试系统", "ENABLED", 1L, 0L);
     private static final UiResourceRecord LOGIN = node(1L, null, "MENU", "LOGIN", "登录", null, true);

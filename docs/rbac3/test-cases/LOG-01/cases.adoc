@@ -22,3 +22,14 @@
 |`operationLogCanBeReadByTraceAndRejectsAnUnsupportedCategory`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`LOG-01-W01`
+|检查运行日志和安全日志集合分流、组合筛选、降序分页和分页前计数。验证安全事件写入前脱敏、非法时间区间拒绝及日志存储故障处理。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/log01/Log01MongoOperationalLogAdapterWhiteBoxTest.java[Log01MongoOperationalLogAdapterWhiteBoxTest]
+|===

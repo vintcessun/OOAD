@@ -22,3 +22,14 @@
 |`showsBothInheritedPathsAndStillGrantsPermissionAfterOneBranchStops`
 
 |===
+
+== 白盒与数据库专项
+
+[cols="1,4,3",options="header"]
+|===
+|用例 |验证内容 |代码
+
+|`ROLE-05-W01`
+|使用菱形继承快照，检查权限保留两条来源路径、停用支路仍展示断路原因、停用父节点会截断 API，并保留角色断路与资源断路各自的原因。
+|link:../../../../rbac-center/src/test/java/com/xmu/rbac3/role05/Role05PermissionProvenanceWhiteBoxTest.java[Role05PermissionProvenanceWhiteBoxTest]
+|===

@@ -239,7 +239,7 @@ image::diagrams/package-paradigms-rbac3.png[RBAC3 三种后端实现包依赖并
 |彻底消除并发反向加边（`A->B` 与 `B->A`）成环、跨两行不同 `sys_user` 并发撤销最后两位 `SUPER_ADMIN` 归零、以及两角色并发抢占 `PERMISSION_ROLE_COUNT(maxCount=1)` 最后席位三类跨行写偏序，且固定偏序保证 **100% 死锁免疫**。
 |===
 
-上述 7 类操作及新增 SSD 与继承边、DSD 与首次授权两类竞争（含普通双用户并发赋权 `sys_grant_version` 零递增断言）均已由 `ConcurrencyWriteSkewTest` 实测固化。
+上述 7 类操作及新增 SSD 与继承边、DSD 与首次授权两类竞争（含普通双用户并发赋权 `sys_grant_version` 零递增断言）分别由 `Id06RoleAssignmentConcurrencyTest`、`Con01RoleHolderConcurrencyTest`、`Con02PermissionRoleConcurrencyTest`、`Role03InheritanceConcurrencyTest` 和跨需求的 `ConcurrencyWriteSkewTest` 验证。
 
 === 5.3 四层有序 AOP 事务代理与内外双层 HTTP API 边界
 
